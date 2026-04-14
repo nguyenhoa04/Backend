@@ -1,0 +1,93 @@
+from typing import Annotated
+from uuid import UUID
+
+from fastapi import APIRouter, Header, HTTPException, status
+
+from app.api.deps import DBSessionDep
+from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.schemas.common import ErrorEnvelopeResponse
+from app.schemas.payment import PaymentRequest, PaymentResponse, RefundRequest, RefundResponse
+from app.services.payment_service import PaymentService
+
+
+router = APIRouter()
+
+
+@router.post(
+    "/orders/{order_id}/pay",
+    response_model=PaymentResponse,
+    summary="Pay order with wallet",
+    description="Debit the user's internal wallet, create a wallet transaction, update the order payment status, and complete the shopping session on success.",
+    responses={
+        400: {"model": ErrorEnvelopeResponse},
+        404: {"model": ErrorEnvelopeResponse},
+        409: {"model": ErrorEnvelopeResponse},
+        422: {"model": ErrorEnvelopeResponse},
+    },
+)
+def complete_order_payment(
+    order_id: UUID,
+    payload: PaymentRequest,
+    db: DBSessionDep,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> PaymentResponse:
+    service = PaymentService(db)
+    try:
+        order, transaction, wallet_balance_after = service.complete_wallet_payment(
+            order_id=order_id,
+            description=payload.description,
+            idempotency_key=idempotency_key,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except BusinessValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return PaymentResponse(
+        message="Wallet payment completed successfully.",
+        order=order,
+        transaction=transaction,
+        wallet_balance_after=wallet_balance_after,
+    )
+
+
+@router.post(
+    "/orders/{order_id}/refund",
+    response_model=RefundResponse,
+    summary="Refund order payment",
+    description="Refund a paid order back to the user's internal wallet and create a refund wallet transaction.",
+    responses={
+        400: {"model": ErrorEnvelopeResponse},
+        404: {"model": ErrorEnvelopeResponse},
+        409: {"model": ErrorEnvelopeResponse},
+        422: {"model": ErrorEnvelopeResponse},
+    },
+)
+def refund_order_payment(
+    order_id: UUID,
+    payload: RefundRequest,
+    db: DBSessionDep,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> RefundResponse:
+    service = PaymentService(db)
+    try:
+        order, transaction, wallet_balance_after = service.refund_order_payment(
+            order_id=order_id,
+            reason=payload.reason,
+            idempotency_key=idempotency_key,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except BusinessValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+
+    return RefundResponse(
+        message="Order refund completed successfully.",
+        order=order,
+        transaction=transaction,
+        wallet_balance_after=wallet_balance_after,
+    )

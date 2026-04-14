@@ -1,0 +1,43 @@
+/// Centralized API endpoint paths — mirrors the FastAPI router layout.
+class ApiEndpoints {
+  ApiEndpoints._();
+
+  // ── Users ────────────────────────────────────────────────────
+  static const String createUser = '/users';
+  static const String loginUser = '/users/login';
+  static String getUserById(String userId) => '/users/$userId';
+
+  // ── Wallets ──────────────────────────────────────────────────
+  static String getWallet(String userId) => '/wallets/users/$userId';
+  static String createWallet(String userId) => '/wallets/users/$userId';
+  static String topUpWallet(String userId) => '/wallets/users/$userId/topup';
+  static String walletTransactions(String walletId) =>
+      '/wallets/$walletId/transactions';
+
+  // ── QR Access ────────────────────────────────────────────────
+  static const String generateQrToken = '/qr-access/generate';
+  static const String validateQrToken = '/qr-access/validate';
+  static String getQrToken(String token) => '/qr-access/$token';
+
+  // ── Shopping Sessions ────────────────────────────────────────
+  static const String createSessionFromQr = '/sessions/from-qr';
+  static const String listSessions = '/sessions';
+  static String getSessionById(String sessionId) => '/sessions/$sessionId';
+  static String finalizeCart(String sessionId) =>
+      '/sessions/$sessionId/finalize-cart';
+
+  // ── Device Events ────────────────────────────────────────────
+  static const String createDeviceEvent = '/device-events';
+
+  // ── Orders ───────────────────────────────────────────────────
+  static const String listOrders = '/orders';
+  static const String createOrderFromSession = '/orders/from-session';
+  static String getOrderById(String orderId) => '/orders/$orderId';
+  static String getOrderBySession(String sessionId) =>
+      '/orders/by-session/$sessionId';
+
+  // ── Payments ─────────────────────────────────────────────────
+  static String payOrder(String orderId) => '/payments/orders/$orderId/pay';
+  static String refundOrder(String orderId) =>
+      '/payments/orders/$orderId/refund';
+}

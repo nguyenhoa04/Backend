@@ -1,0 +1,282 @@
+from decimal import Decimal
+
+
+def create_user(client, email: str, phone_number: str):
+    response = client.post(
+        "/api/v1/users",
+        json={
+            "email": email,
+            "full_name": "Order Payment User",
+            "phone_number": phone_number,
+            "password": "StrongPass123",
+        },
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def create_wallet(client, user_id: str, currency: str = "VND"):
+    response = client.post(f"/api/v1/wallets/users/{user_id}", json={"currency": currency})
+    assert response.status_code == 201
+    return response.json()
+
+
+def topup_wallet(client, user_id: str, amount: str):
+    response = client.post(
+        f"/api/v1/wallets/users/{user_id}/topup",
+        json={"amount": amount, "description": "Test top-up"},
+    )
+    assert response.status_code == 200
+    return response.json()
+
+
+def create_session(client, cabinet_code: str, user_id: str, device_headers: dict[str, str]):
+    token_response = client.post(
+        "/api/v1/qr-access/generate",
+        json={"user_id": user_id, "cabinet_code": cabinet_code},
+    )
+    assert token_response.status_code == 201
+    token = token_response.json()["token"]
+
+    session_response = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": token, "cabinet_code": cabinet_code},
+        headers=device_headers,
+    )
+    assert session_response.status_code == 201
+    return session_response.json()
+
+
+def create_order(client, session_id: str, *, discount_amount: str = "0.00"):
+    response = client.post(
+        "/api/v1/orders/from-session",
+        json={
+            "session_id": session_id,
+            "discount_amount": discount_amount,
+            "items": [
+                {
+                    "sku_snapshot": "SKU-001",
+                    "product_name_snapshot": "Coke Zero",
+                    "unit_price": "20000.00",
+                    "quantity": 2,
+                },
+                {
+                    "sku_snapshot": "SKU-002",
+                    "product_name_snapshot": "Sandwich",
+                    "unit_price": "30000.00",
+                    "quantity": 1,
+                },
+            ],
+        },
+    )
+    return response
+
+
+def test_create_order_from_session_success(client, cabinet_factory, device_headers):
+    user = create_user(client, "order-success@example.com", "0904000001")
+    cabinet = cabinet_factory(cabinet_code="CAB-ORD-001")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+
+    response = create_order(client, session["id"])
+
+    assert response.status_code == 201
+    data = response.json()
+    assert data["session_id"] == session["id"]
+    assert data["status"] == "confirmed"
+    assert data["payment_status"] == "unpaid"
+    assert Decimal(data["subtotal_amount"]) == Decimal("70000.00")
+    assert Decimal(data["final_amount"]) == Decimal("70000.00")
+    assert len(data["items"]) == 2
+
+
+def test_create_order_with_empty_cart_should_fail(client, cabinet_factory, device_headers):
+    user = create_user(client, "order-empty@example.com", "0904000002")
+    cabinet = cabinet_factory(cabinet_code="CAB-ORD-002")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+
+    response = client.post(
+        "/api/v1/orders/from-session",
+        json={"session_id": session["id"], "items": []},
+    )
+
+    assert response.status_code == 422
+
+
+def test_duplicate_order_for_same_session_should_fail(client, cabinet_factory, device_headers):
+    user = create_user(client, "order-duplicate@example.com", "0904000003")
+    cabinet = cabinet_factory(cabinet_code="CAB-ORD-003")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+
+    first_response = create_order(client, session["id"])
+    second_response = create_order(client, session["id"])
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 409
+    assert second_response.json()["detail"] == "An order already exists for this shopping session."
+
+
+def test_complete_payment_success(client, cabinet_factory, device_headers):
+    user = create_user(client, "payment-success@example.com", "0904000004")
+    cabinet = cabinet_factory(cabinet_code="CAB-PAY-001")
+    create_wallet(client, user["id"])
+    topup_wallet(client, user["id"], "100000.00")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"]).json()
+
+    response = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Pay order"},
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["order"]["payment_status"] == "paid"
+    assert data["order"]["status"] == "completed"
+    assert data["transaction"]["transaction_type"] == "debit"
+    assert Decimal(data["wallet_balance_after"]) == Decimal("30000.00")
+
+    session_response = client.get(f"/api/v1/sessions/{session['id']}")
+    assert session_response.status_code == 200
+    assert session_response.json()["status"] == "completed"
+
+
+def test_insufficient_balance_should_fail(client, cabinet_factory, device_headers):
+    user = create_user(client, "payment-insufficient@example.com", "0904000005")
+    cabinet = cabinet_factory(cabinet_code="CAB-PAY-002")
+    create_wallet(client, user["id"])
+    topup_wallet(client, user["id"], "10000.00")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"]).json()
+
+    response = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Pay order"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Insufficient wallet balance."
+
+    order_response = client.get(f"/api/v1/orders/{order['id']}")
+    assert order_response.status_code == 200
+    assert order_response.json()["payment_status"] == "failed"
+
+
+def test_paying_already_paid_order_should_fail(client, cabinet_factory, device_headers):
+    user = create_user(client, "payment-duplicate@example.com", "0904000006")
+    cabinet = cabinet_factory(cabinet_code="CAB-PAY-003")
+    create_wallet(client, user["id"])
+    topup_wallet(client, user["id"], "100000.00")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"]).json()
+
+    first_payment = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "First payment"},
+    )
+    second_payment = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Second payment"},
+    )
+
+    assert first_payment.status_code == 200
+    assert second_payment.status_code == 409
+    assert second_payment.json()["detail"] == "Order has already been paid."
+
+
+def test_refund_success(client, cabinet_factory, device_headers):
+    user = create_user(client, "refund-success@example.com", "0904000007")
+    cabinet = cabinet_factory(cabinet_code="CAB-REF-001")
+    create_wallet(client, user["id"])
+    topup_wallet(client, user["id"], "100000.00")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"]).json()
+
+    payment_response = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Pay before refund"},
+    )
+    assert payment_response.status_code == 200
+
+    refund_response = client.post(
+        f"/api/v1/payments/orders/{order['id']}/refund",
+        json={"reason": "Test refund"},
+    )
+
+    assert refund_response.status_code == 200
+    data = refund_response.json()
+    assert data["order"]["payment_status"] == "refunded"
+    assert data["order"]["status"] == "cancelled"
+    assert data["transaction"]["transaction_type"] == "refund"
+    assert Decimal(data["wallet_balance_after"]) == Decimal("100000.00")
+
+
+def test_refund_unpaid_order_should_fail(client, cabinet_factory, device_headers):
+    user = create_user(client, "refund-unpaid@example.com", "0904000008")
+    cabinet = cabinet_factory(cabinet_code="CAB-REF-002")
+    create_wallet(client, user["id"])
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"]).json()
+
+    response = client.post(
+        f"/api/v1/payments/orders/{order['id']}/refund",
+        json={"reason": "Refund unpaid"},
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "Cannot refund an unpaid order."
+
+
+def test_payment_with_idempotency_key_returns_existing_transaction(client, cabinet_factory, device_headers):
+    user = create_user(client, "payment-idempotent@example.com", "0904000009")
+    cabinet = cabinet_factory(cabinet_code="CAB-PAY-004")
+    create_wallet(client, user["id"])
+    topup_wallet(client, user["id"], "100000.00")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"]).json()
+
+    first_payment = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "First payment"},
+        headers={"Idempotency-Key": "pay-idempotent-1"},
+    )
+    second_payment = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Retry payment"},
+        headers={"Idempotency-Key": "pay-idempotent-1"},
+    )
+
+    assert first_payment.status_code == 200
+    assert second_payment.status_code == 200
+    assert second_payment.json()["transaction"]["id"] == first_payment.json()["transaction"]["id"]
+    assert second_payment.json()["wallet_balance_after"] == first_payment.json()["wallet_balance_after"]
+
+
+def test_refund_with_idempotency_key_returns_existing_transaction(client, cabinet_factory, device_headers):
+    user = create_user(client, "refund-idempotent@example.com", "0904000010")
+    cabinet = cabinet_factory(cabinet_code="CAB-REF-003")
+    create_wallet(client, user["id"])
+    topup_wallet(client, user["id"], "100000.00")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"]).json()
+
+    payment_response = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Pay before refund"},
+    )
+    assert payment_response.status_code == 200
+
+    first_refund = client.post(
+        f"/api/v1/payments/orders/{order['id']}/refund",
+        json={"reason": "First refund"},
+        headers={"Idempotency-Key": "refund-idempotent-1"},
+    )
+    second_refund = client.post(
+        f"/api/v1/payments/orders/{order['id']}/refund",
+        json={"reason": "Retry refund"},
+        headers={"Idempotency-Key": "refund-idempotent-1"},
+    )
+
+    assert first_refund.status_code == 200
+    assert second_refund.status_code == 200
+    assert second_refund.json()["transaction"]["id"] == first_refund.json()["transaction"]["id"]
+    assert second_refund.json()["wallet_balance_after"] == first_refund.json()["wallet_balance_after"]

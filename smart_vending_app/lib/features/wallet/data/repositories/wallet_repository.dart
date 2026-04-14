@@ -1,0 +1,82 @@
+import 'package:smart_vending_app/core/network/api_client.dart';
+import 'package:smart_vending_app/core/network/api_endpoints.dart';
+import 'package:smart_vending_app/features/wallet/data/models/wallet_model.dart';
+import 'package:smart_vending_app/features/wallet/data/models/wallet_transaction_model.dart';
+
+/// Handles wallet‑related API calls.
+class WalletRepository {
+  final ApiClient _api;
+
+  WalletRepository({required ApiClient api}) : _api = api;
+
+  /// GET /wallets/users/{userId} — get wallet + balance.
+  Future<WalletModel> getWallet(String userId) async {
+    final res = await _api.get(ApiEndpoints.getWallet(userId));
+    return WalletModel.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  /// POST /wallets/users/{userId} — create wallet (called once after registration).
+  Future<WalletModel> createWallet(
+    String userId, {
+    String currency = 'VND',
+  }) async {
+    final res = await _api.post(
+      ApiEndpoints.createWallet(userId),
+      data: {'currency': currency},
+    );
+    return WalletModel.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  /// POST /wallets/users/{userId}/topup — mock top‑up.
+  ///
+  /// Returns both the updated wallet and the transaction created.
+  Future<({WalletModel wallet, WalletTransactionModel transaction})> topUp(
+    String userId, {
+    required double amount,
+    String? description,
+  }) async {
+    final res = await _api.post(
+      ApiEndpoints.topUpWallet(userId),
+      data: {
+        'amount': amount.toStringAsFixed(2),
+        if (description != null) 'description': description,
+      },
+    );
+    final data = res.data as Map<String, dynamic>;
+    return (
+      wallet: WalletModel.fromJson(data['wallet'] as Map<String, dynamic>),
+      transaction: WalletTransactionModel.fromJson(
+        data['transaction'] as Map<String, dynamic>,
+      ),
+    );
+  }
+
+  /// GET /wallets/{walletId}/transactions — fetch transaction history.
+  ///
+  /// NOTE: If the backend does not expose this endpoint yet, callers
+  /// should handle 404 gracefully. Transaction history is also built
+  /// client-side from top-up responses.
+  Future<List<WalletTransactionModel>> getTransactions(
+    String walletId, {
+    int offset = 0,
+    int limit = 50,
+  }) async {
+    final res = await _api.get(
+      ApiEndpoints.walletTransactions(walletId),
+      queryParameters: {'offset': offset, 'limit': limit},
+    );
+    final data = res.data;
+    // Support both { "items": [...] } and bare [...] formats.
+    final List<dynamic> items;
+    if (data is Map<String, dynamic> && data.containsKey('items')) {
+      items = data['items'] as List<dynamic>;
+    } else if (data is List<dynamic>) {
+      items = data;
+    } else {
+      items = [];
+    }
+    return items
+        .map((e) => WalletTransactionModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+}

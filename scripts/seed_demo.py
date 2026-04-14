@@ -1,0 +1,104 @@
+from app.core.security import hash_secret
+from app.core.config import settings
+from app.db.session import SessionLocal
+from app.models.cabinet import Cabinet, CabinetStatus
+from app.repositories.cabinet_repository import CabinetRepository
+from app.repositories.user_repository import UserRepository
+from app.repositories.wallet_repository import WalletRepository
+from app.services.user_service import UserService
+from app.services.wallet_service import WalletService
+from app.schemas.user import UserCreateRequest
+
+
+def build_demo_device_code(cabinet_code: str) -> str:
+    return f"PI-{cabinet_code}"
+
+
+def build_demo_device_key(cabinet_code: str) -> str:
+    return f"demo-key-{cabinet_code.lower()}"
+
+
+def ensure_cabinet(cabinet_code: str, name: str) -> tuple[Cabinet, str]:
+    db = SessionLocal()
+    try:
+        cabinet_repository = CabinetRepository(db)
+        cabinet = cabinet_repository.get_by_code(cabinet_code)
+        raw_device_key = build_demo_device_key(cabinet_code)
+        device_code = build_demo_device_code(cabinet_code)
+        if cabinet:
+            if cabinet.device_code != device_code or not cabinet.device_api_key_hash:
+                cabinet.device_code = device_code
+                cabinet.device_api_key_hash = hash_secret(raw_device_key)
+                cabinet_repository.update(cabinet)
+                db.commit()
+                db.refresh(cabinet)
+            return cabinet, raw_device_key
+
+        cabinet = Cabinet(
+            cabinet_code=cabinet_code,
+            name=name,
+            device_code=device_code,
+            device_api_key_hash=hash_secret(raw_device_key),
+            status=CabinetStatus.ACTIVE,
+        )
+        cabinet_repository.create(cabinet)
+        db.commit()
+        db.refresh(cabinet)
+        return cabinet, raw_device_key
+    finally:
+        db.close()
+
+
+def ensure_demo_user(email: str, phone_number: str, password: str):
+    db = SessionLocal()
+    try:
+        user_repository = UserRepository(db)
+        wallet_repository = WalletRepository(db)
+        existing_user = user_repository.get_by_email(email)
+        if existing_user:
+            existing_wallet = wallet_repository.get_by_user_id(existing_user.id)
+            return existing_user, existing_wallet
+
+        user_service = UserService(db)
+        wallet_service = WalletService(db)
+
+        user = user_service.create_user(
+            UserCreateRequest(
+                email=email,
+                full_name="Demo User",
+                phone_number=phone_number,
+                password=password,
+            )
+        )
+        wallet = wallet_service.create_wallet(user.id, currency=settings.DEFAULT_CURRENCY)
+        wallet_service.topup_wallet(user.id, amount=500000, description="Demo seed top-up")
+        return user, wallet
+    finally:
+        db.close()
+
+
+def main() -> None:
+    cabinets = [
+        ensure_cabinet("CAB-DEMO-001", "Demo Cabinet 1"),
+        ensure_cabinet("CAB-DEMO-002", "Demo Cabinet 2"),
+    ]
+    user, wallet = ensure_demo_user(
+        email="demo.user@example.com",
+        phone_number="0909999999",
+        password="StrongPass123",
+    )
+
+    print("Demo seed complete.")
+    print(f"User ID: {user.id}")
+    print(f"User Email: {user.email}")
+    print(f"Wallet ID: {wallet.id if wallet else 'created and available'}")
+    print(f"Device API Key: {settings.PI_SHARED_API_KEY}")
+    print("Cabinets:")
+    for cabinet, raw_device_key in cabinets:
+        print(f"  - {cabinet.cabinet_code}: {cabinet.name}")
+        print(f"    device_code={cabinet.device_code}")
+        print(f"    device_key={raw_device_key}")
+
+
+if __name__ == "__main__":
+    main()

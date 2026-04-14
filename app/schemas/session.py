@@ -1,0 +1,60 @@
+from datetime import datetime
+from decimal import Decimal
+from typing import Optional
+from uuid import UUID
+
+from pydantic import BaseModel, Field
+
+from app.models.shopping_session import ShoppingSessionStatus
+from app.schemas.common import ORMBaseSchema
+from app.schemas.order import OrderResponse
+
+
+class FinalizeCartItem(BaseModel):
+    product_id: UUID | None = None
+    sku: str = Field(min_length=1, max_length=100)
+    name: str = Field(min_length=1, max_length=255)
+    quantity: int = Field(gt=0)
+    unit_price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+
+class FinalizeCartRequest(BaseModel):
+    items: list[FinalizeCartItem] = Field(min_length=1)
+    source: Optional[str] = Field(default=None, max_length=100)
+    confidence: Optional[float] = Field(default=None, ge=0, le=1)
+    note: Optional[str] = Field(default=None, max_length=500)
+
+
+class ShoppingSessionResponse(ORMBaseSchema):
+    id: UUID
+    session_code: str
+    user_id: UUID
+    cabinet_id: UUID
+    cabinet_code: str | None
+    qr_token_id: UUID | None
+    total_amount: Decimal
+    status: ShoppingSessionStatus
+    opened_at: datetime | None
+    closed_at: datetime | None
+    completed_at: datetime | None
+    cancel_reason: str | None
+    created_at: datetime
+    updated_at: datetime
+
+
+class ShoppingSessionCreate(BaseModel):
+    token: str = Field(min_length=16, max_length=128)
+    cabinet_code: str
+
+
+class ShoppingSessionListResponse(BaseModel):
+    items: list[ShoppingSessionResponse]
+    total: int
+    limit: int
+    offset: int
+
+
+class FinalizeCartResponse(BaseModel):
+    message: str
+    session: ShoppingSessionResponse
+    order: OrderResponse

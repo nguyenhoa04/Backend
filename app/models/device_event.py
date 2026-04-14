@@ -1,0 +1,35 @@
+import enum
+from typing import Optional
+
+from sqlalchemy import Enum, ForeignKey, JSON, String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class DeviceEventType(str, enum.Enum):
+    UNLOCK_SENT = "unlock_sent"
+    UNLOCK_FAILED = "unlock_failed"
+    DOOR_OPENED = "door_opened"
+    DOOR_CLOSED = "door_closed"
+    CART_READY = "cart_ready"
+    DEVICE_ONLINE = "device_online"
+    DEVICE_OFFLINE = "device_offline"
+
+
+class DeviceEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "device_events"
+
+    cabinet_id = mapped_column(ForeignKey("cabinets.id", ondelete="CASCADE"), nullable=False)
+    session_id = mapped_column(ForeignKey("shopping_sessions.id", ondelete="SET NULL"), nullable=True)
+    device_type: Mapped[str] = mapped_column(String(50), nullable=False)
+    device_code: Mapped[str] = mapped_column(String(100), nullable=False)
+    event_type: Mapped[DeviceEventType] = mapped_column(
+        Enum(DeviceEventType, name="device_event_type"),
+        nullable=False,
+    )
+    correlation_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    payload_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
+
+    cabinet = relationship("Cabinet")
+    shopping_session = relationship("ShoppingSession", back_populates="device_events")

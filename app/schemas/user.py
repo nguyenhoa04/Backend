@@ -1,0 +1,37 @@
+from datetime import datetime
+from typing import Optional
+from uuid import UUID
+
+from pydantic import BaseModel, EmailStr, Field
+
+from app.models.user import UserStatus
+from app.schemas.common import ORMBaseSchema
+
+
+class UserCreateRequest(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=2, max_length=255)
+    phone_number: Optional[str] = Field(default=None, max_length=20)
+    password: str = Field(min_length=8, max_length=128)
+
+
+class UserLoginRequest(BaseModel):
+    email: EmailStr
+    password: str = Field(min_length=8, max_length=128)
+
+
+class UserResponse(ORMBaseSchema):
+    id: UUID
+    email: EmailStr
+    full_name: str
+    phone_number: Optional[str]
+    status: UserStatus
+    created_at: datetime
+    updated_at: datetime
+
+
+class UserListResponse(BaseModel):
+    items: list[UserResponse]
+    total: int
+    limit: int
+    offset: int
