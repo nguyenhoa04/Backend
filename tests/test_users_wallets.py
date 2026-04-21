@@ -30,6 +30,7 @@ def test_create_user_success(client):
     data = response.json()
     assert data["email"] == "john@example.com"
     assert data["full_name"] == "John Doe"
+    assert data["role"] == "customer"
     assert data["status"] == "active"
     assert "id" in data
 

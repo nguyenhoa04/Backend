@@ -98,6 +98,15 @@ class SessionProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  void mergeSession(SessionModel session, {bool select = true}) {
+    _upsertSession(session);
+    if (select) {
+      _currentSession = session;
+    }
+    _hasLoaded = true;
+    notifyListeners();
+  }
+
   Future<void> refresh({String? userId}) async {
     await loadSessions(userId: userId, silent: true);
 

@@ -5,9 +5,7 @@ import 'package:smart_vending_app/app/app.dart';
 
 void main() {
   testWidgets('App renders splash screen', (WidgetTester tester) async {
-    await tester.pumpWidget(
-      const ProviderScope(child: SmartVendingApp()),
-    );
+    await tester.pumpWidget(const ProviderScope(child: SmartVendingApp()));
 
     // The splash screen shows the app name.
     expect(find.text('Smart Vending'), findsOneWidget);

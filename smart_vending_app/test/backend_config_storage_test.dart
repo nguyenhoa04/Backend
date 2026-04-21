@@ -19,7 +19,10 @@ void main() {
 
     test('rejects invalid input', () {
       expect(BackendConfigStorage.normalizeBaseUrl(''), isNull);
-      expect(BackendConfigStorage.normalizeBaseUrl('ftp://example.com'), isNull);
+      expect(
+        BackendConfigStorage.normalizeBaseUrl('ftp://example.com'),
+        isNull,
+      );
       expect(BackendConfigStorage.normalizeBaseUrl('http:///'), isNull);
     });
   });

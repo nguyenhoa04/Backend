@@ -7,7 +7,30 @@ import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
 
 /// Combined login + register screen with a toggle.
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  final bool initialRegisterMode;
+  final String? initialInviteCode;
+  final String? initialRegistrationToken;
+  final String? initialCabinetRef;
+  final String? initialCabinetName;
+  final String? initialValidationMessage;
+  final bool isRegistrationQrValidated;
+  final String? postAuthRedirect;
+  final String? postAuthCabinetCode;
+  final bool postAuthAutoGenerate;
+
+  const LoginScreen({
+    super.key,
+    this.initialRegisterMode = false,
+    this.initialInviteCode,
+    this.initialRegistrationToken,
+    this.initialCabinetRef,
+    this.initialCabinetName,
+    this.initialValidationMessage,
+    this.isRegistrationQrValidated = false,
+    this.postAuthRedirect,
+    this.postAuthCabinetCode,
+    this.postAuthAutoGenerate = false,
+  });
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -24,6 +47,19 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   bool _obscure = true;
   bool _isRegisterMode = false;
   bool _showBackendEditor = false;
+
+  bool get _hasRegistrationContext =>
+      (widget.initialInviteCode?.isNotEmpty ?? false) ||
+      (widget.initialRegistrationToken?.isNotEmpty ?? false) ||
+      (widget.initialCabinetRef?.isNotEmpty ?? false) ||
+      (widget.initialCabinetName?.isNotEmpty ?? false) ||
+      widget.isRegistrationQrValidated;
+
+  @override
+  void initState() {
+    super.initState();
+    _isRegisterMode = widget.initialRegisterMode;
+  }
 
   @override
   void dispose() {
@@ -63,7 +99,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     if (success && mounted) {
-      context.go('/home');
+      context.go(_resolveSuccessRoute());
     }
     // If not successful, the provider's `error` will be shown by the
     // watched rebuild.
@@ -94,6 +130,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       _isRegisterMode = !_isRegisterMode;
       ref.read(authProvider).clearError();
     });
+  }
+
+  String _resolveSuccessRoute() {
+    final user = ref.read(authProvider).user;
+    final redirect = widget.postAuthRedirect;
+    final redirectedCabinetCode =
+        widget.postAuthCabinetCode ?? widget.initialCabinetRef;
+    final shouldAutoGenerate = widget.postAuthAutoGenerate || _isRegisterMode;
+
+    if (redirect == 'qr-access' &&
+        redirectedCabinetCode != null &&
+        redirectedCabinetCode.isNotEmpty) {
+      return Uri(
+        path: '/qr-access',
+        queryParameters: {
+          'cabinetCode': redirectedCabinetCode,
+          if (shouldAutoGenerate) 'autoGenerate': 'true',
+          'source': _isRegisterMode ? 'registration_qr' : 'cabinet_scan_login',
+        },
+      ).toString();
+    }
+
+    return user?.isAdmin == true ? '/admin/dashboard' : '/home';
   }
 
   Future<void> _saveBackendUrl() async {
@@ -189,7 +248,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         textInputAction: TextInputAction.done,
                         decoration: const InputDecoration(
                           labelText: 'Backend URL',
-                          hintText: 'http://192.168.11.181:8000',
+                          hintText: 'http://192.168.68.59:8000',
                           prefixIcon: Icon(Icons.settings_ethernet_outlined),
                         ),
                         onFieldSubmitted: (_) => _saveBackendUrl(),
@@ -251,6 +310,32 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       ),
                     ],
                     const SizedBox(height: 28),
+
+                    if (_hasRegistrationContext) ...[
+                      AppInlineMessage(
+                        message: [
+                          widget.isRegistrationQrValidated
+                              ? 'Registration QR validated by backend.'
+                              : 'Registration QR detected.',
+                          if (widget.initialValidationMessage?.isNotEmpty ??
+                              false)
+                            '${widget.initialValidationMessage}.',
+                          if (widget.initialInviteCode?.isNotEmpty ?? false)
+                            'Invite: ${widget.initialInviteCode}.',
+                          if (widget.initialRegistrationToken?.isNotEmpty ??
+                              false)
+                            'Token: ${widget.initialRegistrationToken}.',
+                          if (widget.initialCabinetRef?.isNotEmpty ?? false)
+                            'Cabinet: ${widget.initialCabinetRef}.',
+                          if (widget.initialCabinetName?.isNotEmpty ?? false)
+                            'Cabinet name: ${widget.initialCabinetName}.',
+                          if (widget.initialCabinetRef?.isNotEmpty ?? false)
+                            'You will continue to cabinet access after registration.',
+                        ].join(' '),
+                        tone: AppInlineMessageTone.info,
+                      ),
+                      const SizedBox(height: 16),
+                    ],
 
                     // ── Full name (register only) ────────────
                     if (_isRegisterMode) ...[
@@ -364,6 +449,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           child: Text(_isRegisterMode ? 'Sign In' : 'Register'),
                         ),
                       ],
+                    ),
+                    const SizedBox(height: 8),
+                    OutlinedButton.icon(
+                      onPressed: auth.isLoading
+                          ? null
+                          : () => context.push('/qr-scan'),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      label: const Text('Scan Registration QR'),
                     ),
                   ],
                 ),

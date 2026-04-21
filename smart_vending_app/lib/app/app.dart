@@ -39,6 +39,7 @@ class _SmartVendingAppState extends ConsumerState<SmartVendingApp> {
       if (wasLoggedIn && !isLoggedIn) {
         ref.read(walletProvider).reset();
         ref.read(qrAccessProvider).clear();
+        ref.read(qrScanProvider).clear();
         ref.read(sessionProvider).clear();
         ref.read(orderProvider).clear();
         ref.read(demoProvider).reset();

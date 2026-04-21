@@ -8,7 +8,7 @@ from app.core.config import settings
 from app.core.security import verify_secret
 from app.db.session import SessionLocal
 from app.models.cabinet import Cabinet
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.user_repository import UserRepository
 
@@ -49,6 +49,18 @@ def get_current_user(
 
 
 CurrentUserDep = Annotated[User, Depends(get_current_user)]
+
+
+def get_current_admin_user(current_user: CurrentUserDep) -> User:
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin access is required.",
+        )
+    return current_user
+
+
+CurrentAdminUserDep = Annotated[User, Depends(get_current_admin_user)]
 
 
 def get_current_device_key(

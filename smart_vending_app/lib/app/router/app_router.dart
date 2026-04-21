@@ -3,6 +3,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/features/admin_dashboard/presentation/screens/admin_dashboard_screen.dart';
+import 'package:smart_vending_app/features/admin_refill/presentation/screens/admin_cabinet_detail_screen.dart';
+import 'package:smart_vending_app/features/admin_refill/presentation/screens/admin_cabinet_list_screen.dart';
+import 'package:smart_vending_app/features/admin_refill/presentation/screens/admin_refill_form_screen.dart';
+import 'package:smart_vending_app/features/admin_refill/presentation/screens/admin_refill_history_screen.dart';
 import 'package:smart_vending_app/features/auth/presentation/screens/login_screen.dart';
 import 'package:smart_vending_app/features/auth/presentation/screens/splash_screen.dart';
 import 'package:smart_vending_app/features/demo/presentation/screens/demo_history_screen.dart';
@@ -13,6 +18,8 @@ import 'package:smart_vending_app/features/orders/presentation/screens/order_det
 import 'package:smart_vending_app/features/orders/presentation/screens/order_history_screen.dart';
 import 'package:smart_vending_app/features/profile/presentation/screens/profile_screen.dart';
 import 'package:smart_vending_app/features/qr_access/presentation/screens/qr_access_screen.dart';
+import 'package:smart_vending_app/features/qr_scan/presentation/screens/qr_scanner_screen.dart';
+import 'package:smart_vending_app/features/qr_scan/presentation/screens/qr_result_screen.dart';
 import 'package:smart_vending_app/features/sessions/presentation/screens/session_status_screen.dart';
 import 'package:smart_vending_app/features/wallet/presentation/screens/topup_screen.dart';
 import 'package:smart_vending_app/features/wallet/presentation/screens/wallet_screen.dart';
@@ -35,22 +42,53 @@ class AppRouter {
         final isLoggedIn = auth.isLoggedIn;
         final isSplash = state.matchedLocation == '/';
         final isLoginOrRegister = state.matchedLocation == '/login';
+        final isQrScan = state.matchedLocation == '/qr-scan';
+        final isQrScanResult = state.matchedLocation == '/qr-scan/result';
+        final isAdminRoute = state.uri.path.startsWith('/admin');
 
         // Still on splash → let splash handle auto-login.
         if (isSplash) return null;
 
-        // Not logged in and not already going to login → force login.
-        if (!isLoggedIn && !isLoginOrRegister) return '/login';
+        // Allow guests to scan a registration QR before logging in.
+        if (!isLoggedIn && !isLoginOrRegister && !isQrScan && !isQrScanResult) {
+          return '/login';
+        }
 
-        // Logged in but going to login → send to home.
-        if (isLoggedIn && isLoginOrRegister) return '/home';
+        if (isLoggedIn && isAdminRoute && auth.user?.isAdmin != true) {
+          return '/home';
+        }
+
+        // Logged in but going to login → send to the role-appropriate landing page.
+        if (isLoggedIn && isLoginOrRegister) {
+          return auth.user?.isAdmin == true ? '/admin/dashboard' : '/home';
+        }
 
         return null; // No redirect needed.
       },
 
       routes: [
         GoRoute(path: '/', builder: (_, __) => const SplashScreen()),
-        GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+        GoRoute(
+          path: '/login',
+          builder: (_, state) => LoginScreen(
+            initialRegisterMode:
+                state.uri.queryParameters['mode'] == 'register',
+            initialInviteCode: state.uri.queryParameters['invite_code'],
+            initialRegistrationToken:
+                state.uri.queryParameters['registration_token'],
+            initialCabinetRef: state.uri.queryParameters['cabinet_ref'],
+            initialCabinetName: state.uri.queryParameters['cabinet_name'],
+            initialValidationMessage:
+                state.uri.queryParameters['validation_message'],
+            isRegistrationQrValidated:
+                state.uri.queryParameters['validated_registration_qr'] ==
+                'true',
+            postAuthRedirect: state.uri.queryParameters['redirect'],
+            postAuthCabinetCode: state.uri.queryParameters['cabinet_code'],
+            postAuthAutoGenerate:
+                state.uri.queryParameters['auto_generate'] == 'true',
+          ),
+        ),
         GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
         GoRoute(path: '/demo', builder: (_, __) => const DemoHomeScreen()),
         GoRoute(
@@ -67,7 +105,19 @@ class AppRouter {
         ),
         GoRoute(path: '/wallet', builder: (_, __) => const WalletScreen()),
         GoRoute(path: '/topup', builder: (_, __) => const TopUpScreen()),
-        GoRoute(path: '/qr-access', builder: (_, __) => const QrAccessScreen()),
+        GoRoute(
+          path: '/qr-access',
+          builder: (_, state) => QrAccessScreen(
+            initialCabinetCode: state.uri.queryParameters['cabinetCode'],
+            autoGenerate: state.uri.queryParameters['autoGenerate'] == 'true',
+            entrySource: state.uri.queryParameters['source'],
+          ),
+        ),
+        GoRoute(path: '/qr-scan', builder: (_, __) => const QrScannerScreen()),
+        GoRoute(
+          path: '/qr-scan/result',
+          builder: (_, __) => const QrResultScreen(),
+        ),
         GoRoute(
           path: '/sessions',
           builder: (_, __) => const SessionStatusScreen(),
@@ -80,6 +130,32 @@ class AppRouter {
           path: '/orders/:orderId',
           builder: (_, state) =>
               OrderDetailScreen(orderId: state.pathParameters['orderId']!),
+        ),
+        GoRoute(
+          path: '/admin/dashboard',
+          builder: (_, __) => const AdminDashboardScreen(),
+        ),
+        GoRoute(
+          path: '/admin/cabinets',
+          builder: (_, __) => const AdminCabinetListScreen(),
+        ),
+        GoRoute(
+          path: '/admin/cabinets/:cabinetId',
+          builder: (_, state) => AdminCabinetDetailScreen(
+            cabinetId: state.pathParameters['cabinetId']!,
+          ),
+        ),
+        GoRoute(
+          path: '/admin/cabinets/:cabinetId/refill',
+          builder: (_, state) => AdminRefillFormScreen(
+            cabinetId: state.pathParameters['cabinetId']!,
+          ),
+        ),
+        GoRoute(
+          path: '/admin/cabinets/:cabinetId/refill-logs',
+          builder: (_, state) => AdminRefillHistoryScreen(
+            cabinetId: state.pathParameters['cabinetId']!,
+          ),
         ),
         GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
       ],

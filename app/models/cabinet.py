@@ -26,4 +26,7 @@ class Cabinet(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
     qr_access_tokens = relationship("QrAccessToken", back_populates="cabinet")
+    registration_qr_tokens = relationship("RegistrationQrToken", back_populates="cabinet")
+    inventory_items = relationship("CabinetInventory", back_populates="cabinet")
+    refill_logs = relationship("CabinetRefillLog", back_populates="cabinet")
     shopping_sessions = relationship("ShoppingSession", back_populates="cabinet")

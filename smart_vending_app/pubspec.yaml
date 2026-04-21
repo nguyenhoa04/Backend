@@ -27,6 +27,9 @@ dependencies:
   # QR code rendering
   qr_flutter: ^4.1.0
 
+  # QR code scanning via camera (ML Kit / AVFoundation)
+  mobile_scanner: ^6.0.2
+
   # Number / date formatting
   intl: ^0.20.2
 

@@ -17,6 +17,9 @@ class OrderProvider extends ChangeNotifier {
   bool _hasLoaded = false;
   String? _error;
 
+  /// Session ID → order cache. Populated by [loadOrderBySession].
+  final Map<String, OrderModel> _sessionOrderCache = {};
+
   List<OrderModel> get orders => _orders;
   OrderModel? get selectedOrder => _selectedOrder;
   bool get isLoading => _isLoading;
@@ -24,6 +27,9 @@ class OrderProvider extends ChangeNotifier {
   bool get hasLoaded => _hasLoaded;
   String? get error => _error;
   bool get hasOrders => _orders.isNotEmpty;
+
+  /// Return the cached order for a given session, or null if not yet loaded.
+  OrderModel? orderForSession(String sessionId) => _sessionOrderCache[sessionId];
 
   Future<void> loadOrders({String? userId, bool silent = false}) async {
     if (silent) {
@@ -97,6 +103,23 @@ class OrderProvider extends ChangeNotifier {
     await loadOrder(orderId, silent: true);
   }
 
+  /// Silently fetch the order linked to [sessionId] and cache it.
+  ///
+  /// Returns `true` if an order was found, `false` on 404/error.
+  /// Calling this repeatedly is safe — it just refreshes the cache.
+  Future<bool> loadOrderBySession(String sessionId) async {
+    try {
+      final order = await _repo.getOrderBySession(sessionId);
+      _sessionOrderCache[sessionId] = order;
+      _upsertOrder(order);
+      notifyListeners();
+      return true;
+    } on AppException {
+      // 404 = order not yet created (session still being processed). Ignore.
+      return false;
+    }
+  }
+
   void clearSelection() {
     _selectedOrder = null;
     notifyListeners();
@@ -105,6 +128,7 @@ class OrderProvider extends ChangeNotifier {
   void clear() {
     _orders = [];
     _selectedOrder = null;
+    _sessionOrderCache.clear();
     _isLoading = false;
     _isRefreshing = false;
     _hasLoaded = false;

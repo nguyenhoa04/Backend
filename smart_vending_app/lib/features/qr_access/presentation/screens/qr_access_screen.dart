@@ -12,14 +12,39 @@ import 'package:smart_vending_app/shared/widgets/app_loading.dart';
 /// QR access screen — request a short-lived access token from the backend
 /// and render it as a QR code for the cabinet scanner.
 class QrAccessScreen extends ConsumerStatefulWidget {
-  const QrAccessScreen({super.key});
+  final String? initialCabinetCode;
+  final bool autoGenerate;
+  final String? entrySource;
+
+  const QrAccessScreen({
+    super.key,
+    this.initialCabinetCode,
+    this.autoGenerate = false,
+    this.entrySource,
+  });
 
   @override
   ConsumerState<QrAccessScreen> createState() => _QrAccessScreenState();
 }
 
 class _QrAccessScreenState extends ConsumerState<QrAccessScreen> {
-  final _cabinetCodeCtrl = TextEditingController(text: 'CAB-SES-001');
+  late final TextEditingController _cabinetCodeCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _cabinetCodeCtrl = TextEditingController(
+      text: widget.initialCabinetCode ?? 'CAB-SES-001',
+    );
+
+    if (widget.autoGenerate) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        ref.read(qrAccessProvider).clear();
+        await _generate();
+      });
+    }
+  }
 
   @override
   void dispose() {
@@ -96,12 +121,25 @@ class _QrAccessScreenState extends ConsumerState<QrAccessScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Generate a short-lived QR token from the backend and show it to the cabinet scanner.',
+                widget.entrySource == 'registration_qr'
+                    ? 'Your account is ready. Generate a short-lived QR token and present it to the cabinet scanner.'
+                    : 'Generate a short-lived QR token from the backend and show it to the cabinet scanner.',
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 24),
+              if (widget.entrySource != null) ...[
+                AppInlineMessage(
+                  message: widget.entrySource == 'cabinet_qr_scan'
+                      ? 'Cabinet QR detected. The cabinet code was filled automatically.'
+                      : widget.entrySource == 'registration_qr'
+                      ? 'Registration completed from QR context. Continue by showing this QR token to the cabinet scanner.'
+                      : 'Continue the QR access flow.',
+                  tone: AppInlineMessageTone.info,
+                ),
+                const SizedBox(height: 16),
+              ],
               TextFormField(
                 controller: _cabinetCodeCtrl,
                 textInputAction: TextInputAction.done,

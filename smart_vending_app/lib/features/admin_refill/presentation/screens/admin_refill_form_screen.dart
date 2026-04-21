@@ -1,0 +1,482 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
+
+import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/features/admin_refill/data/models/cabinet_inventory_model.dart';
+import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
+import 'package:smart_vending_app/shared/widgets/app_loading.dart';
+
+class AdminRefillFormScreen extends ConsumerStatefulWidget {
+  const AdminRefillFormScreen({super.key, required this.cabinetId});
+
+  final String cabinetId;
+
+  @override
+  ConsumerState<AdminRefillFormScreen> createState() =>
+      _AdminRefillFormScreenState();
+}
+
+class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _noteController = TextEditingController();
+  final List<_RefillDraftLine> _lines = [];
+  late final NumberFormat _currencyFormat;
+
+  bool _initializedLines = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _currencyFormat = NumberFormat('#,###', 'vi_VN');
+    Future.microtask(_load);
+  }
+
+  @override
+  void dispose() {
+    _noteController.dispose();
+    for (final line in _lines) {
+      line.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    final provider = ref.read(adminInventoryProvider);
+    final inventory = provider.selectedInventory;
+
+    if (inventory == null || inventory.cabinetId != widget.cabinetId) {
+      await provider.loadCabinetInventory(widget.cabinetId);
+    }
+
+    _initializeLines(ref.read(adminInventoryProvider).selectedInventory);
+  }
+
+  void _initializeLines(CabinetInventoryModel? inventory) {
+    if (_initializedLines || inventory == null) {
+      return;
+    }
+
+    for (final item in inventory.items) {
+      _lines.add(_RefillDraftLine.fromInventory(item));
+    }
+
+    if (_lines.isEmpty) {
+      _lines.add(_RefillDraftLine.blank());
+    }
+
+    _initializedLines = true;
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  void _addBlankLine() {
+    setState(() {
+      _lines.add(_RefillDraftLine.blank());
+    });
+  }
+
+  void _removeLine(_RefillDraftLine line) {
+    setState(() {
+      line.dispose();
+      _lines.remove(line);
+      if (_lines.isEmpty) {
+        _lines.add(_RefillDraftLine.blank());
+      }
+    });
+  }
+
+  Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) {
+      return;
+    }
+
+    final items = <Map<String, dynamic>>[];
+    for (final line in _lines) {
+      final parsed = line.toPayload();
+      if (parsed != null) {
+        items.add(parsed);
+      }
+    }
+
+    if (items.isEmpty) {
+      ref.read(adminInventoryProvider).clearMessages();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Enter at least one positive refill quantity.'),
+        ),
+      );
+      return;
+    }
+
+    final result = await ref
+        .read(adminInventoryProvider)
+        .submitRefill(
+          cabinetId: widget.cabinetId,
+          items: items,
+          note: _noteController.text,
+        );
+
+    if (result == null || !mounted) {
+      return;
+    }
+
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(result.message)));
+    context.pop();
+  }
+
+  String _formatMoney(double amount) => '${_currencyFormat.format(amount)} VND';
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = ref.watch(authProvider);
+    final provider = ref.watch(adminInventoryProvider);
+    final inventory = provider.selectedInventory?.cabinetId == widget.cabinetId
+        ? provider.selectedInventory
+        : null;
+
+    if (auth.user?.isAdmin != true) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Refill Cabinet')),
+        body: const Center(child: Text('Admin access is required.')),
+      );
+    }
+
+    if (provider.isInventoryLoading && inventory == null) {
+      return const Scaffold(
+        body: SafeArea(child: AppLoading(message: 'Loading refill form...')),
+      );
+    }
+
+    if (inventory == null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Refill Cabinet')),
+        body: Center(
+          child: Text(provider.error ?? 'Cabinet inventory is not available.'),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(title: Text('Refill ${inventory.cabinetCode}')),
+      body: SafeArea(
+        child: Form(
+          key: _formKey,
+          child: ListView(
+            padding: const EdgeInsets.all(24),
+            children: [
+              Text(
+                inventory.cabinetName,
+                style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Add quantities for existing items or add a new SKU below.',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+              if (inventory.hasActiveSession) ...[
+                const SizedBox(height: 16),
+                const AppInlineMessage(
+                  message:
+                      'Refill is blocked because this cabinet has an active shopping session.',
+                ),
+              ],
+              if (provider.error != null) ...[
+                const SizedBox(height: 16),
+                AppInlineMessage(message: provider.error!),
+              ],
+              const SizedBox(height: 24),
+              ..._lines.map(
+                (line) => Padding(
+                  padding: const EdgeInsets.only(bottom: 16),
+                  child: _RefillLineCard(
+                    line: line,
+                    priceLabelBuilder: _formatMoney,
+                    onRemove: _lines.length > 1
+                        ? () => _removeLine(line)
+                        : null,
+                  ),
+                ),
+              ),
+              TextButton.icon(
+                onPressed: _addBlankLine,
+                icon: const Icon(Icons.add),
+                label: const Text('Add Another Item'),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: _noteController,
+                maxLines: 3,
+                decoration: const InputDecoration(
+                  labelText: 'Admin Note',
+                  hintText: 'Optional note for this refill operation',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 24),
+              SizedBox(
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed: provider.isSubmitting || inventory.hasActiveSession
+                      ? null
+                      : _submit,
+                  icon: provider.isSubmitting
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.save_outlined),
+                  label: Text(
+                    provider.isSubmitting ? 'Submitting...' : 'Submit Refill',
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RefillLineCard extends StatelessWidget {
+  const _RefillLineCard({
+    required this.line,
+    required this.priceLabelBuilder,
+    this.onRemove,
+  });
+
+  final _RefillDraftLine line;
+  final String Function(double) priceLabelBuilder;
+  final VoidCallback? onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    line.isExistingItem
+                        ? 'Existing Inventory Item'
+                        : 'New Inventory Item',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                if (onRemove != null)
+                  IconButton(
+                    onPressed: onRemove,
+                    tooltip: 'Remove item',
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            TextFormField(
+              controller: line.skuController,
+              readOnly: line.isExistingItem,
+              decoration: const InputDecoration(
+                labelText: 'SKU',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) {
+                if (line.shouldSubmit &&
+                    (value == null || value.trim().isEmpty)) {
+                  return 'SKU is required.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: line.productNameController,
+              readOnly: line.isExistingItem,
+              decoration: const InputDecoration(
+                labelText: 'Product Name',
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) {
+                if (line.shouldSubmit &&
+                    (value == null || value.trim().isEmpty)) {
+                  return 'Product name is required.';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: TextFormField(
+                    controller: line.unitPriceController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    readOnly: line.isExistingItem,
+                    decoration: const InputDecoration(
+                      labelText: 'Unit Price',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) {
+                      if (!line.shouldSubmit) {
+                        return null;
+                      }
+                      final parsed = double.tryParse(value?.trim() ?? '');
+                      if (parsed == null || parsed < 0) {
+                        return 'Enter a valid price.';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: TextFormField(
+                    controller: line.quantityController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: line.isExistingItem
+                          ? 'Quantity to Add'
+                          : 'Added Quantity',
+                      border: const OutlineInputBorder(),
+                    ),
+                    validator: (value) {
+                      if (!line.shouldSubmit) {
+                        return null;
+                      }
+                      final parsed = int.tryParse(value?.trim() ?? '');
+                      if (parsed == null || parsed <= 0) {
+                        return 'Enter a positive quantity.';
+                      }
+                      return null;
+                    },
+                  ),
+                ),
+              ],
+            ),
+            if (line.isExistingItem && line.currentQuantity != null) ...[
+              const SizedBox(height: 12),
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Current quantity: ${line.currentQuantity} • ${priceLabelBuilder(line.currentUnitPrice ?? 0)}',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _RefillDraftLine {
+  _RefillDraftLine({
+    required this.skuController,
+    required this.productNameController,
+    required this.unitPriceController,
+    required this.quantityController,
+    required this.isExistingItem,
+    this.currentQuantity,
+    this.currentUnitPrice,
+  });
+
+  factory _RefillDraftLine.fromInventory(CabinetInventoryItemModel item) {
+    return _RefillDraftLine(
+      skuController: TextEditingController(text: item.sku),
+      productNameController: TextEditingController(text: item.productName),
+      unitPriceController: TextEditingController(
+        text: item.unitPrice.toStringAsFixed(2),
+      ),
+      quantityController: TextEditingController(),
+      isExistingItem: true,
+      currentQuantity: item.quantity,
+      currentUnitPrice: item.unitPrice,
+    );
+  }
+
+  factory _RefillDraftLine.blank() {
+    return _RefillDraftLine(
+      skuController: TextEditingController(),
+      productNameController: TextEditingController(),
+      unitPriceController: TextEditingController(),
+      quantityController: TextEditingController(),
+      isExistingItem: false,
+    );
+  }
+
+  final TextEditingController skuController;
+  final TextEditingController productNameController;
+  final TextEditingController unitPriceController;
+  final TextEditingController quantityController;
+  final bool isExistingItem;
+  final int? currentQuantity;
+  final double? currentUnitPrice;
+
+  bool get shouldSubmit {
+    if (isExistingItem) {
+      return quantityController.text.trim().isNotEmpty;
+    }
+
+    final sku = skuController.text.trim();
+    final productName = productNameController.text.trim();
+    final unitPrice = unitPriceController.text.trim();
+    final quantity = quantityController.text.trim();
+
+    return sku.isNotEmpty ||
+        productName.isNotEmpty ||
+        unitPrice.isNotEmpty ||
+        quantity.isNotEmpty;
+  }
+
+  Map<String, dynamic>? toPayload() {
+    final quantity = int.tryParse(quantityController.text.trim());
+    if (quantity == null || quantity <= 0) {
+      return null;
+    }
+
+    final sku = skuController.text.trim();
+    final productName = productNameController.text.trim();
+    final unitPrice = double.tryParse(unitPriceController.text.trim());
+    if (sku.isEmpty || productName.isEmpty || unitPrice == null) {
+      return null;
+    }
+
+    return {
+      'sku': sku,
+      'product_name': productName,
+      'unit_price': unitPrice.toStringAsFixed(2),
+      'quantity_added': quantity,
+    };
+  }
+
+  void dispose() {
+    skuController.dispose();
+    productNameController.dispose();
+    unitPriceController.dispose();
+    quantityController.dispose();
+  }
+}

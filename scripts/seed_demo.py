@@ -1,7 +1,9 @@
 from app.core.security import hash_secret
 from app.core.config import settings
+from app.db import base as _db_base  # noqa: F401
 from app.db.session import SessionLocal
 from app.models.cabinet import Cabinet, CabinetStatus
+from app.models.user import User, UserRole
 from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.user_repository import UserRepository
 from app.repositories.wallet_repository import WalletRepository
@@ -77,6 +79,38 @@ def ensure_demo_user(email: str, phone_number: str, password: str):
         db.close()
 
 
+def ensure_admin_user(email: str, phone_number: str, password: str):
+    db = SessionLocal()
+    try:
+        user_repository = UserRepository(db)
+        wallet_repository = WalletRepository(db)
+        existing_user = user_repository.get_by_email(email)
+        if existing_user:
+            existing_user.full_name = "Demo Admin"
+            existing_user.phone_number = phone_number
+            existing_user.password_hash = hash_secret(password)
+            existing_user.role = UserRole.ADMIN
+            db.add(existing_user)
+            db.commit()
+            db.refresh(existing_user)
+            existing_wallet = wallet_repository.get_by_user_id(existing_user.id)
+            return existing_user, existing_wallet
+
+        user = User(
+            email=email,
+            full_name="Demo Admin",
+            phone_number=phone_number,
+            password_hash=hash_secret(password),
+            role=UserRole.ADMIN,
+        )
+        user_repository.create(user)
+        db.commit()
+        db.refresh(user)
+        return user, wallet_repository.get_by_user_id(user.id)
+    finally:
+        db.close()
+
+
 def main() -> None:
     cabinets = [
         ensure_cabinet("CAB-DEMO-001", "Demo Cabinet 1"),
@@ -87,11 +121,19 @@ def main() -> None:
         phone_number="0909999999",
         password="StrongPass123",
     )
+    admin_user, _ = ensure_admin_user(
+        email="admin@example.com",
+        phone_number="0908888888",
+        password="AdminPass123",
+    )
 
     print("Demo seed complete.")
     print(f"User ID: {user.id}")
     print(f"User Email: {user.email}")
     print(f"Wallet ID: {wallet.id if wallet else 'created and available'}")
+    print(f"Admin User ID: {admin_user.id}")
+    print(f"Admin Email: {admin_user.email}")
+    print("Admin Password: AdminPass123")
     print(f"Device API Key: {settings.PI_SHARED_API_KEY}")
     print("Cabinets:")
     for cabinet, raw_device_key in cabinets:

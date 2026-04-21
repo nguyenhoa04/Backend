@@ -7,8 +7,8 @@ import 'package:smart_vending_app/app/providers.dart';
 /// Splash screen — checks for an existing session, then redirects.
 ///
 /// If a stored user ID is found, it loads the user profile from the
-/// backend and sends the user to `/home`. Otherwise, it navigates
-/// to `/login`.
+/// backend and sends admins to `/admin/cabinets` and customers to `/home`.
+/// Otherwise, it navigates to `/login`.
 class SplashScreen extends ConsumerStatefulWidget {
   const SplashScreen({super.key});
 
@@ -30,7 +30,8 @@ class _SplashScreenState extends ConsumerState<SplashScreen> {
     if (!mounted) return;
 
     if (restored) {
-      context.go('/home');
+      final user = auth.user;
+      context.go(user?.isAdmin == true ? '/admin/dashboard' : '/home');
     } else {
       context.go('/login');
     }

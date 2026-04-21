@@ -23,6 +23,7 @@ OPENAPI_TAGS = [
     {"name": "Users", "description": "User registration, lookup, and basic account access."},
     {"name": "Wallets", "description": "Wallet creation, wallet lookup, and mock top-up operations."},
     {"name": "QR Access", "description": "QR token generation and validation for cabinet access."},
+    {"name": "Registration QR", "description": "Registration QR token validation for onboarding flows."},
     {"name": "Shopping Sessions", "description": "Shopping session creation, lookup, and cart finalization."},
     {"name": "Device Events", "description": "Raspberry Pi event ingestion for cabinet and session lifecycle tracking."},
     {"name": "Orders", "description": "Order creation and order lookup for shopping sessions."},

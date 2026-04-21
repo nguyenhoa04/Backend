@@ -1,0 +1,14 @@
+[Unit]
+Description=Smart Vending FastAPI Backend
+After=network.target
+
+[Service]
+Type=simple
+User=REPLACE_WITH_USER
+WorkingDirectory=REPLACE_WITH_PROJECT_DIR
+ExecStart=/usr/bin/env bash REPLACE_WITH_PROJECT_DIR/scripts/run_backend_remote.sh
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

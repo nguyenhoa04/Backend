@@ -12,6 +12,7 @@ from app.core.config import settings
 from app.core.security import hash_secret
 from app.db.base import Base
 from app.models.cabinet import Cabinet, CabinetStatus
+from app.models.user import User, UserRole, UserStatus
 from main import app
 
 
@@ -103,5 +104,40 @@ def device_headers_for_cabinet():
             "X-Device-Code": cabinet.device_code,
             "X-Device-Key": build_test_device_key(cabinet.cabinet_code),
         }
+
+    return build_headers
+
+
+@pytest.fixture
+def user_factory(db_session: Session):
+    def create_user(
+        *,
+        email: str | None = None,
+        full_name: str = "Demo User",
+        phone_number: str | None = None,
+        role: UserRole = UserRole.CUSTOMER,
+        status: UserStatus = UserStatus.ACTIVE,
+    ) -> User:
+        resolved_email = email or f"user-{uuid4().hex[:8]}@example.com"
+        user = User(
+            email=resolved_email,
+            full_name=full_name,
+            phone_number=phone_number,
+            password_hash="test-password-hash",
+            role=role,
+            status=status,
+        )
+        db_session.add(user)
+        db_session.commit()
+        db_session.refresh(user)
+        return user
+
+    return create_user
+
+
+@pytest.fixture
+def auth_headers_for_user():
+    def build_headers(user: User) -> dict[str, str]:
+        return {"X-User-Id": str(user.id)}
 
     return build_headers

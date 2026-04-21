@@ -4,7 +4,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, EmailStr, Field
 
-from app.models.user import UserStatus
+from app.models.user import UserRole, UserStatus
 from app.schemas.common import ORMBaseSchema
 
 
@@ -25,6 +25,7 @@ class UserResponse(ORMBaseSchema):
     email: EmailStr
     full_name: str
     phone_number: Optional[str]
+    role: UserRole
     status: UserStatus
     created_at: datetime
     updated_at: datetime

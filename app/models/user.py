@@ -13,6 +13,11 @@ class UserStatus(str, enum.Enum):
     BLOCKED = "blocked"
 
 
+class UserRole(str, enum.Enum):
+    CUSTOMER = "customer"
+    ADMIN = "admin"
+
+
 class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "users"
 
@@ -20,6 +25,15 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     full_name: Mapped[str] = mapped_column(String(255), nullable=False)
     phone_number: Mapped[Optional[str]] = mapped_column(String(20), unique=True, nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
+    role: Mapped[UserRole] = mapped_column(
+        Enum(
+            UserRole,
+            name="user_role",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
+        default=UserRole.CUSTOMER,
+        nullable=False,
+    )
     status: Mapped[UserStatus] = mapped_column(
         Enum(UserStatus, name="user_status"),
         default=UserStatus.ACTIVE,

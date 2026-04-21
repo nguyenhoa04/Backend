@@ -18,6 +18,16 @@ class ApiEndpoints {
   static const String generateQrToken = '/qr-access/generate';
   static const String validateQrToken = '/qr-access/validate';
   static String getQrToken(String token) => '/qr-access/$token';
+  static const String validateRegistrationQr = '/registration-qr/validate';
+
+  // ── Cabinets / Admin Refill ─────────────────────────────────
+  static const String listCabinets = '/cabinets';
+  static String getAdminCabinetInventory(String cabinetId) =>
+      '/admin/cabinets/$cabinetId/inventory';
+  static String refillAdminCabinet(String cabinetId) =>
+      '/admin/cabinets/$cabinetId/refill';
+  static String getAdminCabinetRefillLogs(String cabinetId) =>
+      '/admin/cabinets/$cabinetId/refill-logs';
 
   // ── Shopping Sessions ────────────────────────────────────────
   static const String createSessionFromQr = '/sessions/from-qr';

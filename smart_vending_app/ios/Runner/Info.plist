@@ -50,5 +50,7 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Smart Vending needs camera access to scan QR codes on vending cabinets.</string>
 </dict>
 </plist>

@@ -1,0 +1,22 @@
+from decimal import Decimal
+
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
+from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
+
+
+class CabinetInventory(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    __tablename__ = "cabinet_inventory"
+    __table_args__ = (
+        UniqueConstraint("cabinet_id", "sku", name="uq_cabinet_inventory_cabinet_id_sku"),
+        CheckConstraint("quantity >= 0", name="ck_cabinet_inventory_quantity_non_negative"),
+    )
+
+    cabinet_id = mapped_column(ForeignKey("cabinets.id", ondelete="CASCADE"), nullable=False, index=True)
+    sku: Mapped[str] = mapped_column(String(100), nullable=False)
+    product_name: Mapped[str] = mapped_column(String(255), nullable=False)
+    unit_price: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)
+    quantity: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+
+    cabinet = relationship("Cabinet", back_populates="inventory_items")
