@@ -31,12 +31,21 @@ class WalletTransaction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     transaction_code: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), unique=True, index=True, nullable=True)
     transaction_type: Mapped[WalletTransactionType] = mapped_column(
-        Enum(WalletTransactionType, name="wallet_transaction_type"),
+        Enum(
+            WalletTransactionType,
+            name="wallet_transaction_type",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
         nullable=False,
     )
     status: Mapped[WalletTransactionStatus] = mapped_column(
-        Enum(WalletTransactionStatus, name="wallet_transaction_status"),
+        Enum(
+            WalletTransactionStatus,
+            name="wallet_transaction_status",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
         default=WalletTransactionStatus.PENDING,
+        server_default=WalletTransactionStatus.PENDING.value,
         nullable=False,
     )
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), nullable=False)

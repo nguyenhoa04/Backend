@@ -6,19 +6,11 @@ from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.security import verify_secret
-from app.db.session import SessionLocal
+from app.db.session import get_db
 from app.models.cabinet import Cabinet
 from app.models.user import User, UserRole
 from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.user_repository import UserRepository
-
-
-def get_db():
-    db = SessionLocal()
-    try:
-        yield db
-    finally:
-        db.close()
 
 
 DBSessionDep = Annotated[Session, Depends(get_db)]

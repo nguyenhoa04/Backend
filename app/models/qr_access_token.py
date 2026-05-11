@@ -22,8 +22,13 @@ class QrAccessToken(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     cabinet_id = mapped_column(ForeignKey("cabinets.id", ondelete="CASCADE"), nullable=False)
     token: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
     status: Mapped[QrAccessTokenStatus] = mapped_column(
-        Enum(QrAccessTokenStatus, name="qr_access_token_status"),
+        Enum(
+            QrAccessTokenStatus,
+            name="qr_access_token_status",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
         default=QrAccessTokenStatus.VALID,
+        server_default=QrAccessTokenStatus.VALID.value,
         nullable=False,
     )
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

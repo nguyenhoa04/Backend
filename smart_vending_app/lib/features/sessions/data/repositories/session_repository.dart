@@ -1,5 +1,7 @@
 import 'package:smart_vending_app/core/network/api_client.dart';
 import 'package:smart_vending_app/core/network/api_endpoints.dart';
+import 'package:smart_vending_app/features/sessions/data/models/cabinet_live_telemetry_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 
 /// Shopping session API calls.
@@ -28,5 +30,26 @@ class SessionRepository {
   Future<SessionModel> getSessionById(String sessionId) async {
     final res = await _api.get(ApiEndpoints.getSessionById(sessionId));
     return SessionModel.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<CabinetLiveTelemetryModel> getLatestCabinetTelemetry(
+    String cabinetId,
+  ) async {
+    final res = await _api.get(ApiEndpoints.getLatestCabinetTelemetry(cabinetId));
+    return CabinetLiveTelemetryModel.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<CabinetLiveTelemetryModel> getLatestCabinetTelemetryByCode(
+    String cabinetCode,
+  ) async {
+    final res = await _api.get(
+      ApiEndpoints.getLatestCabinetTelemetryByCode(cabinetCode),
+    );
+    return CabinetLiveTelemetryModel.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<LiveTempCartModel> getLatestSessionTempCart(String sessionId) async {
+    final res = await _api.get(ApiEndpoints.getLatestSessionTempCart(sessionId));
+    return LiveTempCartModel.fromJson(res.data as Map<String, dynamic>);
   }
 }

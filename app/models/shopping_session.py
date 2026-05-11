@@ -32,15 +32,25 @@ class ShoppingSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=True,
     )
     status: Mapped[ShoppingSessionStatus] = mapped_column(
-        Enum(ShoppingSessionStatus, name="shopping_session_status"),
+        Enum(
+            ShoppingSessionStatus,
+            name="shopping_session_status",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
         default=ShoppingSessionStatus.CREATED,
+        server_default=ShoppingSessionStatus.CREATED.value,
         nullable=False,
     )
     opened_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     closed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     completed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
     cancel_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
-    total_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False)
+    total_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default="0.00",
+        nullable=False,
+    )
 
     user = relationship("User", back_populates="shopping_sessions")
     cabinet = relationship("Cabinet", back_populates="shopping_sessions")

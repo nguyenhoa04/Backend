@@ -39,6 +39,14 @@ class ApiEndpoints {
   // ── Device Events ────────────────────────────────────────────
   static const String createDeviceEvent = '/device-events';
 
+  // ── Device Telemetry ─────────────────────────────────────────
+  static String getLatestCabinetTelemetry(String cabinetId) =>
+      '/device-telemetry/cabinets/$cabinetId/latest';
+  static String getLatestCabinetTelemetryByCode(String cabinetCode) =>
+      '/device-telemetry/cabinet-codes/$cabinetCode/latest';
+  static String getLatestSessionTempCart(String sessionId) =>
+      '/device-telemetry/sessions/$sessionId/temp-cart';
+
   // ── Orders ───────────────────────────────────────────────────
   static const String listOrders = '/orders';
   static const String createOrderFromSession = '/orders/from-session';

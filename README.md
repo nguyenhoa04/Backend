@@ -24,7 +24,8 @@ The backend owns business logic, payment outcome, and session completion.
 
 - Python 3.13
 - FastAPI
-- PostgreSQL
+- PostgreSQL for pilot/production
+- SQLite for local development/demo
 - SQLAlchemy 2.0
 - Alembic
 - Pydantic
@@ -97,11 +98,19 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Update at least:
+For local development, `DATABASE_URL` can be omitted and the backend will use `sqlite:///./smart_vending_demo.db`.
+
+For pilot/production, update at least:
 
 - `DATABASE_URL`
 - `SECRET_KEY`
 - `PI_SHARED_API_KEY`
+
+Then apply migrations:
+
+```bash
+.venv313/bin/alembic upgrade head
+```
 
 ### 4. Run the API
 
@@ -109,11 +118,23 @@ Update at least:
 .venv313/bin/uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Use `0.0.0.0` when you want a physical phone on the same Wi-Fi network to reach the backend at your LAN IP, for example `http://192.168.68.59:8000`.
+Use `0.0.0.0` when you want a physical phone on the same Wi-Fi network to reach the backend at your LAN IP, for example `http://192.168.1.228:8000`.
 
 ## Database Migrations
 
-Alembic is configured in this project for schema versioning.
+Alembic is configured in this project for schema versioning. The application reads database settings from `app/core/config.py`; `DATABASE_URL` selects the database backend.
+
+Local development/demo can use SQLite:
+
+```env
+DATABASE_URL=sqlite:///./smart_vending_demo.db
+```
+
+Pilot/production should use PostgreSQL:
+
+```env
+DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/smart_vending
+```
 
 Create or apply migrations with:
 
@@ -124,10 +145,10 @@ Create or apply migrations with:
 Create a new revision after model changes:
 
 ```bash
-.venv313/bin/alembic revision -m "describe change"
+.venv313/bin/alembic revision --autogenerate -m "describe change"
 ```
 
-For a migration-driven workflow, set `AUTO_CREATE_TABLES=false` in `.env`.
+`AUTO_CREATE_TABLES` defaults to `false`. Keep it disabled for migration-driven development; it exists only as a compatibility escape hatch for throwaway demos.
 
 ## Environment Variables
 
@@ -136,11 +157,11 @@ Example values from `.env.example`:
 - `APP_NAME=Smart Grab-and-Go Vending Cabinet System`
 - `DEBUG=true`
 - `API_V1_PREFIX=/api/v1`
-- `DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/smart_vending`
+- `DATABASE_URL=sqlite:///./smart_vending_demo.db`
 - `SECRET_KEY=replace-with-a-long-random-string`
 - `ACCESS_TOKEN_EXPIRE_MINUTES=60`
 - `QR_TOKEN_TTL_MINUTES=5`
-- `AUTO_CREATE_TABLES=true`
+- `AUTO_CREATE_TABLES=false`
 - `DEFAULT_CURRENCY=VND`
 
 ## Running Tests
@@ -205,7 +226,7 @@ scripts/demo_flow.sh
 For the Raspberry Pi demo flow with QR generation, session creation, device events, finalize-cart, order lookup, payment, and retry-safe idempotency handling:
 
 ```bash
-BASE_URL=http://192.168.68.59:8000 \
+BASE_URL=http://192.168.1.228:8000 \
 ./scripts/pi_demo_flow.sh
 ```
 
@@ -220,7 +241,7 @@ The script includes default demo values for:
 You can override any of them at runtime:
 
 ```bash
-BASE_URL=http://192.168.68.59:8000 \
+BASE_URL=http://192.168.1.228:8000 \
 DEVICE_KEY=demo-pi-key \
 RUN_ID=pi-demo-001 \
 ./scripts/pi_demo_flow.sh

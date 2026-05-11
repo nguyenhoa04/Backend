@@ -3,6 +3,7 @@ from fastapi import APIRouter
 from app.api.v1.endpoints import (
     admin_cabinets,
     cabinets,
+    device_telemetry,
     device_events,
     orders,
     payments,
@@ -23,5 +24,6 @@ api_router.include_router(qr_access.router, prefix="/qr-access", tags=["QR Acces
 api_router.include_router(registration_qr.router, prefix="/registration-qr", tags=["Registration QR"])
 api_router.include_router(sessions.router, prefix="/sessions", tags=["Shopping Sessions"])
 api_router.include_router(device_events.router, prefix="/device-events", tags=["Device Events"])
+api_router.include_router(device_telemetry.router, prefix="/device-telemetry", tags=["Device Telemetry"])
 api_router.include_router(orders.router, prefix="/orders", tags=["Orders"])
 api_router.include_router(payments.router, prefix="/payments", tags=["Payments"])

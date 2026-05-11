@@ -32,11 +32,17 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             values_callable=lambda enum_type: [member.value for member in enum_type],
         ),
         default=UserRole.CUSTOMER,
+        server_default=UserRole.CUSTOMER.value,
         nullable=False,
     )
     status: Mapped[UserStatus] = mapped_column(
-        Enum(UserStatus, name="user_status"),
+        Enum(
+            UserStatus,
+            name="user_status",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
         default=UserStatus.ACTIVE,
+        server_default=UserStatus.ACTIVE.value,
         nullable=False,
     )
 

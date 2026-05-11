@@ -2,7 +2,10 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'package:smart_vending_app/core/constants/app_constants.dart';
 import 'package:smart_vending_app/core/errors/app_exception.dart';
+import 'package:smart_vending_app/features/sessions/data/models/cabinet_live_telemetry_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/repositories/session_repository.dart';
 
@@ -14,6 +17,8 @@ class SessionProvider extends ChangeNotifier {
 
   List<SessionModel> _sessions = [];
   SessionModel? _currentSession;
+  CabinetLiveTelemetryModel? _liveTelemetry;
+  LiveTempCartModel? _liveTempCart;
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _hasLoaded = false;
@@ -23,6 +28,8 @@ class SessionProvider extends ChangeNotifier {
 
   List<SessionModel> get sessions => _sessions;
   SessionModel? get currentSession => _currentSession;
+  CabinetLiveTelemetryModel? get liveTelemetry => _liveTelemetry;
+  LiveTempCartModel? get liveTempCart => _liveTempCart;
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
   bool get hasLoaded => _hasLoaded;
@@ -50,6 +57,8 @@ class SessionProvider extends ChangeNotifier {
           : all;
       _sessions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _syncCurrentSession();
+      await _refreshTelemetry(silent: true);
+      await _refreshTempCart(silent: true);
       _hasLoaded = true;
     } on AppException catch (e) {
       if (!silent) {
@@ -78,6 +87,8 @@ class SessionProvider extends ChangeNotifier {
       final session = await _repo.getSessionById(sessionId);
       _upsertSession(session);
       _currentSession = session;
+      await _refreshTelemetry(silent: true);
+      await _refreshTempCart(silent: true);
       _hasLoaded = true;
     } on AppException catch (e) {
       if (!silent) {
@@ -95,6 +106,8 @@ class SessionProvider extends ChangeNotifier {
 
   void selectSession(SessionModel session) {
     _currentSession = session;
+    unawaited(_refreshTelemetry(silent: true));
+    unawaited(_refreshTempCart(silent: true));
     notifyListeners();
   }
 
@@ -103,6 +116,8 @@ class SessionProvider extends ChangeNotifier {
     if (select) {
       _currentSession = session;
     }
+    unawaited(_refreshTelemetry(silent: true));
+    unawaited(_refreshTempCart(silent: true));
     _hasLoaded = true;
     notifyListeners();
   }
@@ -113,6 +128,9 @@ class SessionProvider extends ChangeNotifier {
     if (_currentSession != null) {
       await loadSession(_currentSession!.id, silent: true);
     }
+
+    await _refreshTelemetry(silent: true);
+    await _refreshTempCart(silent: true);
   }
 
   void startPolling({
@@ -139,6 +157,8 @@ class SessionProvider extends ChangeNotifier {
     stopPolling();
     _sessions = [];
     _currentSession = null;
+    _liveTelemetry = null;
+    _liveTempCart = null;
     _isLoading = false;
     _isRefreshing = false;
     _hasLoaded = false;
@@ -176,6 +196,55 @@ class SessionProvider extends ChangeNotifier {
     }
 
     _sessions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+  }
+
+  Future<void> _refreshTelemetry({required bool silent}) async {
+    final cabinetId = _currentSession?.cabinetId;
+
+    try {
+      if (cabinetId != null) {
+        _liveTelemetry = await _repo.getLatestCabinetTelemetry(cabinetId);
+      } else {
+        _liveTelemetry = await _repo.getLatestCabinetTelemetryByCode(
+          AppConstants.demoCabinetCode,
+        );
+      }
+    } on AppException catch (e) {
+      if (e.statusCode == 404) {
+        _liveTelemetry = null;
+      } else if (!silent) {
+        _error = e.message;
+      }
+    }
+
+    if (silent) {
+      notifyListeners();
+    }
+  }
+
+  Future<void> _refreshTempCart({required bool silent}) async {
+    final sessionId = _currentSession?.id;
+    if (sessionId == null) {
+      _liveTempCart = null;
+      if (silent) {
+        notifyListeners();
+      }
+      return;
+    }
+
+    try {
+      _liveTempCart = await _repo.getLatestSessionTempCart(sessionId);
+    } on AppException catch (e) {
+      if (e.statusCode == 404) {
+        _liveTempCart = null;
+      } else if (!silent) {
+        _error = e.message;
+      }
+    }
+
+    if (silent) {
+      notifyListeners();
+    }
   }
 
   void _setLoading(bool v) {

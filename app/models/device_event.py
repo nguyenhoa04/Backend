@@ -25,7 +25,11 @@ class DeviceEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     device_type: Mapped[str] = mapped_column(String(50), nullable=False)
     device_code: Mapped[str] = mapped_column(String(100), nullable=False)
     event_type: Mapped[DeviceEventType] = mapped_column(
-        Enum(DeviceEventType, name="device_event_type"),
+        Enum(
+            DeviceEventType,
+            name="device_event_type",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
         nullable=False,
     )
     correlation_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)

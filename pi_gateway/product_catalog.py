@@ -51,8 +51,8 @@ def load_default_catalog() -> ProductCatalog:
         [
             ProductCatalogItem(
                 sku="OJ-330",
-                name="Orange Juice 330ml",
-                unit_price=25000,
+                name="Orange",
+                unit_price=10000,
                 unit_weight_grams=350.0,
                 tolerance_grams=20.0,
             ),
