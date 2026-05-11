@@ -2,41 +2,54 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Depends, Header, HTTPException, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.security import verify_secret
+from app.core.security import decode_access_token, verify_secret
 from app.db.session import get_db
 from app.models.cabinet import Cabinet
-from app.models.user import User, UserRole
+from app.models.user import User, UserRole, UserStatus
 from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.user_repository import UserRepository
 
 
 DBSessionDep = Annotated[Session, Depends(get_db)]
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 def get_current_user(
     db: DBSessionDep,
-    x_user_id: Annotated[str | None, Header(alias="X-User-Id")] = None,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer_scheme)] = None,
 ) -> User:
-    if not x_user_id:
+    if credentials is None or credentials.scheme.lower() != "bearer":
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Missing X-User-Id header.",
+            detail="Missing bearer access token.",
+            headers={"WWW-Authenticate": "Bearer"},
         )
 
     try:
-        user_id = UUID(x_user_id)
+        payload = decode_access_token(credentials.credentials)
+        user_id = UUID(str(payload["sub"]))
     except ValueError as exc:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Invalid X-User-Id header.",
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid or expired access token.",
+            headers={"WWW-Authenticate": "Bearer"},
+        ) from exc
+    except KeyError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid access token.",
+            headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
     user = UserRepository(db).get_by_id(user_id)
     if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found.")
+    if user.status != UserStatus.ACTIVE:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="User account is not active.")
     return user
 
 
@@ -53,6 +66,18 @@ def get_current_admin_user(current_user: CurrentUserDep) -> User:
 
 
 CurrentAdminUserDep = Annotated[User, Depends(get_current_admin_user)]
+
+
+def get_current_admin_or_operator_user(current_user: CurrentUserDep) -> User:
+    if current_user.role not in {UserRole.ADMIN, UserRole.OPERATOR}:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Admin or operator access is required.",
+        )
+    return current_user
+
+
+CurrentAdminOrOperatorUserDep = Annotated[User, Depends(get_current_admin_or_operator_user)]
 
 
 def get_current_device_key(

@@ -1,5 +1,11 @@
 from decimal import Decimal
 
+from app.core.security import create_access_token
+
+
+def auth_headers(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(user_id)}"}
+
 
 def create_user(client, email: str, phone_number: str):
     response = client.post(
@@ -16,7 +22,11 @@ def create_user(client, email: str, phone_number: str):
 
 
 def create_wallet(client, user_id: str):
-    response = client.post(f"/api/v1/wallets/users/{user_id}", json={"currency": "VND"})
+    response = client.post(
+        f"/api/v1/wallets/users/{user_id}",
+        json={"currency": "VND"},
+        headers=auth_headers(user_id),
+    )
     assert response.status_code == 201
     return response.json()
 
@@ -25,6 +35,7 @@ def topup_wallet(client, user_id: str, amount: str):
     response = client.post(
         f"/api/v1/wallets/users/{user_id}/topup",
         json={"amount": amount, "description": "Device flow top-up"},
+        headers=auth_headers(user_id),
     )
     assert response.status_code == 200
     return response.json()
@@ -34,6 +45,7 @@ def create_session_from_qr(client, user_id: str, cabinet_code: str, device_heade
     token_response = client.post(
         "/api/v1/qr-access/generate",
         json={"user_id": user_id, "cabinet_code": cabinet_code},
+        headers=auth_headers(user_id),
     )
     assert token_response.status_code == 201
     token = token_response.json()["token"]
@@ -362,6 +374,7 @@ def test_payment_success_completes_session(client, cabinet_factory, device_heade
     payment_response = client.post(
         f"/api/v1/payments/orders/{order_id}/pay",
         json={"description": "Finalize flow payment"},
+        headers=auth_headers(user["id"]),
     )
     assert payment_response.status_code == 200
 
@@ -389,6 +402,7 @@ def test_payment_failure_does_not_incorrectly_complete_session(client, cabinet_f
     payment_response = client.post(
         f"/api/v1/payments/orders/{order_id}/pay",
         json={"description": "Should fail"},
+        headers=auth_headers(user["id"]),
     )
     assert payment_response.status_code == 400
     assert payment_response.json()["detail"] == "Insufficient wallet balance."

@@ -1,5 +1,11 @@
 from decimal import Decimal
 
+from app.core.security import create_access_token
+
+
+def auth_headers(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(user_id)}"}
+
 
 def create_sample_user(client):
     response = client.post(
@@ -30,7 +36,7 @@ def test_create_user_success(client):
     data = response.json()
     assert data["email"] == "john@example.com"
     assert data["full_name"] == "John Doe"
-    assert data["role"] == "customer"
+    assert data["role"] == "user"
     assert data["status"] == "active"
     assert "id" in data
 
@@ -57,6 +63,7 @@ def test_create_wallet_success(client):
     response = client.post(
         f"/api/v1/wallets/users/{user['id']}",
         json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
     )
 
     assert response.status_code == 201
@@ -72,12 +79,14 @@ def test_topup_wallet_success(client):
     wallet_response = client.post(
         f"/api/v1/wallets/users/{user['id']}",
         json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
     )
     assert wallet_response.status_code == 201
 
     response = client.post(
         f"/api/v1/wallets/users/{user['id']}/topup",
         json={"amount": "50000.00", "description": "Demo top-up"},
+        headers=auth_headers(user["id"]),
     )
 
     assert response.status_code == 200
@@ -95,12 +104,14 @@ def test_invalid_topup_amount(client):
     wallet_response = client.post(
         f"/api/v1/wallets/users/{user['id']}",
         json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
     )
     assert wallet_response.status_code == 201
 
     response = client.post(
         f"/api/v1/wallets/users/{user['id']}/topup",
         json={"amount": "0", "description": "Invalid"},
+        headers=auth_headers(user["id"]),
     )
 
     assert response.status_code == 422
@@ -111,6 +122,7 @@ def test_list_wallet_transactions_success(client):
     wallet_response = client.post(
         f"/api/v1/wallets/users/{user['id']}",
         json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
     )
     assert wallet_response.status_code == 201
     wallet = wallet_response.json()
@@ -118,12 +130,14 @@ def test_list_wallet_transactions_success(client):
     topup_response = client.post(
         f"/api/v1/wallets/users/{user['id']}/topup",
         json={"amount": "50000.00", "description": "Demo top-up"},
+        headers=auth_headers(user["id"]),
     )
     assert topup_response.status_code == 200
 
     response = client.get(
         f"/api/v1/wallets/{wallet['id']}/transactions",
         params={"offset": 0, "limit": 50},
+        headers=auth_headers(user["id"]),
     )
 
     assert response.status_code == 200

@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta, timezone
 from uuid import UUID
 
+from app.core.security import create_access_token
 from app.models.qr_access_token import QrAccessToken, QrAccessTokenStatus
 
 
@@ -22,6 +23,7 @@ def generate_token(client, user_id: str, cabinet_code: str):
     response = client.post(
         "/api/v1/qr-access/generate",
         json={"user_id": user_id, "cabinet_code": cabinet_code},
+        headers={"Authorization": f"Bearer {create_access_token(user_id)}"},
     )
     return response
 

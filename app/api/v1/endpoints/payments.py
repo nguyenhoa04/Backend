@@ -3,8 +3,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, status
 
-from app.api.deps import DBSessionDep
+from app.api.deps import CurrentUserDep, DBSessionDep
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.payment import PaymentRequest, PaymentResponse, RefundRequest, RefundResponse
 from app.services.payment_service import PaymentService
@@ -29,10 +30,16 @@ def complete_order_payment(
     order_id: UUID,
     payload: PaymentRequest,
     db: DBSessionDep,
+    current_user: CurrentUserDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> PaymentResponse:
     service = PaymentService(db)
     try:
+        order_to_pay = service.order_repository.get_by_id(order_id)
+        if order_to_pay is None:
+            raise NotFoundError("Order not found.")
+        if current_user.id != order_to_pay.user_id and current_user.role not in {UserRole.ADMIN, UserRole.OPERATOR}:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only pay your own orders.")
         order, transaction, wallet_balance_after = service.complete_wallet_payment(
             order_id=order_id,
             description=payload.description,
@@ -69,10 +76,16 @@ def refund_order_payment(
     order_id: UUID,
     payload: RefundRequest,
     db: DBSessionDep,
+    current_user: CurrentUserDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> RefundResponse:
     service = PaymentService(db)
     try:
+        order_to_refund = service.order_repository.get_by_id(order_id)
+        if order_to_refund is None:
+            raise NotFoundError("Order not found.")
+        if current_user.id != order_to_refund.user_id and current_user.role not in {UserRole.ADMIN, UserRole.OPERATOR}:
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only refund your own orders.")
         order, transaction, wallet_balance_after = service.refund_order_payment(
             order_id=order_id,
             reason=payload.reason,

@@ -1,0 +1,13 @@
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.class
+
+# Environment
+.env
+
+# Python cache
+__pycache__/
+*.py[cod]
+*$py.class

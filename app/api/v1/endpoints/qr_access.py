@@ -1,6 +1,6 @@
 from fastapi import APIRouter, HTTPException, status
 
-from app.api.deps import DBSessionDep
+from app.api.deps import CurrentUserDep, DBSessionDep
 from app.core.exceptions import (
     ConflictError,
     NotFoundError,
@@ -8,6 +8,7 @@ from app.core.exceptions import (
     TokenExpiredError,
     TokenRevokedError,
 )
+from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.qr_access import (
     QrAccessTokenCreate,
@@ -33,7 +34,9 @@ router = APIRouter()
         422: {"model": ErrorEnvelopeResponse},
     },
 )
-def generate_qr_token(payload: QrAccessTokenCreate, db: DBSessionDep) -> QrAccessTokenResponse:
+def generate_qr_token(payload: QrAccessTokenCreate, db: DBSessionDep, current_user: CurrentUserDep) -> QrAccessTokenResponse:
+    if current_user.id != payload.user_id and current_user.role not in {UserRole.ADMIN, UserRole.OPERATOR}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only generate QR tokens for yourself.")
     service = QrAccessService(db)
     try:
         return service.generate_qr_token(payload)

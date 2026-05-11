@@ -13,8 +13,10 @@ class Settings(BaseSettings):
     API_V1_PREFIX: str = "/api/v1"
     PI_SHARED_API_KEY: str = "demo-pi-key"
     DATABASE_URL: str = Field(default=DEFAULT_DATABASE_URL)
-    SECRET_KEY: str = "change-me"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 60
+    SECRET_KEY: str = "development-only-change-me"
+    ALGORITHM: str = "HS256"
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
+    REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     QR_TOKEN_TTL_MINUTES: int = 5
     AUTO_CREATE_TABLES: bool = False
     DEFAULT_CURRENCY: str = "VND"

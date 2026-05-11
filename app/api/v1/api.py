@@ -2,6 +2,7 @@ from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
     admin_cabinets,
+    auth,
     cabinets,
     device_telemetry,
     device_events,
@@ -16,6 +17,7 @@ from app.api.v1.endpoints import (
 
 
 api_router = APIRouter()
+api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
 api_router.include_router(admin_cabinets.router, prefix="/admin/cabinets", tags=["Admin Cabinets"])
 api_router.include_router(cabinets.router, prefix="/cabinets", tags=["Cabinets"])
 api_router.include_router(users.router, prefix="/users", tags=["Users"])

@@ -159,10 +159,27 @@ Example values from `.env.example`:
 - `API_V1_PREFIX=/api/v1`
 - `DATABASE_URL=sqlite:///./smart_vending_demo.db`
 - `SECRET_KEY=replace-with-a-long-random-string`
-- `ACCESS_TOKEN_EXPIRE_MINUTES=60`
+- `ALGORITHM=HS256`
+- `ACCESS_TOKEN_EXPIRE_MINUTES=30`
+- `REFRESH_TOKEN_EXPIRE_DAYS=30`
 - `QR_TOKEN_TTL_MINUTES=5`
 - `AUTO_CREATE_TABLES=false`
 - `DEFAULT_CURRENCY=VND`
+
+`SECRET_KEY` has a development fallback so local demos start easily. Production and pilot environments must set a long random `SECRET_KEY` through the environment.
+
+## Authentication
+
+User-facing APIs use JWT bearer authentication. Register or login through:
+
+```bash
+POST /api/v1/auth/register
+POST /api/v1/auth/login
+POST /api/v1/auth/refresh
+GET /api/v1/auth/me
+```
+
+Send access tokens as `Authorization: Bearer <access_token>`. Refresh tokens are opaque random values and are stored in the database only as SHA-256 hashes.
 
 ## Running Tests
 
