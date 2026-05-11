@@ -7,6 +7,10 @@ def auth_headers(user_id: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {create_access_token(user_id)}"}
 
 
+def with_idempotency(headers: dict[str, str], key: str) -> dict[str, str]:
+    return {**headers, "Idempotency-Key": key}
+
+
 def create_sample_user(client):
     response = client.post(
         "/api/v1/users",
@@ -86,7 +90,7 @@ def test_topup_wallet_success(client):
     response = client.post(
         f"/api/v1/wallets/users/{user['id']}/topup",
         json={"amount": "50000.00", "description": "Demo top-up"},
-        headers=auth_headers(user["id"]),
+        headers=with_idempotency(auth_headers(user["id"]), f"topup-{user['id']}-50000"),
     )
 
     assert response.status_code == 200
@@ -111,7 +115,7 @@ def test_invalid_topup_amount(client):
     response = client.post(
         f"/api/v1/wallets/users/{user['id']}/topup",
         json={"amount": "0", "description": "Invalid"},
-        headers=auth_headers(user["id"]),
+        headers=with_idempotency(auth_headers(user["id"]), f"topup-{user['id']}-invalid"),
     )
 
     assert response.status_code == 422
@@ -130,7 +134,7 @@ def test_list_wallet_transactions_success(client):
     topup_response = client.post(
         f"/api/v1/wallets/users/{user['id']}/topup",
         json={"amount": "50000.00", "description": "Demo top-up"},
-        headers=auth_headers(user["id"]),
+        headers=with_idempotency(auth_headers(user["id"]), f"topup-{user['id']}-50000"),
     )
     assert topup_response.status_code == 200
 

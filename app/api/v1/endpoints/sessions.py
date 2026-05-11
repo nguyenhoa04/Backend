@@ -1,9 +1,11 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, Query, status
+from fastapi import APIRouter, Header, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentDeviceCabinetDep, DBSessionDep
+from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.session import (
@@ -37,6 +39,8 @@ def create_session_from_qr(
     payload: ShoppingSessionCreate,
     db: DBSessionDep,
     device_cabinet: CurrentDeviceCabinetDep,
+    request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> ShoppingSessionResponse:
     if device_cabinet and payload.cabinet_code != device_cabinet.cabinet_code:
         raise HTTPException(
@@ -44,14 +48,29 @@ def create_session_from_qr(
             detail="Requested cabinet does not match the authenticated device cabinet.",
         )
     service = ShoppingSessionService(db)
+    idempotency_record = begin_idempotent_request(
+        db,
+        key=idempotency_key,
+        method=request.method,
+        path=request.url.path,
+        body=payload,
+    )
+    if isinstance(idempotency_record, JSONResponse):
+        return idempotency_record
     try:
-        return service.create_session_from_valid_token(payload)
+        shopping_session = service.create_session_from_valid_token(payload)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return complete_idempotent_request(
+        db,
+        idempotency_record,
+        response_body=ShoppingSessionResponse.model_validate(shopping_session),
+        status_code=status.HTTP_201_CREATED,
+    )
 
 
 @router.get(
@@ -108,9 +127,19 @@ def finalize_cart(
     payload: FinalizeCartRequest,
     db: DBSessionDep,
     device_cabinet: CurrentDeviceCabinetDep,
+    request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> FinalizeCartResponse:
     service = ShoppingSessionService(db)
+    idempotency_record = begin_idempotent_request(
+        db,
+        key=idempotency_key,
+        method=request.method,
+        path=request.url.path,
+        body=payload,
+    )
+    if isinstance(idempotency_record, JSONResponse):
+        return idempotency_record
     try:
         order, session = service.finalize_cart_for_session(
             session_id,
@@ -124,8 +153,14 @@ def finalize_cart(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except (BusinessValidationError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    return FinalizeCartResponse(
+    response = FinalizeCartResponse(
         message="Cart finalized successfully.",
         session=session,
         order=order,
+    )
+    return complete_idempotent_request(
+        db,
+        idempotency_record,
+        response_body=response,
+        status_code=status.HTTP_201_CREATED,
     )

@@ -1,9 +1,11 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentUserDep, DBSessionDep
+from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
@@ -31,9 +33,19 @@ def complete_order_payment(
     payload: PaymentRequest,
     db: DBSessionDep,
     current_user: CurrentUserDep,
+    request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> PaymentResponse:
     service = PaymentService(db)
+    idempotency_record = begin_idempotent_request(
+        db,
+        key=idempotency_key,
+        method=request.method,
+        path=request.url.path,
+        body=payload,
+    )
+    if isinstance(idempotency_record, JSONResponse):
+        return idempotency_record
     try:
         order_to_pay = service.order_repository.get_by_id(order_id)
         if order_to_pay is None:
@@ -52,12 +64,13 @@ def complete_order_payment(
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    return PaymentResponse(
+    response = PaymentResponse(
         message="Wallet payment completed successfully.",
         order=order,
         transaction=transaction,
         wallet_balance_after=wallet_balance_after,
     )
+    return complete_idempotent_request(db, idempotency_record, response_body=response, status_code=status.HTTP_200_OK)
 
 
 @router.post(
@@ -77,9 +90,19 @@ def refund_order_payment(
     payload: RefundRequest,
     db: DBSessionDep,
     current_user: CurrentUserDep,
+    request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> RefundResponse:
     service = PaymentService(db)
+    idempotency_record = begin_idempotent_request(
+        db,
+        key=idempotency_key,
+        method=request.method,
+        path=request.url.path,
+        body=payload,
+    )
+    if isinstance(idempotency_record, JSONResponse):
+        return idempotency_record
     try:
         order_to_refund = service.order_repository.get_by_id(order_id)
         if order_to_refund is None:
@@ -98,9 +121,10 @@ def refund_order_payment(
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
-    return RefundResponse(
+    response = RefundResponse(
         message="Order refund completed successfully.",
         order=order,
         transaction=transaction,
         wallet_balance_after=wallet_balance_after,
     )
+    return complete_idempotent_request(db, idempotency_record, response_body=response, status_code=status.HTTP_200_OK)

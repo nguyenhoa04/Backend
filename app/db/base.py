@@ -4,6 +4,7 @@ from app.models.cabinet_refill_log import CabinetRefillLog
 from app.models.cabinet_refill_log_item import CabinetRefillLogItem
 from app.models.base import Base
 from app.models.device_event import DeviceEvent
+from app.models.idempotency_key import IdempotencyKey
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.qr_access_token import QrAccessToken
@@ -30,4 +31,5 @@ __all__ = [
     "Order",
     "OrderItem",
     "DeviceEvent",
+    "IdempotencyKey",
 ]

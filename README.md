@@ -370,6 +370,8 @@ Important:
 - Services contain business logic.
 - Repositories contain database access only.
 - ORM models do not contain business logic.
+- User-facing APIs use JWT bearer authentication.
+- Critical mutation endpoints require `Idempotency-Key` and replay completed responses for safe retries.
 - QR tokens are short-lived and single-use.
 - One order is allowed per shopping session by default.
 - Device events are accepted only through explicit session-state transitions.
@@ -377,15 +379,13 @@ Important:
 
 ## Known Limitations
 
-- Mobile authentication and JWT flow are not implemented yet.
 - Raspberry Pi can use a shared demo API key or cabinet-bound device credentials.
 - Preferred device auth for demo integration is `X-Device-Code` + `X-Device-Key`.
-- Finalize-cart supports `Idempotency-Key` for safe retries.
+- Idempotency is currently applied to QR generation, session creation/finalize-cart, order creation, wallet top-up, payment/refund, and device-event ingestion.
 - There is no real payment gateway yet; only internal wallet payments exist.
 - Product catalog management is not implemented yet.
 - Cabinet management endpoints are intentionally minimal.
-- Alembic migration workflow should be formalized before production deployment.
-- Auto table creation is enabled for development convenience.
+- Auto table creation is disabled by default; use Alembic migrations.
 
 ## Extra Docs
 

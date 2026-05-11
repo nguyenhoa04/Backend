@@ -7,6 +7,10 @@ def auth_headers(user_id: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {create_access_token(user_id)}"}
 
 
+def with_idempotency(headers: dict[str, str], key: str) -> dict[str, str]:
+    return {**headers, "Idempotency-Key": key}
+
+
 def create_user(client, email: str, phone_number: str):
     response = client.post(
         "/api/v1/users",
@@ -35,7 +39,7 @@ def topup_wallet(client, user_id: str, amount: str):
     response = client.post(
         f"/api/v1/wallets/users/{user_id}/topup",
         json={"amount": amount, "description": "Device flow top-up"},
-        headers=auth_headers(user_id),
+        headers=with_idempotency(auth_headers(user_id), f"topup-{user_id}-{amount}"),
     )
     assert response.status_code == 200
     return response.json()
@@ -45,7 +49,7 @@ def create_session_from_qr(client, user_id: str, cabinet_code: str, device_heade
     token_response = client.post(
         "/api/v1/qr-access/generate",
         json={"user_id": user_id, "cabinet_code": cabinet_code},
-        headers=auth_headers(user_id),
+        headers=with_idempotency(auth_headers(user_id), f"qr-{user_id}-{cabinet_code}"),
     )
     assert token_response.status_code == 201
     token = token_response.json()["token"]
@@ -53,7 +57,7 @@ def create_session_from_qr(client, user_id: str, cabinet_code: str, device_heade
     session_response = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": token, "cabinet_code": cabinet_code},
-        headers=device_headers,
+        headers=with_idempotency(device_headers, f"session-{token}"),
     )
     assert session_response.status_code == 201
     return session_response.json()
@@ -76,7 +80,8 @@ def create_device_event(
         "correlation_id": correlation_id,
         "payload_json": {"event_type": event_type},
     }
-    return client.post("/api/v1/device-events", json=payload, headers=device_headers)
+    key = correlation_id or f"event-{cabinet_id}-{session_id}-{event_type}"
+    return client.post("/api/v1/device-events", json=payload, headers=with_idempotency(device_headers, key))
 
 
 def finalize_cart(client, session_id: str, device_headers: dict[str, str]):
@@ -94,7 +99,7 @@ def finalize_cart(client, session_id: str, device_headers: dict[str, str]):
                 }
             ],
         },
-        headers=device_headers,
+        headers=with_idempotency(device_headers, "device-online-001"),
     )
 
 
@@ -110,7 +115,7 @@ def test_create_device_event_success(client, cabinet_factory, device_headers):
             "event_type": "device_online",
             "payload_json": {"ip": "192.168.1.50"},
         },
-        headers=device_headers,
+        headers=with_idempotency(device_headers, "device-online-001"),
     )
 
     assert response.status_code == 201
@@ -133,7 +138,7 @@ def test_create_device_event_with_device_bound_credentials_success(client, cabin
             "correlation_id": "dev-online-1",
             "payload_json": {"ip": "192.168.1.60"},
         },
-        headers=device_headers_for_cabinet(cabinet),
+        headers=with_idempotency(device_headers_for_cabinet(cabinet), "device-bound-online-001"),
     )
 
     assert response.status_code == 201
@@ -153,7 +158,7 @@ def test_duplicate_device_event_correlation_id_returns_existing_event(client, ca
             "correlation_id": "event-duplicate-1",
             "payload_json": {"ip": "192.168.1.70"},
         },
-        headers=device_headers,
+        headers=with_idempotency(device_headers, "device-duplicate-correlation"),
     )
     second_response = client.post(
         "/api/v1/device-events",
@@ -165,7 +170,7 @@ def test_duplicate_device_event_correlation_id_returns_existing_event(client, ca
             "correlation_id": "event-duplicate-1",
             "payload_json": {"ip": "192.168.1.70"},
         },
-        headers=device_headers,
+        headers=with_idempotency(device_headers, "device-duplicate-correlation"),
     )
 
     assert first_response.status_code == 201
@@ -185,7 +190,7 @@ def test_invalid_device_event_type_should_fail(client, cabinet_factory, device_h
             "event_type": "bad_event_type",
             "payload_json": {},
         },
-        headers=device_headers,
+        headers=with_idempotency(device_headers, "device-invalid-type"),
     )
 
     assert response.status_code == 422
@@ -289,7 +294,22 @@ def test_duplicate_finalize_cart_should_fail(client, cabinet_factory, device_hea
     assert create_device_event(client, str(cabinet.id), session["id"], "cart_ready", device_headers).status_code == 201
 
     first_response = finalize_cart(client, session["id"], device_headers)
-    second_response = finalize_cart(client, session["id"], device_headers)
+    second_response = client.post(
+        f"/api/v1/sessions/{session['id']}/finalize-cart",
+        json={
+            "source": "pi_camera",
+            "confidence": 0.97,
+            "items": [
+                {
+                    "sku": "SKU-100",
+                    "name": "Orange Juice",
+                    "unit_price": "25000.00",
+                    "quantity": 2,
+                }
+            ],
+        },
+        headers=with_idempotency(device_headers, f"finalize-retry-different-{session['id']}"),
+    )
 
     assert first_response.status_code == 201
     assert second_response.status_code == 409
@@ -320,7 +340,7 @@ def test_finalize_cart_with_idempotency_key_returns_existing_order(client, cabin
                 }
             ],
         },
-        headers={**device_headers, "Idempotency-Key": "finalize-duplicate-1"},
+        headers=with_idempotency(device_headers, "finalize-duplicate-1"),
     )
     second_response = client.post(
         f"/api/v1/sessions/{session['id']}/finalize-cart",
@@ -336,7 +356,7 @@ def test_finalize_cart_with_idempotency_key_returns_existing_order(client, cabin
                 }
             ],
         },
-        headers={**device_headers, "Idempotency-Key": "finalize-duplicate-1"},
+        headers=with_idempotency(device_headers, "finalize-duplicate-1"),
     )
 
     assert first_response.status_code == 201
@@ -374,7 +394,7 @@ def test_payment_success_completes_session(client, cabinet_factory, device_heade
     payment_response = client.post(
         f"/api/v1/payments/orders/{order_id}/pay",
         json={"description": "Finalize flow payment"},
-        headers=auth_headers(user["id"]),
+        headers=with_idempotency(auth_headers(user["id"]), f"pay-{order_id}"),
     )
     assert payment_response.status_code == 200
 
@@ -402,7 +422,7 @@ def test_payment_failure_does_not_incorrectly_complete_session(client, cabinet_f
     payment_response = client.post(
         f"/api/v1/payments/orders/{order_id}/pay",
         json={"description": "Should fail"},
-        headers=auth_headers(user["id"]),
+        headers=with_idempotency(auth_headers(user["id"]), f"pay-{order_id}"),
     )
     assert payment_response.status_code == 400
     assert payment_response.json()["detail"] == "Insufficient wallet balance."

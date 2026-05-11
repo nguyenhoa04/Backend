@@ -1,8 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from typing import Annotated
+
+from fastapi import APIRouter, Header, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentUserDep, DBSessionDep
+from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
@@ -84,16 +88,28 @@ def topup_wallet(
     payload: WalletTopUpRequest,
     db: DBSessionDep,
     current_user: CurrentUserDep,
+    request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> WalletTopUpResponse:
     _ensure_user_scope(user_id, current_user)
     service = WalletService(db)
+    idempotency_record = begin_idempotent_request(
+        db,
+        key=idempotency_key,
+        method=request.method,
+        path=request.url.path,
+        body=payload,
+    )
+    if isinstance(idempotency_record, JSONResponse):
+        return idempotency_record
     try:
         wallet, transaction = service.topup_wallet(user_id, payload.amount, payload.description)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    return WalletTopUpResponse(wallet=wallet, transaction=transaction)
+    response = WalletTopUpResponse(wallet=wallet, transaction=transaction)
+    return complete_idempotent_request(db, idempotency_record, response_body=response, status_code=status.HTTP_200_OK)
 
 
 @router.get(

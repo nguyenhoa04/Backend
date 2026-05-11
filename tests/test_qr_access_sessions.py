@@ -23,9 +23,16 @@ def generate_token(client, user_id: str, cabinet_code: str):
     response = client.post(
         "/api/v1/qr-access/generate",
         json={"user_id": user_id, "cabinet_code": cabinet_code},
-        headers={"Authorization": f"Bearer {create_access_token(user_id)}"},
+        headers={
+            "Authorization": f"Bearer {create_access_token(user_id)}",
+            "Idempotency-Key": f"qr-{user_id}-{cabinet_code}",
+        },
     )
     return response
+
+
+def session_headers(base_headers: dict[str, str], token: str) -> dict[str, str]:
+    return {**base_headers, "Idempotency-Key": f"session-{token}"}
 
 
 def test_generate_qr_token_success(client, cabinet_factory):
@@ -89,7 +96,7 @@ def test_used_token_should_fail(client, cabinet_factory, device_headers):
     session_response = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
-        headers=device_headers,
+        headers=session_headers(device_headers, token_data["token"]),
     )
     assert session_response.status_code == 201
 
@@ -111,7 +118,7 @@ def test_create_session_from_valid_qr_success(client, cabinet_factory, device_he
     response = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
-        headers=device_headers,
+        headers=session_headers(device_headers, token_data["token"]),
     )
 
     assert response.status_code == 201
@@ -131,7 +138,7 @@ def test_create_session_with_device_bound_credentials_success(client, cabinet_fa
     response = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
-        headers=device_headers_for_cabinet(cabinet),
+        headers=session_headers(device_headers_for_cabinet(cabinet), token_data["token"]),
     )
 
     assert response.status_code == 201
@@ -147,12 +154,12 @@ def test_create_session_retry_returns_existing_session(client, cabinet_factory, 
     first_response = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
-        headers=device_headers,
+        headers=session_headers(device_headers, token_data["token"]),
     )
     second_response = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
-        headers=device_headers,
+        headers=session_headers(device_headers, token_data["token"]),
     )
 
     assert first_response.status_code == 201
@@ -169,7 +176,7 @@ def test_second_active_session_for_same_user_should_fail(client, cabinet_factory
     first_session = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": first_token["token"], "cabinet_code": cabinet_one.cabinet_code},
-        headers=device_headers,
+        headers=session_headers(device_headers, first_token["token"]),
     )
     assert first_session.status_code == 201
 
@@ -177,7 +184,7 @@ def test_second_active_session_for_same_user_should_fail(client, cabinet_factory
     second_session = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": second_token["token"], "cabinet_code": cabinet_two.cabinet_code},
-        headers=device_headers,
+        headers=session_headers(device_headers, second_token["token"]),
     )
 
     assert second_session.status_code == 409
@@ -193,7 +200,7 @@ def test_second_active_session_for_same_cabinet_should_fail(client, cabinet_fact
     first_session = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": first_token["token"], "cabinet_code": cabinet.cabinet_code},
-        headers=device_headers,
+        headers=session_headers(device_headers, first_token["token"]),
     )
     assert first_session.status_code == 201
 
@@ -201,7 +208,7 @@ def test_second_active_session_for_same_cabinet_should_fail(client, cabinet_fact
     second_session = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": second_token["token"], "cabinet_code": cabinet.cabinet_code},
-        headers=device_headers,
+        headers=session_headers(device_headers, second_token["token"]),
     )
 
     assert second_session.status_code == 409
@@ -216,6 +223,7 @@ def test_create_session_without_device_key_should_fail(client, cabinet_factory):
     response = client.post(
         "/api/v1/sessions/from-qr",
         json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers={"Idempotency-Key": f"session-{token_data['token']}"},
     )
 
     assert response.status_code == 401
