@@ -5,7 +5,7 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field
 
-from app.models.wallet_transaction import WalletTransactionStatus, WalletTransactionType
+from app.models.wallet_transaction import WalletTransactionDirection, WalletTransactionStatus, WalletTransactionType
 from app.schemas.common import ORMBaseSchema
 
 
@@ -31,10 +31,13 @@ class WalletTopUpRequest(BaseModel):
 class WalletTransactionResponse(ORMBaseSchema):
     id: UUID
     wallet_id: UUID
+    user_id: Optional[UUID]
     order_id: Optional[UUID]
+    session_id: Optional[UUID]
     transaction_code: str
     idempotency_key: Optional[str]
     transaction_type: WalletTransactionType
+    direction: Optional[WalletTransactionDirection]
     status: WalletTransactionStatus
     amount: Decimal
     balance_before: Decimal

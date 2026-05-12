@@ -1,20 +1,17 @@
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.order import OrderPaymentStatus, OrderStatus
-from app.models.wallet_transaction import (
-    WalletTransaction,
-    WalletTransactionStatus,
-    WalletTransactionType,
-)
+from app.models.wallet_transaction import WalletTransactionType
 from app.repositories.order_repository import OrderRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.wallet_repository import WalletRepository
 from app.repositories.wallet_transaction_repository import WalletTransactionRepository
 from app.services.state_machine import capture_payment, complete_session, mark_payment_failed, refund_payment
+from app.services.wallet_service import WalletService
 
 
 class PaymentService:
@@ -24,6 +21,7 @@ class PaymentService:
         self.session_repository = SessionRepository(db)
         self.wallet_repository = WalletRepository(db)
         self.wallet_transaction_repository = WalletTransactionRepository(db)
+        self.wallet_service = WalletService(db)
 
     def complete_wallet_payment(
         self,
@@ -38,7 +36,10 @@ class PaymentService:
         if idempotency_key:
             existing_transaction = self.wallet_transaction_repository.get_by_idempotency_key(idempotency_key)
             if existing_transaction:
-                if existing_transaction.order_id != order.id or existing_transaction.transaction_type != WalletTransactionType.DEBIT:
+                if existing_transaction.order_id != order.id or existing_transaction.transaction_type not in {
+                    WalletTransactionType.PURCHASE,
+                    WalletTransactionType.DEBIT,
+                }:
                     raise ConflictError("Idempotency key is already used for a different payment operation.")
                 wallet = self.wallet_repository.get_by_id(existing_transaction.wallet_id)
                 if not wallet:
@@ -52,38 +53,15 @@ class PaymentService:
         if order.status == OrderStatus.CANCELLED:
             raise ConflictError("Cancelled orders cannot be paid.")
 
-        wallet = self.wallet_repository.get_by_user_id_for_update(order.user_id)
-        if not wallet:
-            raise NotFoundError("Wallet not found.")
-
-        if wallet.balance < order.final_amount:
-            mark_payment_failed(order)
-            self.order_repository.update(order)
-            self.db.commit()
-            raise BusinessValidationError("Insufficient wallet balance.")
-
-        balance_before = wallet.balance
-        balance_after = balance_before - order.final_amount
-
-        transaction = WalletTransaction(
-            wallet_id=wallet.id,
-            order_id=order.id,
-            transaction_code=f"PAY-{uuid4().hex[:12].upper()}",
-            idempotency_key=idempotency_key,
-            transaction_type=WalletTransactionType.DEBIT,
-            status=WalletTransactionStatus.COMPLETED,
-            amount=order.final_amount,
-            balance_before=balance_before,
-            balance_after=balance_after,
-            reference_type="order",
-            reference_id=order.id,
-            description=description or f"Wallet payment for order {order.order_code}",
-            metadata_json={"source": "internal_wallet_payment"},
-        )
-
         try:
-            self.wallet_repository.update_balance(wallet, balance_after)
-            self.wallet_transaction_repository.create(transaction)
+            wallet, transaction = self.wallet_service.purchase_from_wallet(
+                user_id=order.user_id,
+                amount=order.final_amount,
+                order_id=order.id,
+                session_id=order.session_id,
+                description=description or f"Wallet payment for order {order.order_code}",
+                idempotency_key=idempotency_key,
+            )
 
             order.wallet_id = wallet.id
             capture_payment(order)
@@ -96,6 +74,12 @@ class PaymentService:
             self.db.commit()
             self.db.refresh(order)
             self.db.refresh(transaction)
+        except BusinessValidationError as exc:
+            if str(exc) == "Insufficient wallet balance.":
+                mark_payment_failed(order)
+                self.order_repository.update(order)
+                self.db.commit()
+            raise
         except IntegrityError as exc:
             self.db.rollback()
             raise ConflictError("Payment failed due to a database conflict.") from exc
@@ -128,32 +112,15 @@ class PaymentService:
         if order.payment_status != OrderPaymentStatus.PAID:
             raise ConflictError("Only paid orders can be refunded.")
 
-        wallet = self.wallet_repository.get_by_user_id_for_update(order.user_id)
-        if not wallet:
-            raise NotFoundError("Wallet not found.")
-
-        balance_before = wallet.balance
-        balance_after = balance_before + order.final_amount
-
-        transaction = WalletTransaction(
-            wallet_id=wallet.id,
-            order_id=order.id,
-            transaction_code=f"REF-{uuid4().hex[:12].upper()}",
-            idempotency_key=idempotency_key,
-            transaction_type=WalletTransactionType.REFUND,
-            status=WalletTransactionStatus.COMPLETED,
-            amount=order.final_amount,
-            balance_before=balance_before,
-            balance_after=balance_after,
-            reference_type="order",
-            reference_id=order.id,
-            description=reason or f"Refund for order {order.order_code}",
-            metadata_json={"source": "internal_wallet_refund"},
-        )
-
         try:
-            self.wallet_repository.update_balance(wallet, balance_after)
-            self.wallet_transaction_repository.create(transaction)
+            wallet, transaction = self.wallet_service.refund_to_wallet(
+                user_id=order.user_id,
+                amount=order.final_amount,
+                order_id=order.id,
+                session_id=order.session_id,
+                description=reason or f"Refund for order {order.order_code}",
+                idempotency_key=idempotency_key,
+            )
 
             refund_payment(order)
             self.order_repository.update(order)

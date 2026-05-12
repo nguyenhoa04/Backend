@@ -103,7 +103,12 @@ def topup_wallet(
     if isinstance(idempotency_record, JSONResponse):
         return idempotency_record
     try:
-        wallet, transaction = service.topup_wallet(user_id, payload.amount, payload.description)
+        wallet, transaction = service.topup_wallet(
+            user_id,
+            payload.amount,
+            payload.description,
+            idempotency_key=idempotency_key,
+        )
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except BusinessValidationError as exc:

@@ -12,8 +12,14 @@ from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 class WalletTransactionType(str, enum.Enum):
     TOPUP = "topup"
     DEBIT = "debit"
+    PURCHASE = "purchase"
     REFUND = "refund"
     ADJUSTMENT = "adjustment"
+
+
+class WalletTransactionDirection(str, enum.Enum):
+    CREDIT = "credit"
+    DEBIT = "debit"
 
 
 class WalletTransactionStatus(str, enum.Enum):
@@ -27,7 +33,9 @@ class WalletTransaction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "wallet_transactions"
 
     wallet_id = mapped_column(ForeignKey("wallets.id", ondelete="CASCADE"), index=True, nullable=False)
-    order_id = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"), nullable=True)
+    user_id = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True)
+    order_id = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"), index=True, nullable=True)
+    session_id = mapped_column(ForeignKey("shopping_sessions.id", ondelete="SET NULL"), index=True, nullable=True)
     transaction_code: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), unique=True, index=True, nullable=True)
     transaction_type: Mapped[WalletTransactionType] = mapped_column(
@@ -37,6 +45,14 @@ class WalletTransaction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             values_callable=lambda enum_type: [member.value for member in enum_type],
         ),
         nullable=False,
+    )
+    direction: Mapped[WalletTransactionDirection | None] = mapped_column(
+        Enum(
+            WalletTransactionDirection,
+            name="wallet_transaction_direction",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
+        nullable=True,
     )
     status: Mapped[WalletTransactionStatus] = mapped_column(
         Enum(

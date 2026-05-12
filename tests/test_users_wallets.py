@@ -1,6 +1,8 @@
 from decimal import Decimal
+from uuid import UUID
 
 from app.core.security import create_access_token
+from app.models.wallet_transaction import WalletTransaction
 
 
 def auth_headers(user_id: str) -> dict[str, str]:
@@ -97,6 +99,9 @@ def test_topup_wallet_success(client):
     data = response.json()
     assert Decimal(data["wallet"]["balance"]) == Decimal("50000.00")
     assert data["transaction"]["transaction_type"] == "topup"
+    assert data["transaction"]["direction"] == "credit"
+    assert data["transaction"]["user_id"] == user["id"]
+    assert data["transaction"]["idempotency_key"] == f"topup-{user['id']}-50000"
     assert data["transaction"]["status"] == "completed"
     assert Decimal(data["transaction"]["amount"]) == Decimal("50000.00")
     assert Decimal(data["transaction"]["balance_before"]) == Decimal("0.00")
@@ -119,6 +124,54 @@ def test_invalid_topup_amount(client):
     )
 
     assert response.status_code == 422
+
+
+def test_negative_topup_amount_should_fail(client):
+    user = create_sample_user(client)
+    wallet_response = client.post(
+        f"/api/v1/wallets/users/{user['id']}",
+        json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
+    )
+    assert wallet_response.status_code == 201
+
+    response = client.post(
+        f"/api/v1/wallets/users/{user['id']}/topup",
+        json={"amount": "-1000.00", "description": "Invalid"},
+        headers=with_idempotency(auth_headers(user["id"]), f"topup-{user['id']}-negative"),
+    )
+
+    assert response.status_code == 422
+
+
+def test_topup_idempotent_retry_does_not_duplicate_ledger_entry(client, db_session):
+    user = create_sample_user(client)
+    wallet_response = client.post(
+        f"/api/v1/wallets/users/{user['id']}",
+        json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
+    )
+    assert wallet_response.status_code == 201
+    wallet = wallet_response.json()
+
+    headers = with_idempotency(auth_headers(user["id"]), "topup-ledger-idempotent-1")
+    payload = {"amount": "25000.00", "description": "Idempotent top-up"}
+    first_response = client.post(f"/api/v1/wallets/users/{user['id']}/topup", json=payload, headers=headers)
+    second_response = client.post(f"/api/v1/wallets/users/{user['id']}/topup", json=payload, headers=headers)
+
+    transactions = (
+        db_session.query(WalletTransaction)
+        .filter(WalletTransaction.wallet_id == UUID(wallet["id"]))
+        .all()
+    )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+    assert first_response.json()["transaction"]["id"] == second_response.json()["transaction"]["id"]
+    assert len(transactions) == 1
+    assert transactions[0].direction.value == "credit"
+    assert Decimal(transactions[0].balance_before) == Decimal("0.00")
+    assert Decimal(transactions[0].balance_after) == Decimal("25000.00")
 
 
 def test_list_wallet_transactions_success(client):
@@ -151,4 +204,6 @@ def test_list_wallet_transactions_success(client):
     assert data["offset"] == 0
     assert len(data["items"]) == 1
     assert data["items"][0]["transaction_type"] == "topup"
+    assert data["items"][0]["direction"] == "credit"
+    assert data["items"][0]["user_id"] == user["id"]
     assert Decimal(data["items"][0]["amount"]) == Decimal("50000.00")

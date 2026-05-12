@@ -1,0 +1,64 @@
+# Wallet Ledger
+
+The wallet ledger makes every wallet balance change auditable. The cached `wallets.balance` is the current balance read model; `wallet_transactions` is the append-only money movement history.
+
+## Ledger Table
+
+`wallet_transactions` is the canonical ledger table. Each entry stores:
+
+- `wallet_id`
+- `user_id`
+- `transaction_type`
+- `direction`
+- `amount`
+- `balance_before`
+- `balance_after`
+- `order_id`
+- `session_id`
+- `idempotency_key`
+- `description`
+- timestamps
+
+Money uses `Decimal` in Python and `Numeric(12, 2)` in the database.
+
+## Entry Types
+
+- `topup`: wallet funding.
+- `purchase`: order payment from wallet balance.
+- `refund`: order refund back to wallet balance.
+- `adjustment`: future administrative correction.
+- `debit`: legacy payment type retained for old rows and compatibility checks.
+
+## Directions
+
+- `credit`: increases wallet balance.
+- `debit`: decreases wallet balance.
+
+## Topup Flow
+
+`POST /wallets/users/{user_id}/topup` creates a `credit/topup` ledger entry and updates `wallets.balance` in the same database transaction. The request idempotency layer returns the stored response on retries, and the ledger row also stores the idempotency key as a secondary safeguard.
+
+## Purchase Flow
+
+`POST /payments/orders/{order_id}/pay` validates the order state, debits the wallet through `WalletService.purchase_from_wallet`, creates a `debit/purchase` ledger entry linked to the order and session, updates cached balance, then marks the order/session state through the state machine.
+
+If funds are insufficient, no ledger entry is created and the order payment status follows the current failed-payment state-machine behavior.
+
+## Refund Flow
+
+`POST /payments/orders/{order_id}/refund` validates that the order is paid, credits the wallet through `WalletService.refund_to_wallet`, creates a `credit/refund` ledger entry linked to the order and session, updates cached balance, then marks the order refunded through the state machine.
+
+## Idempotency
+
+Critical money endpoints require `Idempotency-Key`. A completed retry returns the stored API response before service execution. The ledger also stores `idempotency_key` with a unique index, so direct service retries or race conditions cannot silently duplicate a topup, purchase, or refund entry.
+
+## Current Limitations
+
+- There are no wallet holds or reserves yet.
+- There is no separate payment attempt model yet.
+- Failed wallet payment marks the order payment status as failed; retrying the same order requires a future payment-attempt design.
+- The ledger has no reversal workflow beyond full refunds.
+
+## Future Hold/Capture/Release
+
+A future cabinet flow can add ledger types for `hold`, `release`, and `capture`. Holds should not mutate available balance without an auditable entry, and capture should link back to the original hold and final order.
