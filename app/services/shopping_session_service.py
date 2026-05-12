@@ -19,6 +19,7 @@ from app.services.device_event_service import DeviceEventService
 from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
 from app.services.qr_access_service import QrAccessService
+from app.services.state_machine import ensure_session_can_finalize
 
 
 class ShoppingSessionService:
@@ -34,12 +35,6 @@ class ShoppingSessionService:
         self.payment_service = PaymentService(db)
 
     def create_session_from_valid_token(self, payload: ShoppingSessionCreate) -> ShoppingSession:
-        existing_qr_token = self.qr_access_repository.get_by_token(payload.token)
-        if existing_qr_token and existing_qr_token.cabinet and existing_qr_token.cabinet.cabinet_code == payload.cabinet_code:
-            existing_session = self.session_repository.get_by_qr_token_id(existing_qr_token.id)
-            if existing_session:
-                return existing_session
-
         validate_payload = QrAccessTokenValidateRequest(
             token=payload.token,
             cabinet_code=payload.cabinet_code,
@@ -118,8 +113,7 @@ class ShoppingSessionService:
         return order_service.create_order_from_cart(order_payload, idempotency_key=idempotency_key)
 
     def validate_finalize_cart_request(self, session: ShoppingSession, payload: FinalizeCartRequest) -> None:
-        if session.status != ShoppingSessionStatus.PENDING_CHECKOUT:
-            raise ConflictError("Shopping session is not ready for cart finalization.")
+        ensure_session_can_finalize(session)
         if not payload.items:
             raise BusinessValidationError("Cart items must not be empty.")
         if not self.device_event_service.has_cart_ready_event(session.id):

@@ -1,6 +1,8 @@
 from decimal import Decimal
+from uuid import UUID
 
 from app.core.security import create_access_token
+from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
 
 
 def auth_headers(user_id: str) -> dict[str, str]:
@@ -84,7 +86,7 @@ def create_device_event(
     return client.post("/api/v1/device-events", json=payload, headers=with_idempotency(device_headers, key))
 
 
-def finalize_cart(client, session_id: str, device_headers: dict[str, str]):
+def finalize_cart(client, session_id: str, device_headers: dict[str, str], key: str = "device-online-001"):
     return client.post(
         f"/api/v1/sessions/{session_id}/finalize-cart",
         json={
@@ -99,7 +101,7 @@ def finalize_cart(client, session_id: str, device_headers: dict[str, str]):
                 }
             ],
         },
-        headers=with_idempotency(device_headers, "device-online-001"),
+        headers=with_idempotency(device_headers, key),
     )
 
 
@@ -373,6 +375,49 @@ def test_finalize_cart_for_invalid_session_state_should_fail(client, cabinet_fac
 
     assert response.status_code == 409
     assert response.json()["detail"] == "Shopping session is not ready for cart finalization."
+
+
+def test_finalize_cart_for_completed_session_should_fail(client, cabinet_factory, device_headers, db_session):
+    user = create_user(client, "finalize-completed@example.com", "0905000011")
+    cabinet = cabinet_factory(cabinet_code="CAB-DEV-015")
+    session = create_session_from_qr(client, user["id"], cabinet.cabinet_code, device_headers)
+
+    db_session_obj = db_session.query(ShoppingSession).filter(ShoppingSession.id == UUID(session["id"])).one()
+    db_session_obj.status = ShoppingSessionStatus.COMPLETED
+    db_session.add(db_session_obj)
+    db_session.commit()
+
+    response = finalize_cart(client, session["id"], device_headers)
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Shopping session is not ready for cart finalization."
+
+
+def test_finalize_cart_for_cancelled_or_failed_session_should_fail(client, cabinet_factory, device_headers, db_session):
+    user = create_user(client, "finalize-terminal@example.com", "0905000012")
+    cancelled_cabinet = cabinet_factory(cabinet_code="CAB-DEV-016")
+    failed_cabinet = cabinet_factory(cabinet_code="CAB-DEV-017")
+    cancelled_session = create_session_from_qr(client, user["id"], cancelled_cabinet.cabinet_code, device_headers)
+
+    db_cancelled_session = db_session.query(ShoppingSession).filter(ShoppingSession.id == UUID(cancelled_session["id"])).one()
+    db_cancelled_session.status = ShoppingSessionStatus.CANCELLED
+    db_session.add(db_cancelled_session)
+    db_session.commit()
+
+    failed_user = create_user(client, "finalize-failed@example.com", "0905000013")
+    failed_session = create_session_from_qr(client, failed_user["id"], failed_cabinet.cabinet_code, device_headers)
+    db_failed_session = db_session.query(ShoppingSession).filter(ShoppingSession.id == UUID(failed_session["id"])).one()
+    db_failed_session.status = ShoppingSessionStatus.FAILED
+    db_session.add(db_failed_session)
+    db_session.commit()
+
+    cancelled_response = finalize_cart(client, cancelled_session["id"], device_headers, "finalize-cancelled-terminal")
+    failed_response = finalize_cart(client, failed_session["id"], device_headers, "finalize-failed-terminal")
+
+    assert cancelled_response.status_code == 409
+    assert cancelled_response.json()["detail"] == "Shopping session is not ready for cart finalization."
+    assert failed_response.status_code == 409
+    assert failed_response.json()["detail"] == "Shopping session is not ready for cart finalization."
 
 
 def test_payment_success_completes_session(client, cabinet_factory, device_headers):

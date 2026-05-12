@@ -19,6 +19,7 @@ from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.qr_access_repository import QrAccessRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.qr_access import QrAccessTokenCreate, QrAccessTokenValidateRequest
+from app.services.state_machine import consume_qr_token, expire_qr_token
 
 
 class QrAccessService:
@@ -84,15 +85,14 @@ class QrAccessService:
         now = datetime.now(timezone.utc)
         expires_at = self._normalize_datetime(qr_token.expires_at)
         if qr_token.status == QrAccessTokenStatus.VALID and expires_at <= now:
-            qr_token.status = QrAccessTokenStatus.EXPIRED
+            expire_qr_token(qr_token)
             self.qr_access_repository.update(qr_token)
         return qr_token
 
     def mark_token_used(self, qr_token: QrAccessToken) -> QrAccessToken:
         if qr_token.status != QrAccessTokenStatus.VALID:
             raise ConflictError("Only valid QR tokens can be marked as used.")
-        qr_token.status = QrAccessTokenStatus.USED
-        qr_token.used_at = datetime.now(timezone.utc)
+        consume_qr_token(qr_token)
         return self.qr_access_repository.update(qr_token)
 
     def validate_qr_token(self, payload: QrAccessTokenValidateRequest) -> QrAccessToken:

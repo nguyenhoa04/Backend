@@ -167,6 +167,70 @@ def test_create_session_retry_returns_existing_session(client, cabinet_factory, 
     assert second_response.json()["id"] == first_response.json()["id"]
 
 
+def test_create_session_with_same_qr_without_idempotency_should_fail(client, cabinet_factory, device_headers):
+    user = create_user(client, "session-qr-reuse@example.com", "0903000012")
+    cabinet = cabinet_factory(cabinet_code="CAB-SES-008")
+    token_response = generate_token(client, user["id"], cabinet.cabinet_code)
+    token_data = token_response.json()
+
+    first_response = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers=session_headers(device_headers, token_data["token"]),
+    )
+    second_response = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers={**device_headers, "Idempotency-Key": f"session-reuse-{token_data['token']}"},
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 400
+    assert second_response.json()["detail"] == "QR token has already been used."
+
+
+def test_create_session_from_expired_qr_should_fail(client, cabinet_factory, device_headers, db_session):
+    user = create_user(client, "session-expired-qr@example.com", "0903000013")
+    cabinet = cabinet_factory(cabinet_code="CAB-SES-009")
+    token_response = generate_token(client, user["id"], cabinet.cabinet_code)
+    token_data = token_response.json()
+
+    db_token = db_session.query(QrAccessToken).filter(QrAccessToken.id == UUID(token_data["id"])).one()
+    db_token.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db_session.add(db_token)
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers=session_headers(device_headers, token_data["token"]),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "QR token has expired."
+
+
+def test_create_session_from_revoked_qr_should_fail(client, cabinet_factory, device_headers, db_session):
+    user = create_user(client, "session-revoked-qr@example.com", "0903000014")
+    cabinet = cabinet_factory(cabinet_code="CAB-SES-010")
+    token_response = generate_token(client, user["id"], cabinet.cabinet_code)
+    token_data = token_response.json()
+
+    db_token = db_session.query(QrAccessToken).filter(QrAccessToken.id == UUID(token_data["id"])).one()
+    db_token.status = QrAccessTokenStatus.REVOKED
+    db_session.add(db_token)
+    db_session.commit()
+
+    response = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers=session_headers(device_headers, token_data["token"]),
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == "QR token has been revoked."
+
+
 def test_second_active_session_for_same_user_should_fail(client, cabinet_factory, device_headers):
     user = create_user(client, "session-user-conflict@example.com", "0903000006")
     cabinet_one = cabinet_factory(cabinet_code="CAB-SES-002")

@@ -1,6 +1,8 @@
 from decimal import Decimal
+from uuid import UUID
 
 from app.core.security import create_access_token
+from app.models.order import Order, OrderStatus
 
 
 def auth_headers(user_id: str, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -215,6 +217,54 @@ def test_paying_already_paid_order_should_fail(client, cabinet_factory, device_h
     assert second_payment.json()["detail"] == "Order has already been paid."
 
 
+def test_paying_cancelled_order_should_fail(client, cabinet_factory, device_headers, db_session):
+    user = create_user(client, "payment-cancelled@example.com", "0904000011")
+    cabinet = cabinet_factory(cabinet_code="CAB-PAY-005")
+    create_wallet(client, user["id"])
+    topup_wallet(client, user["id"], "100000.00")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"], user["id"]).json()
+
+    db_order = db_session.query(Order).filter(Order.id == UUID(order["id"])).one()
+    db_order.status = OrderStatus.CANCELLED
+    db_session.add(db_order)
+    db_session.commit()
+
+    response = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Pay cancelled order"},
+        headers=with_idempotency(auth_headers(user["id"]), f"pay-cancelled-{order['id']}"),
+    )
+
+    assert response.status_code == 409
+    assert response.json()["detail"] == "Cancelled orders cannot be paid."
+
+
+def test_failed_payment_cannot_later_be_captured(client, cabinet_factory, device_headers):
+    user = create_user(client, "payment-failed-capture@example.com", "0904000012")
+    cabinet = cabinet_factory(cabinet_code="CAB-PAY-006")
+    create_wallet(client, user["id"])
+    topup_wallet(client, user["id"], "10000.00")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"], user["id"]).json()
+
+    failed_payment = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Insufficient payment"},
+        headers=with_idempotency(auth_headers(user["id"]), f"pay-failed-{order['id']}"),
+    )
+    topup_wallet(client, user["id"], "100000.00")
+    retry_payment = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Retry after failed payment"},
+        headers=with_idempotency(auth_headers(user["id"]), f"pay-after-failed-{order['id']}"),
+    )
+
+    assert failed_payment.status_code == 400
+    assert retry_payment.status_code == 409
+    assert retry_payment.json()["detail"] == "Only unpaid orders can be paid."
+
+
 def test_refund_success(client, cabinet_factory, device_headers):
     user = create_user(client, "refund-success@example.com", "0904000007")
     cabinet = cabinet_factory(cabinet_code="CAB-REF-001")
@@ -316,3 +366,33 @@ def test_refund_with_idempotency_key_returns_existing_transaction(client, cabine
     assert second_refund.status_code == 200
     assert second_refund.json()["transaction"]["id"] == first_refund.json()["transaction"]["id"]
     assert second_refund.json()["wallet_balance_after"] == first_refund.json()["wallet_balance_after"]
+
+
+def test_refund_already_refunded_order_should_fail_with_new_key(client, cabinet_factory, device_headers):
+    user = create_user(client, "refund-duplicate-new-key@example.com", "0904000013")
+    cabinet = cabinet_factory(cabinet_code="CAB-REF-004")
+    create_wallet(client, user["id"])
+    topup_wallet(client, user["id"], "100000.00")
+    session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
+    order = create_order(client, session["id"], user["id"]).json()
+
+    payment_response = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Pay before duplicate refund"},
+        headers=with_idempotency(auth_headers(user["id"]), f"pay-refund-duplicate-{order['id']}"),
+    )
+    first_refund = client.post(
+        f"/api/v1/payments/orders/{order['id']}/refund",
+        json={"reason": "First refund"},
+        headers=with_idempotency(auth_headers(user["id"]), f"refund-first-{order['id']}"),
+    )
+    second_refund = client.post(
+        f"/api/v1/payments/orders/{order['id']}/refund",
+        json={"reason": "Second refund"},
+        headers=with_idempotency(auth_headers(user["id"]), f"refund-second-{order['id']}"),
+    )
+
+    assert payment_response.status_code == 200
+    assert first_refund.status_code == 200
+    assert second_refund.status_code == 409
+    assert second_refund.json()["detail"] == "Refund has already been processed for this order."

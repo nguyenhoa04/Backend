@@ -13,14 +13,7 @@ from app.repositories.order_repository import OrderRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.order import OrderCreateFromCartRequest
-
-
-ORDER_CREATION_ALLOWED_SESSION_STATUSES = {
-    ShoppingSessionStatus.AUTHORIZED,
-    ShoppingSessionStatus.UNLOCKED,
-    ShoppingSessionStatus.SHOPPING,
-    ShoppingSessionStatus.PENDING_CHECKOUT,
-}
+from app.services.state_machine import ensure_session_can_create_order, transition_session
 
 
 class OrderService:
@@ -42,8 +35,7 @@ class OrderService:
         session = self.session_repository.get_by_id(payload.session_id)
         if not session:
             raise NotFoundError("Shopping session not found.")
-        if session.status not in ORDER_CREATION_ALLOWED_SESSION_STATUSES:
-            raise ConflictError("Shopping session is not in a valid state for order creation.")
+        ensure_session_can_create_order(session)
 
         user = self.user_repository.get_by_id(session.user_id)
         if not user:
@@ -92,7 +84,7 @@ class OrderService:
             for item in payload.items
         ]
 
-        session.status = ShoppingSessionStatus.PENDING_CHECKOUT
+        transition_session(session, ShoppingSessionStatus.PENDING_CHECKOUT)
         session.total_amount = final_amount
 
         try:

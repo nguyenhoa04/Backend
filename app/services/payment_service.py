@@ -1,4 +1,3 @@
-from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
 from sqlalchemy.exc import IntegrityError
@@ -6,7 +5,6 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.order import OrderPaymentStatus, OrderStatus
-from app.models.shopping_session import ShoppingSessionStatus
 from app.models.wallet_transaction import (
     WalletTransaction,
     WalletTransactionStatus,
@@ -16,6 +14,7 @@ from app.repositories.order_repository import OrderRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.wallet_repository import WalletRepository
 from app.repositories.wallet_transaction_repository import WalletTransactionRepository
+from app.services.state_machine import capture_payment, complete_session, mark_payment_failed, refund_payment
 
 
 class PaymentService:
@@ -58,7 +57,7 @@ class PaymentService:
             raise NotFoundError("Wallet not found.")
 
         if wallet.balance < order.final_amount:
-            order.payment_status = OrderPaymentStatus.FAILED
+            mark_payment_failed(order)
             self.order_repository.update(order)
             self.db.commit()
             raise BusinessValidationError("Insufficient wallet balance.")
@@ -87,13 +86,11 @@ class PaymentService:
             self.wallet_transaction_repository.create(transaction)
 
             order.wallet_id = wallet.id
-            order.payment_status = OrderPaymentStatus.PAID
-            order.status = OrderStatus.COMPLETED
+            capture_payment(order)
             self.order_repository.update(order)
 
             if order.shopping_session:
-                order.shopping_session.status = ShoppingSessionStatus.COMPLETED
-                order.shopping_session.completed_at = datetime.now(timezone.utc)
+                complete_session(order.shopping_session)
                 self.session_repository.update(order.shopping_session)
 
             self.db.commit()
@@ -158,9 +155,7 @@ class PaymentService:
             self.wallet_repository.update_balance(wallet, balance_after)
             self.wallet_transaction_repository.create(transaction)
 
-            order.payment_status = OrderPaymentStatus.REFUNDED
-            order.status = OrderStatus.CANCELLED
-            order.refunded_amount = order.final_amount
+            refund_payment(order)
             self.order_repository.update(order)
 
             self.db.commit()
