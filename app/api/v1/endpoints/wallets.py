@@ -5,13 +5,14 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api.deps import CurrentUserDep, DBSessionDep
+from app.api.deps import CurrentAdminUserDep, CurrentUserDep, DBSessionDep
 from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.wallet import (
     WalletCreateRequest,
+    WalletReconciliationResult,
     WalletResponse,
     WalletTransactionListResponse,
     WalletTopUpRequest,
@@ -115,6 +116,20 @@ def topup_wallet(
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     response = WalletTopUpResponse(wallet=wallet, transaction=transaction)
     return complete_idempotent_request(db, idempotency_record, response_body=response, status_code=status.HTTP_200_OK)
+
+
+@router.get(
+    "/admin/reconciliation",
+    response_model=WalletReconciliationResult,
+    summary="Reconcile wallet ledger balances",
+    description="Read-only admin check comparing each wallet cached balance to the latest wallet ledger balance_after.",
+    responses={403: {"model": ErrorEnvelopeResponse}},
+)
+def reconcile_wallets(
+    db: DBSessionDep,
+    _: CurrentAdminUserDep,
+) -> WalletReconciliationResult:
+    return WalletService(db).reconcile_all_wallets()
 
 
 @router.get(

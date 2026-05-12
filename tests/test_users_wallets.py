@@ -2,7 +2,10 @@ from decimal import Decimal
 from uuid import UUID
 
 from app.core.security import create_access_token
+from app.models.user import UserRole
+from app.models.wallet import Wallet
 from app.models.wallet_transaction import WalletTransaction
+from app.services.wallet_service import WalletService
 
 
 def auth_headers(user_id: str) -> dict[str, str]:
@@ -207,3 +210,125 @@ def test_list_wallet_transactions_success(client):
     assert data["items"][0]["direction"] == "credit"
     assert data["items"][0]["user_id"] == user["id"]
     assert Decimal(data["items"][0]["amount"]) == Decimal("50000.00")
+
+
+def test_wallet_reconciliation_with_topup_has_no_mismatch(client, db_session):
+    user = create_sample_user(client)
+    wallet_response = client.post(
+        f"/api/v1/wallets/users/{user['id']}",
+        json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
+    )
+    wallet = wallet_response.json()
+
+    topup_response = client.post(
+        f"/api/v1/wallets/users/{user['id']}/topup",
+        json={"amount": "50000.00", "description": "Reconciliation top-up"},
+        headers=with_idempotency(auth_headers(user["id"]), f"topup-reconcile-{user['id']}"),
+    )
+
+    result = WalletService(db_session).reconcile_wallet(UUID(wallet["id"]))
+
+    assert topup_response.status_code == 200
+    assert result.checked_wallets == 1
+    assert result.mismatch_count == 0
+    assert result.mismatches == []
+
+
+def test_wallet_reconciliation_reports_corrupted_balance(client, db_session):
+    user = create_sample_user(client)
+    wallet_response = client.post(
+        f"/api/v1/wallets/users/{user['id']}",
+        json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
+    )
+    wallet = wallet_response.json()
+    topup_response = client.post(
+        f"/api/v1/wallets/users/{user['id']}/topup",
+        json={"amount": "50000.00", "description": "Before corruption"},
+        headers=with_idempotency(auth_headers(user["id"]), f"topup-corrupt-{user['id']}"),
+    )
+    assert topup_response.status_code == 200
+
+    db_wallet = db_session.query(Wallet).filter(Wallet.id == UUID(wallet["id"])).one()
+    db_wallet.balance = Decimal("75000.00")
+    db_session.add(db_wallet)
+    db_session.commit()
+
+    result = WalletService(db_session).reconcile_wallet(UUID(wallet["id"]))
+
+    assert result.checked_wallets == 1
+    assert result.mismatch_count == 1
+    mismatch = result.mismatches[0]
+    assert mismatch.wallet_id == UUID(wallet["id"])
+    assert mismatch.user_id == UUID(user["id"])
+    assert mismatch.wallet_balance == Decimal("75000.00")
+    assert mismatch.ledger_balance_after == Decimal("50000.00")
+    assert mismatch.difference == Decimal("25000.00")
+    assert mismatch.latest_transaction_id is not None
+
+
+def test_wallet_reconciliation_zero_wallet_without_transactions_has_no_mismatch(client, db_session):
+    user = create_sample_user(client)
+    wallet_response = client.post(
+        f"/api/v1/wallets/users/{user['id']}",
+        json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
+    )
+    wallet = wallet_response.json()
+
+    result = WalletService(db_session).reconcile_wallet(UUID(wallet["id"]))
+
+    assert result.checked_wallets == 1
+    assert result.mismatch_count == 0
+    assert result.mismatches == []
+
+
+def test_wallet_reconciliation_nonzero_wallet_without_transactions_is_mismatch(client, db_session):
+    user = create_sample_user(client)
+    wallet_response = client.post(
+        f"/api/v1/wallets/users/{user['id']}",
+        json={"currency": "VND"},
+        headers=auth_headers(user["id"]),
+    )
+    wallet = wallet_response.json()
+
+    db_wallet = db_session.query(Wallet).filter(Wallet.id == UUID(wallet["id"])).one()
+    db_wallet.balance = Decimal("1000.00")
+    db_session.add(db_wallet)
+    db_session.commit()
+
+    result = WalletService(db_session).reconcile_wallet(UUID(wallet["id"]))
+
+    assert result.checked_wallets == 1
+    assert result.mismatch_count == 1
+    mismatch = result.mismatches[0]
+    assert mismatch.wallet_balance == Decimal("1000.00")
+    assert mismatch.ledger_balance_after == Decimal("0.00")
+    assert mismatch.difference == Decimal("1000.00")
+    assert mismatch.latest_transaction_id is None
+
+
+def test_wallet_reconciliation_admin_endpoint(client, user_factory, auth_headers_for_user):
+    admin = user_factory(email="wallet-admin@example.com", role=UserRole.ADMIN)
+    response = client.get(
+        "/api/v1/wallets/admin/reconciliation",
+        headers=auth_headers_for_user(admin),
+    )
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["checked_wallets"] == 0
+    assert data["mismatch_count"] == 0
+    assert data["mismatches"] == []
+
+
+def test_wallet_reconciliation_endpoint_rejects_non_admin(client, user_factory, auth_headers_for_user):
+    user = user_factory(email="wallet-non-admin@example.com", role=UserRole.USER)
+    response = client.get(
+        "/api/v1/wallets/admin/reconciliation",
+        headers=auth_headers_for_user(user),
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "Admin access is required."

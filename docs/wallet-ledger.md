@@ -52,6 +52,22 @@ If funds are insufficient, no ledger entry is created and the order payment stat
 
 Critical money endpoints require `Idempotency-Key`. A completed retry returns the stored API response before service execution. The ledger also stores `idempotency_key` with a unique index, so direct service retries or race conditions cannot silently duplicate a topup, purchase, or refund entry.
 
+## Reconciliation
+
+`wallets.balance` is a cached current balance. The audit source for the latest balance is the most recent `wallet_transactions.balance_after`, ordered by `created_at` and then `id`.
+
+`WalletService.reconcile_wallet(wallet_id)` checks one wallet. `WalletService.reconcile_all_wallets()` checks every wallet and returns:
+
+- checked wallet count
+- mismatch count
+- mismatches with wallet balance, ledger balance, difference, and latest transaction id
+
+Wallets with no ledger entries are expected to have a `0.00` balance. A wallet with no ledger entries and a nonzero cached balance is reported as a mismatch.
+
+Admins can run the read-only API check with:
+
+`GET /api/v1/wallets/admin/reconciliation`
+
 ## Current Limitations
 
 - There are no wallet holds or reserves yet.

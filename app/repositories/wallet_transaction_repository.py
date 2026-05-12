@@ -27,6 +27,15 @@ class WalletTransactionRepository:
         stmt = select(WalletTransaction).where(WalletTransaction.idempotency_key == idempotency_key)
         return self.db.scalar(stmt)
 
+    def get_latest_by_wallet_id(self, wallet_id: UUID) -> WalletTransaction | None:
+        stmt = (
+            select(WalletTransaction)
+            .where(WalletTransaction.wallet_id == wallet_id)
+            .order_by(WalletTransaction.created_at.desc(), WalletTransaction.id.desc())
+            .limit(1)
+        )
+        return self.db.scalar(stmt)
+
     def list_by_wallet_id(
         self,
         wallet_id: UUID,

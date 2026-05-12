@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -15,6 +16,7 @@ from app.models.wallet_transaction import (
 from app.repositories.user_repository import UserRepository
 from app.repositories.wallet_repository import WalletRepository
 from app.repositories.wallet_transaction_repository import WalletTransactionRepository
+from app.schemas.wallet import WalletReconciliationMismatch, WalletReconciliationResult
 
 
 class WalletService:
@@ -75,6 +77,31 @@ class WalletService:
         )
         return transactions, len(transactions)
 
+    def reconcile_wallet(self, wallet_id: UUID) -> WalletReconciliationResult:
+        wallet = self.wallet_repository.get_by_id(wallet_id)
+        if not wallet:
+            raise NotFoundError("Wallet not found.")
+        mismatch = self._reconcile_wallet(wallet)
+        mismatches = [mismatch] if mismatch else []
+        return WalletReconciliationResult(
+            checked_wallets=1,
+            mismatch_count=len(mismatches),
+            mismatches=mismatches,
+        )
+
+    def reconcile_all_wallets(self) -> WalletReconciliationResult:
+        wallets = self.wallet_repository.list_all()
+        mismatches = [
+            mismatch
+            for wallet in wallets
+            if (mismatch := self._reconcile_wallet(wallet)) is not None
+        ]
+        return WalletReconciliationResult(
+            checked_wallets=len(wallets),
+            mismatch_count=len(mismatches),
+            mismatches=mismatches,
+        )
+
     def topup_wallet(
         self,
         user_id: UUID,
@@ -109,6 +136,25 @@ class WalletService:
         self.db.refresh(wallet)
         self.db.refresh(transaction)
         return wallet, transaction
+
+    def _reconcile_wallet(self, wallet: Wallet) -> WalletReconciliationMismatch | None:
+        latest_transaction = self.wallet_transaction_repository.get_latest_by_wallet_id(wallet.id)
+        ledger_balance_after = (
+            latest_transaction.balance_after
+            if latest_transaction is not None
+            else Decimal("0.00")
+        )
+        difference = wallet.balance - ledger_balance_after
+        if difference == Decimal("0.00"):
+            return None
+        return WalletReconciliationMismatch(
+            wallet_id=wallet.id,
+            user_id=wallet.user_id,
+            wallet_balance=wallet.balance,
+            ledger_balance_after=ledger_balance_after,
+            difference=difference,
+            latest_transaction_id=latest_transaction.id if latest_transaction else None,
+        )
 
     def purchase_from_wallet(
         self,
@@ -274,6 +320,7 @@ class WalletService:
         else:
             balance_after = balance_before + amount
 
+        now = datetime.now(timezone.utc)
         self.wallet_repository.update_balance(wallet, balance_after)
         transaction = WalletTransaction(
             wallet_id=wallet.id,
@@ -292,6 +339,8 @@ class WalletService:
             reference_id=reference_id,
             description=description,
             metadata_json=metadata_json,
+            created_at=now,
+            updated_at=now,
         )
         self.wallet_transaction_repository.create(transaction)
         return transaction

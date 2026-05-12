@@ -30,6 +30,10 @@ class WalletRepository:
         stmt = select(Wallet).where(Wallet.id == wallet_id)
         return self.db.scalar(stmt)
 
+    def list_all(self) -> list[Wallet]:
+        stmt = select(Wallet).order_by(Wallet.created_at.asc(), Wallet.id.asc())
+        return list(self.db.scalars(stmt).all())
+
     def update_balance(self, wallet: Wallet, new_balance: Decimal) -> Wallet:
         wallet.balance = new_balance
         self.db.add(wallet)

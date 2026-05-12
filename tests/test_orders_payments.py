@@ -4,6 +4,7 @@ from uuid import UUID
 from app.core.security import create_access_token
 from app.models.order import Order, OrderStatus
 from app.models.wallet_transaction import WalletTransaction, WalletTransactionType
+from app.services.wallet_service import WalletService
 
 
 def auth_headers(user_id: str, extra: dict[str, str] | None = None) -> dict[str, str]:
@@ -295,7 +296,7 @@ def test_failed_payment_cannot_later_be_captured(client, cabinet_factory, device
 def test_refund_success(client, cabinet_factory, device_headers, db_session):
     user = create_user(client, "refund-success@example.com", "0904000007")
     cabinet = cabinet_factory(cabinet_code="CAB-REF-001")
-    create_wallet(client, user["id"])
+    wallet = create_wallet(client, user["id"])
     topup_wallet(client, user["id"], "100000.00")
     session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
     order = create_order(client, session["id"], user["id"]).json()
@@ -335,6 +336,11 @@ def test_refund_success(client, cabinet_factory, device_headers, db_session):
         .all()
     )
     assert len(refund_entries) == 1
+
+    reconciliation = WalletService(db_session).reconcile_wallet(UUID(wallet["id"]))
+    assert reconciliation.checked_wallets == 1
+    assert reconciliation.mismatch_count == 0
+    assert reconciliation.mismatches == []
 
 
 def test_refund_unpaid_order_should_fail(client, cabinet_factory, device_headers):

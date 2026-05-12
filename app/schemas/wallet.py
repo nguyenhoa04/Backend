@@ -59,3 +59,18 @@ class WalletTransactionListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class WalletReconciliationMismatch(BaseModel):
+    wallet_id: UUID
+    user_id: UUID
+    wallet_balance: Decimal
+    ledger_balance_after: Decimal
+    difference: Decimal
+    latest_transaction_id: UUID | None
+
+
+class WalletReconciliationResult(BaseModel):
+    checked_wallets: int
+    mismatch_count: int
+    mismatches: list[WalletReconciliationMismatch]
