@@ -120,6 +120,25 @@ def test_create_order_from_session_success(client, cabinet_factory, device_heade
     assert len(data["items"]) == 2
 
 
+def test_list_my_orders_returns_only_authenticated_user_orders(client, cabinet_factory, device_headers):
+    first_user = create_user(client, "orders-me-first@example.com", "0904000013")
+    second_user = create_user(client, "orders-me-second@example.com", "0904000014")
+    first_cabinet = cabinet_factory(cabinet_code="CAB-ORD-ME-001")
+    second_cabinet = cabinet_factory(cabinet_code="CAB-ORD-ME-002")
+    first_session = create_session(client, first_cabinet.cabinet_code, first_user["id"], device_headers)
+    second_session = create_session(client, second_cabinet.cabinet_code, second_user["id"], device_headers)
+    first_order = create_order(client, first_session["id"], first_user["id"]).json()
+    second_order = create_order(client, second_session["id"], second_user["id"]).json()
+
+    response = client.get("/api/v1/orders/me", headers=auth_headers(first_user["id"]))
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["total"] == 1
+    assert data["items"][0]["id"] == first_order["id"]
+    assert data["items"][0]["id"] != second_order["id"]
+
+
 def test_create_order_with_empty_cart_should_fail(client, cabinet_factory, device_headers):
     user = create_user(client, "order-empty@example.com", "0904000002")
     cabinet = cabinet_factory(cabinet_code="CAB-ORD-002")

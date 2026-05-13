@@ -12,10 +12,12 @@ class QrAccessRepository {
   Future<QrTokenModel> generateToken({
     required String userId,
     required String cabinetCode,
+    required String idempotencyKey,
   }) async {
     final res = await _api.post(
       ApiEndpoints.generateQrToken,
       data: {'user_id': userId, 'cabinet_code': cabinetCode},
+      headers: {'Idempotency-Key': idempotencyKey},
     );
     return QrTokenModel.fromJson(res.data as Map<String, dynamic>);
   }

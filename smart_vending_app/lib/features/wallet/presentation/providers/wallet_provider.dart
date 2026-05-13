@@ -119,6 +119,7 @@ class WalletProvider extends ChangeNotifier {
         userId,
         amount: amount,
         description: description,
+        idempotencyKey: _newIdempotencyKey(userId, 'wallet-topup'),
       );
       _wallet = result.wallet;
       _transactions.insert(0, result.transaction);
@@ -175,5 +176,9 @@ class WalletProvider extends ChangeNotifier {
   void _setLoading(bool v) {
     _isLoading = v;
     notifyListeners();
+  }
+
+  String _newIdempotencyKey(String userId, String action) {
+    return '$action-$userId-${DateTime.now().microsecondsSinceEpoch}';
   }
 }

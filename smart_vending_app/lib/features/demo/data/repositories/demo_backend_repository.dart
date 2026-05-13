@@ -36,7 +36,7 @@ class DemoBackendRepository {
 
   Future<List<OrderModel>> listOrders({int offset = 0, int limit = 50}) async {
     final response = await _api.get(
-      ApiEndpoints.listOrders,
+      ApiEndpoints.listMyOrders,
       queryParameters: {'offset': offset, 'limit': limit},
     );
     final data = response.data as Map<String, dynamic>;
@@ -53,6 +53,10 @@ class DemoBackendRepository {
     final response = await _api.post(
       ApiEndpoints.generateQrToken,
       data: {'user_id': userId, 'cabinet_code': cabinetCode},
+      headers: {
+        'Idempotency-Key':
+            'qr-demo-$userId-$cabinetCode-${DateTime.now().microsecondsSinceEpoch}',
+      },
     );
     return QrTokenModel.fromJson(response.data as Map<String, dynamic>);
   }

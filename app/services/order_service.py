@@ -117,3 +117,11 @@ class OrderService:
             raise BusinessValidationError("Limit must be between 1 and 100.")
         orders = self.order_repository.list_all(offset=offset, limit=limit)
         return orders, len(orders)
+
+    def list_orders_for_user(self, user_id: UUID, *, offset: int = 0, limit: int = 100) -> tuple[list[Order], int]:
+        if offset < 0:
+            raise BusinessValidationError("Offset must be greater than or equal to 0.")
+        if limit < 1 or limit > 100:
+            raise BusinessValidationError("Limit must be between 1 and 100.")
+        orders = self.order_repository.list_by_user_id(user_id, offset=offset, limit=limit)
+        return orders, len(orders)

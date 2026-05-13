@@ -33,7 +33,7 @@ class UserModel {
     );
   }
 
-  bool get isAdmin => role == 'admin';
+  bool get isAdmin => role == 'admin' || role == 'operator';
 
   Map<String, dynamic> toJson() => {
     'id': id,

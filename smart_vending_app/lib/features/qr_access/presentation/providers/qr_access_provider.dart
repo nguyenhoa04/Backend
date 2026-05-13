@@ -50,6 +50,7 @@ class QrAccessProvider extends ChangeNotifier {
       _token = await _repo.generateToken(
         userId: userId,
         cabinetCode: cabinetCode,
+        idempotencyKey: _newIdempotencyKey(userId, cabinetCode),
       );
       _remainingSeconds = _token!.remainingSeconds;
       _startCountdown();
@@ -149,5 +150,9 @@ class QrAccessProvider extends ChangeNotifier {
   void _setRefreshing(bool v) {
     _isRefreshing = v;
     notifyListeners();
+  }
+
+  String _newIdempotencyKey(String userId, String cabinetCode) {
+    return 'qr-access-$userId-$cabinetCode-${DateTime.now().microsecondsSinceEpoch}';
   }
 }

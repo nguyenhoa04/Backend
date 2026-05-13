@@ -70,6 +70,27 @@ def create_order_from_session(
 
 
 @router.get(
+    "/me",
+    response_model=OrderListResponse,
+    summary="List current user's orders",
+    description="List orders belonging to the authenticated user.",
+    responses={400: {"model": ErrorEnvelopeResponse}},
+)
+def list_my_orders(
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> OrderListResponse:
+    service = OrderService(db)
+    try:
+        orders, total = service.list_orders_for_user(current_user.id, offset=offset, limit=limit)
+    except BusinessValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return OrderListResponse(items=orders, total=total, limit=limit, offset=offset)
+
+
+@router.get(
     "/{order_id}",
     response_model=OrderResponse,
     summary="Get order by ID",

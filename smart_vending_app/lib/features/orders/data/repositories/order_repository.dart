@@ -8,10 +8,10 @@ class OrderRepository {
 
   OrderRepository({required ApiClient api}) : _api = api;
 
-  /// GET /orders — list all orders.
+  /// GET /orders/me — list current user's orders.
   Future<List<OrderModel>> listOrders({int offset = 0, int limit = 50}) async {
     final res = await _api.get(
-      ApiEndpoints.listOrders,
+      ApiEndpoints.listMyOrders,
       queryParameters: {'offset': offset, 'limit': limit},
     );
     final data = res.data as Map<String, dynamic>;
