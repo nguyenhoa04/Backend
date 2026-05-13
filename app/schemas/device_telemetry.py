@@ -1,7 +1,10 @@
 from datetime import datetime
+from decimal import Decimal
 from uuid import UUID
 
 from pydantic import BaseModel, Field
+
+from app.schemas.common import ORMBaseSchema
 
 
 class WeightTelemetryRequest(BaseModel):
@@ -45,3 +48,24 @@ class LatestCabinetTelemetryResponse(BaseModel):
     baseline_weight_g: float | None = None
     is_weight_stable: bool = False
     estimated_item: EstimatedWeightPriceResponse | None = None
+
+
+class DeviceTelemetryRawResponse(ORMBaseSchema):
+    id: UUID
+    cabinet_id: UUID
+    session_id: UUID | None = None
+    sensor_type: str
+    shelf_id: str | None = None
+    raw_value: Decimal | None = None
+    normalized_value: Decimal | None = None
+    payload_json: dict | None = None
+    occurred_at_device: datetime | None = None
+    received_at_backend: datetime
+    created_at: datetime
+
+
+class DeviceTelemetryRawListResponse(BaseModel):
+    items: list[DeviceTelemetryRawResponse]
+    total: int
+    limit: int
+    offset: int

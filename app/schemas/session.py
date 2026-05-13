@@ -58,3 +58,21 @@ class FinalizeCartResponse(BaseModel):
     message: str
     session: ShoppingSessionResponse
     order: OrderResponse
+
+
+class SessionCartSnapshotResponse(ORMBaseSchema):
+    id: UUID
+    session_id: UUID | None
+    source: str
+    items_json: list[dict]
+    total_amount: Decimal
+    confidence: Decimal | None
+    review_required: bool
+    created_at: datetime
+
+
+class SessionCartSnapshotListResponse(BaseModel):
+    items: list[SessionCartSnapshotResponse]
+    total: int
+    limit: int
+    offset: int

@@ -19,6 +19,7 @@ from app.services.device_event_service import DeviceEventService
 from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
 from app.services.qr_access_service import QrAccessService
+from app.services.session_cart_snapshot_service import SessionCartSnapshotService
 from app.services.state_machine import ensure_session_can_finalize
 
 
@@ -33,6 +34,7 @@ class ShoppingSessionService:
         self.session_repository = SessionRepository(db)
         self.wallet_repository = WalletRepository(db)
         self.payment_service = PaymentService(db)
+        self.cart_snapshot_service = SessionCartSnapshotService(db)
 
     def create_session_from_valid_token(self, payload: ShoppingSessionCreate) -> ShoppingSession:
         validate_payload = QrAccessTokenValidateRequest(
@@ -131,6 +133,7 @@ class ShoppingSessionService:
         if device_cabinet_id and session.cabinet_id != device_cabinet_id:
             raise ConflictError("Shopping session does not belong to the authenticated device cabinet.")
         self.validate_finalize_cart_request(session, payload)
+        self.cart_snapshot_service.create_from_finalize_cart(session_id, payload, source=payload.source or "pi")
         order = self.create_order_from_cart(session_id, payload, idempotency_key=idempotency_key)
         session = self.get_session_by_id(session_id)
         return order, session

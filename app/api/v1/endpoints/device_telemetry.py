@@ -1,10 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import CurrentDeviceCabinetDep, DBSessionDep
+from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, DBSessionDep
+from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse, MessageResponse
 from app.schemas.device_telemetry import (
+    DeviceTelemetryRawListResponse,
     HardwareStatusTelemetryRequest,
     LatestCabinetTelemetryResponse,
     WeightTelemetryRequest,
@@ -16,6 +18,8 @@ from app.schemas.temp_cart_telemetry import (
 from app.repositories.session_repository import SessionRepository
 from app.services.cabinet_service import CabinetService
 from app.services.device_telemetry_store import device_telemetry_store
+from app.services.device_telemetry_service import DeviceTelemetryService
+from app.services.session_cart_snapshot_service import SessionCartSnapshotService
 from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
 
 
@@ -34,6 +38,7 @@ router = APIRouter()
 )
 def post_hardware_status(
     payload: HardwareStatusTelemetryRequest,
+    db: DBSessionDep,
     device_cabinet: CurrentDeviceCabinetDep,
 ) -> MessageResponse:
     if device_cabinet is None:
@@ -42,6 +47,15 @@ def post_hardware_status(
             detail="Cabinet-bound device authentication is required for telemetry.",
         )
 
+    try:
+        DeviceTelemetryService(db).persist_hardware_status(
+            cabinet_id=device_cabinet.id,
+            payload=payload,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     device_telemetry_store.upsert_hardware_status(
         cabinet_id=device_cabinet.id,
         payload=payload,
@@ -61,6 +75,7 @@ def post_hardware_status(
 )
 def post_weight(
     payload: WeightTelemetryRequest,
+    db: DBSessionDep,
     device_cabinet: CurrentDeviceCabinetDep,
 ) -> MessageResponse:
     if device_cabinet is None:
@@ -69,6 +84,15 @@ def post_weight(
             detail="Cabinet-bound device authentication is required for telemetry.",
         )
 
+    try:
+        DeviceTelemetryService(db).persist_weight(
+            cabinet_id=device_cabinet.id,
+            payload=payload,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     device_telemetry_store.upsert_weight(
         cabinet_id=device_cabinet.id,
         payload=payload,
@@ -110,8 +134,70 @@ def post_temp_cart(
             detail="Shopping session does not belong to the authenticated cabinet.",
         )
 
+    try:
+        SessionCartSnapshotService(db).create_from_temp_cart(payload, source="pi")
+        db.commit()
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+
     temp_cart_telemetry_store.upsert(payload)
     return MessageResponse(message="Temporary cart accepted.")
+
+
+@router.get(
+    "/sessions/{session_id}/raw",
+    response_model=DeviceTelemetryRawListResponse,
+    summary="List raw device telemetry for session",
+    description="List persisted raw telemetry rows associated with a shopping session for audit/debugging.",
+    responses={
+        400: {"model": ErrorEnvelopeResponse},
+        403: {"model": ErrorEnvelopeResponse},
+        404: {"model": ErrorEnvelopeResponse},
+    },
+)
+def list_raw_telemetry_for_session(
+    session_id: UUID,
+    db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> DeviceTelemetryRawListResponse:
+    try:
+        items, total = DeviceTelemetryService(db).list_by_session_id(session_id, offset=offset, limit=limit)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except BusinessValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return DeviceTelemetryRawListResponse(items=items, total=total, limit=limit, offset=offset)
+
+
+@router.get(
+    "/devices/{device_id}/raw",
+    response_model=DeviceTelemetryRawListResponse,
+    summary="List raw device telemetry for device",
+    description="List persisted raw telemetry rows for a cabinet/device UUID. In the current model the cabinet ID is the device identifier.",
+    responses={
+        400: {"model": ErrorEnvelopeResponse},
+        403: {"model": ErrorEnvelopeResponse},
+        404: {"model": ErrorEnvelopeResponse},
+    },
+)
+def list_raw_telemetry_for_device(
+    device_id: UUID,
+    db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> DeviceTelemetryRawListResponse:
+    try:
+        items, total = DeviceTelemetryService(db).list_by_cabinet_id(device_id, offset=offset, limit=limit)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except BusinessValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return DeviceTelemetryRawListResponse(items=items, total=total, limit=limit, offset=offset)
 
 
 @router.get(

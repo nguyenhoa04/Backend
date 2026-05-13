@@ -2,7 +2,10 @@ from decimal import Decimal
 from uuid import UUID
 
 from app.core.security import create_access_token
+from app.models.device_telemetry_raw import DeviceTelemetryRaw
+from app.models.session_cart_snapshot import SessionCartSnapshot
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
+from app.models.user import UserRole
 
 
 def auth_headers(user_id: str) -> dict[str, str]:
@@ -147,6 +150,123 @@ def test_create_device_event_with_device_bound_credentials_success(client, cabin
     assert response.json()["cabinet_id"] == str(cabinet.id)
 
 
+def test_weight_telemetry_is_persisted_and_queryable(
+    client,
+    cabinet_factory,
+    device_headers_for_cabinet,
+    user_factory,
+    auth_headers_for_user,
+    db_session,
+):
+    cabinet = cabinet_factory(cabinet_code="CAB-TEL-001")
+    admin = user_factory(email="telemetry-admin@example.com", role=UserRole.ADMIN)
+
+    response = client.post(
+        "/api/v1/device-telemetry/weight",
+        json={
+            "current_weight_g": 1234.5,
+            "stable_weight_g": 1230.0,
+            "baseline_weight_g": 1500.0,
+            "is_weight_stable": True,
+        },
+        headers=device_headers_for_cabinet(cabinet),
+    )
+    read_response = client.get(
+        f"/api/v1/device-telemetry/devices/{cabinet.id}/raw",
+        headers=auth_headers_for_user(admin),
+    )
+    rows = db_session.query(DeviceTelemetryRaw).filter(DeviceTelemetryRaw.cabinet_id == cabinet.id).all()
+
+    assert response.status_code == 200
+    assert len(rows) == 1
+    assert rows[0].sensor_type == "weight"
+    assert Decimal(rows[0].raw_value) == Decimal("1234.5000")
+    assert Decimal(rows[0].normalized_value) == Decimal("1230.0000")
+    assert rows[0].payload_json["current_weight_g"] == 1234.5
+    assert read_response.status_code == 200
+    assert read_response.json()["total"] == 1
+    assert read_response.json()["items"][0]["sensor_type"] == "weight"
+
+
+def test_session_telemetry_read_endpoint_requires_admin_or_operator(
+    client,
+    cabinet_factory,
+    device_headers_for_cabinet,
+    user_factory,
+    auth_headers_for_user,
+):
+    cabinet = cabinet_factory(cabinet_code="CAB-TEL-002")
+    customer = user_factory(email="telemetry-customer@example.com", role=UserRole.USER)
+
+    write_response = client.post(
+        "/api/v1/device-telemetry/hardware-status",
+        json={"is_online": True, "door_state": "closed", "lock_state": "locked"},
+        headers=device_headers_for_cabinet(cabinet),
+    )
+    read_response = client.get(
+        f"/api/v1/device-telemetry/devices/{cabinet.id}/raw",
+        headers=auth_headers_for_user(customer),
+    )
+
+    assert write_response.status_code == 200
+    assert read_response.status_code == 403
+    assert read_response.json()["detail"] == "Admin or operator access is required."
+
+
+def test_temp_cart_is_persisted_and_latest_cache_still_works(
+    client,
+    cabinet_factory,
+    device_headers_for_cabinet,
+    user_factory,
+    auth_headers_for_user,
+    db_session,
+):
+    user = create_user(client, "temp-cart-persist@example.com", "0905000016")
+    cabinet = cabinet_factory(cabinet_code="CAB-TEL-003")
+    admin = user_factory(email="cart-snapshot-admin@example.com", role=UserRole.ADMIN)
+    session = create_session_from_qr(client, user["id"], cabinet.cabinet_code, device_headers_for_cabinet(cabinet))
+
+    response = client.post(
+        "/api/v1/device-telemetry/temp-cart",
+        json={
+            "session_id": session["id"],
+            "snapshot_version": "v1",
+            "total_quantity": 2,
+            "items": [
+                {
+                    "sku": "SKU-100",
+                    "name": "Orange Juice",
+                    "quantity": 2,
+                    "unit_price": 25000,
+                    "unit_weight_grams": 350.0,
+                }
+            ],
+        },
+        headers=device_headers_for_cabinet(cabinet),
+    )
+    latest_response = client.get(f"/api/v1/device-telemetry/sessions/{session['id']}/temp-cart")
+    snapshots_response = client.get(
+        f"/api/v1/sessions/{session['id']}/cart-snapshots",
+        headers=auth_headers_for_user(admin),
+    )
+    snapshots = (
+        db_session.query(SessionCartSnapshot)
+        .filter(SessionCartSnapshot.session_id == UUID(session["id"]))
+        .all()
+    )
+
+    assert response.status_code == 200
+    assert latest_response.status_code == 200
+    assert latest_response.json()["subtotal"] == 50000
+    assert len(snapshots) == 1
+    assert snapshots[0].source == "pi"
+    assert Decimal(snapshots[0].total_amount) == Decimal("50000.00")
+    assert snapshots[0].items_json[0]["sku"] == "SKU-100"
+    assert snapshots_response.status_code == 200
+    assert snapshots_response.json()["total"] == 1
+    assert snapshots_response.json()["items"][0]["source"] == "pi"
+
+
 def test_duplicate_device_event_correlation_id_returns_existing_event(client, cabinet_factory, device_headers):
     cabinet = cabinet_factory(cabinet_code="CAB-DEV-013")
 
@@ -266,6 +386,42 @@ def test_finalize_cart_success(client, cabinet_factory, device_headers):
     assert Decimal(data["order"]["final_amount"]) == Decimal("50000.00")
 
 
+def test_finalize_cart_creates_cart_snapshot(client, cabinet_factory, device_headers, db_session):
+    user = create_user(client, "finalize-snapshot@example.com", "0905000014")
+    cabinet = cabinet_factory(cabinet_code="CAB-DEV-018")
+    session = create_session_from_qr(client, user["id"], cabinet.cabinet_code, device_headers)
+
+    assert create_device_event(client, str(cabinet.id), session["id"], "unlock_sent", device_headers).status_code == 201
+    assert create_device_event(client, str(cabinet.id), session["id"], "door_opened", device_headers).status_code == 201
+    assert create_device_event(client, str(cabinet.id), session["id"], "door_closed", device_headers).status_code == 201
+    assert create_device_event(client, str(cabinet.id), session["id"], "cart_ready", device_headers).status_code == 201
+
+    response = finalize_cart(client, session["id"], device_headers, "finalize-snapshot-1")
+
+    snapshots = (
+        db_session.query(SessionCartSnapshot)
+        .filter(SessionCartSnapshot.session_id == UUID(session["id"]))
+        .all()
+    )
+
+    assert response.status_code == 201
+    assert len(snapshots) == 1
+    snapshot = snapshots[0]
+    assert snapshot.source == "pi_camera"
+    assert Decimal(snapshot.total_amount) == Decimal("50000.00")
+    assert Decimal(snapshot.confidence) == Decimal("0.9700")
+    assert snapshot.review_required is False
+    assert snapshot.items_json == [
+        {
+            "product_id": None,
+            "sku": "SKU-100",
+            "name": "Orange Juice",
+            "unit_price": "25000.00",
+            "quantity": 2,
+        }
+    ]
+
+
 def test_finalize_cart_with_empty_cart_should_fail(client, cabinet_factory, device_headers):
     user = create_user(client, "finalize-empty@example.com", "0905000005")
     cabinet = cabinet_factory(cabinet_code="CAB-DEV-007")
@@ -364,6 +520,29 @@ def test_finalize_cart_with_idempotency_key_returns_existing_order(client, cabin
     assert first_response.status_code == 201
     assert second_response.status_code == 201
     assert second_response.json()["order"]["id"] == first_response.json()["order"]["id"]
+
+
+def test_finalize_cart_idempotent_retry_does_not_duplicate_cart_snapshot(client, cabinet_factory, device_headers, db_session):
+    user = create_user(client, "finalize-snapshot-idempotent@example.com", "0905000015")
+    cabinet = cabinet_factory(cabinet_code="CAB-DEV-019")
+    session = create_session_from_qr(client, user["id"], cabinet.cabinet_code, device_headers)
+
+    assert create_device_event(client, str(cabinet.id), session["id"], "unlock_sent", device_headers).status_code == 201
+    assert create_device_event(client, str(cabinet.id), session["id"], "door_opened", device_headers).status_code == 201
+    assert create_device_event(client, str(cabinet.id), session["id"], "door_closed", device_headers).status_code == 201
+    assert create_device_event(client, str(cabinet.id), session["id"], "cart_ready", device_headers).status_code == 201
+
+    first_response = finalize_cart(client, session["id"], device_headers, "finalize-snapshot-idempotent-1")
+    second_response = finalize_cart(client, session["id"], device_headers, "finalize-snapshot-idempotent-1")
+    snapshots = (
+        db_session.query(SessionCartSnapshot)
+        .filter(SessionCartSnapshot.session_id == UUID(session["id"]))
+        .all()
+    )
+
+    assert first_response.status_code == 201
+    assert second_response.status_code == 201
+    assert len(snapshots) == 1
 
 
 def test_finalize_cart_for_invalid_session_state_should_fail(client, cabinet_factory, device_headers):

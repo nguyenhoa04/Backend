@@ -4,18 +4,20 @@ from uuid import UUID
 from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api.deps import CurrentDeviceCabinetDep, DBSessionDep
+from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, DBSessionDep
 from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.session import (
     FinalizeCartRequest,
     FinalizeCartResponse,
+    SessionCartSnapshotListResponse,
     ShoppingSessionCreate,
     ShoppingSessionListResponse,
     ShoppingSessionResponse,
 )
 from app.services.shopping_session_service import ShoppingSessionService
+from app.services.session_cart_snapshot_service import SessionCartSnapshotService
 
 
 router = APIRouter()
@@ -164,3 +166,30 @@ def finalize_cart(
         response_body=response,
         status_code=status.HTTP_201_CREATED,
     )
+
+
+@router.get(
+    "/{session_id}/cart-snapshots",
+    response_model=SessionCartSnapshotListResponse,
+    summary="List cart snapshots for session",
+    description="List persisted cart inference/finalization snapshots for audit and debugging.",
+    responses={
+        400: {"model": ErrorEnvelopeResponse},
+        403: {"model": ErrorEnvelopeResponse},
+        404: {"model": ErrorEnvelopeResponse},
+    },
+)
+def list_cart_snapshots_for_session(
+    session_id: UUID,
+    db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> SessionCartSnapshotListResponse:
+    try:
+        items, total = SessionCartSnapshotService(db).list_by_session_id(session_id, offset=offset, limit=limit)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except BusinessValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return SessionCartSnapshotListResponse(items=items, total=total, limit=limit, offset=offset)
