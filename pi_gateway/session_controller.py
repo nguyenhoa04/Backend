@@ -55,6 +55,7 @@ class SessionController:
         return self._sessions.current
 
     def bootstrap(self) -> None:
+        self._backend.sync_pending_queue()
         self._hardware.cabinet_id = self._backend.resolve_cabinet_id() or self._hardware.cabinet_id
         connected = self._bridge.connect()
         self._hardware.is_online = connected
@@ -128,6 +129,7 @@ class SessionController:
         return self._bridge.send_command("UNLOCK")
 
     def poll_once(self) -> None:
+        self._backend.sync_pending_queue()
         raw_line = self._bridge.read_line()
         if raw_line:
             message = parse_uart_line(raw_line)
