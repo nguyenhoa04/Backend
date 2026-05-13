@@ -1,9 +1,15 @@
 from __future__ import annotations
 
+import json
 import sys
 from pathlib import Path
+from uuid import UUID
 
 import httpx
+
+from app.core.security import create_access_token
+from app.models.order import Order
+from app.models.session_cart_snapshot import SessionCartSnapshot
 
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -53,6 +59,100 @@ def _settings(queue_db_path: Path) -> Settings:
 
 def _json_response(status_code: int, payload: dict) -> httpx.Response:
     return httpx.Response(status_code, json=payload)
+
+
+def _settings_for_cabinet(queue_db_path: Path, *, cabinet, device_key: str) -> Settings:
+    settings = _settings(queue_db_path)
+    return Settings(
+        **{
+            **settings.__dict__,
+            "device_code": cabinet.device_code,
+            "device_key": device_key,
+            "cabinet_code": cabinet.cabinet_code,
+            "cabinet_id": str(cabinet.id),
+        }
+    )
+
+
+def _auth_headers(user_id: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {create_access_token(user_id)}"}
+
+
+def _with_idempotency(headers: dict[str, str], key: str) -> dict[str, str]:
+    return {**headers, "Idempotency-Key": key}
+
+
+def _create_user(client, email: str, phone_number: str):
+    response = client.post(
+        "/api/v1/users",
+        json={
+            "email": email,
+            "full_name": "Pi Queue User",
+            "phone_number": phone_number,
+            "password": "StrongPass123",
+        },
+    )
+    assert response.status_code == 201
+    return response.json()
+
+
+def _create_ready_session(client, *, user_id: str, cabinet, device_headers: dict[str, str]):
+    token_response = client.post(
+        "/api/v1/qr-access/generate",
+        json={"user_id": user_id, "cabinet_code": cabinet.cabinet_code},
+        headers=_with_idempotency(_auth_headers(user_id), f"pi-queue-qr-{user_id}"),
+    )
+    assert token_response.status_code == 201
+    token = token_response.json()["token"]
+
+    session_response = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": token, "cabinet_code": cabinet.cabinet_code},
+        headers=_with_idempotency(device_headers, f"pi-queue-session-{token}"),
+    )
+    assert session_response.status_code == 201
+    session = session_response.json()
+
+    for event_type in ("unlock_sent", "door_opened", "door_closed", "cart_ready"):
+        event_response = client.post(
+            "/api/v1/device-events",
+            json={
+                "cabinet_id": str(cabinet.id),
+                "session_id": session["id"],
+                "device_type": "raspberry_pi",
+                "device_code": cabinet.device_code,
+                "event_type": event_type,
+                "correlation_id": f"pi-queue-{session['id']}-{event_type}",
+                "payload_json": {"event_type": event_type},
+            },
+            headers=_with_idempotency(device_headers, f"pi-queue-event-{session['id']}-{event_type}"),
+        )
+        assert event_response.status_code == 201
+    return session
+
+
+def _forward_to_test_client(client, request: httpx.Request) -> httpx.Response:
+    payload = json.loads(request.content.decode("utf-8")) if request.content else None
+    response = client.request(
+        request.method,
+        request.url.path,
+        json=payload,
+        headers=dict(request.headers),
+    )
+    return httpx.Response(response.status_code, json=response.json(), request=request)
+
+
+def _expected_snapshot_items(payload: dict) -> list[dict]:
+    return [
+        {
+            "product_id": item.get("product_id"),
+            "sku": item["sku"],
+            "name": item["name"],
+            "unit_price": item["unit_price"],
+            "quantity": item["quantity"],
+        }
+        for item in payload["items"]
+    ]
 
 
 def test_durable_queue_persists_pending_items_across_instances(tmp_path: Path) -> None:
@@ -183,3 +283,82 @@ def test_finalize_cart_reuses_pending_item_for_same_idempotency_key(tmp_path: Pa
     assert item is not None
     assert item.endpoint == "/sessions/session-1/finalize-cart"
     assert item.status == "pending"
+
+
+def test_queued_finalize_cart_lost_response_replay_does_not_duplicate_backend_side_effects(
+    tmp_path: Path,
+    client,
+    cabinet_factory,
+    device_headers_for_cabinet,
+    db_session,
+) -> None:
+    user = _create_user(client, "pi-queue-finalize@example.com", "0917000001")
+    cabinet = cabinet_factory(cabinet_code="CAB-PI-QUEUE-001")
+    device_headers = device_headers_for_cabinet(cabinet)
+    session = _create_ready_session(client, user_id=user["id"], cabinet=cabinet, device_headers=device_headers)
+
+    db_path = tmp_path / "pi_queue.db"
+    settings = _settings_for_cabinet(
+        db_path,
+        cabinet=cabinet,
+        device_key=device_headers["X-Device-Key"],
+    )
+    queue = DurableQueue(db_path)
+    call_count = 0
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        nonlocal call_count
+        call_count += 1
+        response = _forward_to_test_client(client, request)
+        if call_count == 1:
+            assert response.status_code == 201
+            raise httpx.ReadTimeout("backend processed the request but response was lost", request=request)
+        return response
+
+    pi_client = BackendClient(
+        settings,
+        client=httpx.Client(
+            base_url=f"{settings.backend_base_url}/api/v1",
+            transport=httpx.MockTransport(handler),
+        ),
+        queue=queue,
+    )
+    payload = {
+        "source": "raspberry_pi_gateway",
+        "confidence": 0.95,
+        "items": [
+            {
+                "sku": "SKU-QUEUE",
+                "name": "Queued Juice",
+                "unit_price": "12000.00",
+                "quantity": 2,
+            }
+        ],
+    }
+
+    first_response = pi_client.finalize_cart(
+        session_id=session["id"],
+        payload=payload,
+        idempotency_key=f"finalize-{session['id']}",
+    )
+    assert first_response is None
+    assert queue.count_by_status("pending") == 1
+
+    assert pi_client.sync_pending_queue() == 1
+
+    orders = db_session.query(Order).filter(Order.session_id == UUID(session["id"])).all()
+    snapshots = (
+        db_session.query(SessionCartSnapshot)
+        .filter(SessionCartSnapshot.session_id == UUID(session["id"]))
+        .all()
+    )
+    queue_item = queue.get_latest_by_idempotency_key(f"finalize-{session['id']}")
+
+    assert call_count == 2
+    assert queue_item is not None
+    assert queue_item.status == "sent"
+    assert queue_item.ack_response is not None
+    assert queue_item.headers["X-Correlation-ID"] == queue_item.correlation_id
+    assert len(orders) == 1
+    assert len(snapshots) == 1
+    assert snapshots[0].items_json == _expected_snapshot_items(payload)
