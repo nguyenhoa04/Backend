@@ -12,7 +12,6 @@ from app.core.exceptions import (
     TokenExpiredError,
     TokenRevokedError,
 )
-from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.qr_access import (
     QrAccessTokenCreate,
@@ -45,7 +44,7 @@ def generate_qr_token(
     request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> QrAccessTokenResponse:
-    if current_user.id != payload.user_id and current_user.role not in {UserRole.ADMIN, UserRole.OPERATOR}:
+    if payload.user_id is not None and current_user.id != payload.user_id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only generate QR tokens for yourself.")
     service = QrAccessService(db)
     idempotency_record = begin_idempotent_request(
@@ -58,7 +57,7 @@ def generate_qr_token(
     if isinstance(idempotency_record, JSONResponse):
         return idempotency_record
     try:
-        qr_token = service.generate_qr_token(payload)
+        qr_token = service.generate_qr_token(payload, user_id=payload.user_id or current_user.id)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConflictError as exc:

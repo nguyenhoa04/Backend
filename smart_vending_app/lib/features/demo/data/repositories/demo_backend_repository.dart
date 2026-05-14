@@ -52,7 +52,7 @@ class DemoBackendRepository {
   }) async {
     final response = await _api.post(
       ApiEndpoints.generateQrToken,
-      data: {'user_id': userId, 'cabinet_code': cabinetCode},
+      data: {'cabinet_code': cabinetCode},
       headers: {
         'Idempotency-Key':
             'qr-demo-$userId-$cabinetCode-${DateTime.now().microsecondsSinceEpoch}',

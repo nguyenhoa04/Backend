@@ -26,6 +26,17 @@ class SessionRepository {
         .toList();
   }
 
+  /// GET /sessions/me/current
+  Future<SessionModel?> getCurrentSession() async {
+    final res = await _api.get(ApiEndpoints.getCurrentSession);
+    final data = res.data as Map<String, dynamic>;
+    final session = data['session'];
+    if (session == null) {
+      return null;
+    }
+    return SessionModel.fromJson(session as Map<String, dynamic>);
+  }
+
   /// GET /sessions/{sessionId}
   Future<SessionModel> getSessionById(String sessionId) async {
     final res = await _api.get(ApiEndpoints.getSessionById(sessionId));
@@ -35,7 +46,9 @@ class SessionRepository {
   Future<CabinetLiveTelemetryModel> getLatestCabinetTelemetry(
     String cabinetId,
   ) async {
-    final res = await _api.get(ApiEndpoints.getLatestCabinetTelemetry(cabinetId));
+    final res = await _api.get(
+      ApiEndpoints.getLatestCabinetTelemetry(cabinetId),
+    );
     return CabinetLiveTelemetryModel.fromJson(res.data as Map<String, dynamic>);
   }
 
@@ -49,7 +62,9 @@ class SessionRepository {
   }
 
   Future<LiveTempCartModel> getLatestSessionTempCart(String sessionId) async {
-    final res = await _api.get(ApiEndpoints.getLatestSessionTempCart(sessionId));
+    final res = await _api.get(
+      ApiEndpoints.getLatestSessionTempCart(sessionId),
+    );
     return LiveTempCartModel.fromJson(res.data as Map<String, dynamic>);
   }
 }

@@ -51,10 +51,8 @@ class SessionProvider extends ChangeNotifier {
     }
 
     try {
-      final all = await _repo.listSessions();
-      _sessions = userId != null
-          ? all.where((s) => s.userId == userId).toList()
-          : all;
+      final current = await _repo.getCurrentSession();
+      _sessions = current == null ? [] : [current];
       _sessions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _syncCurrentSession();
       await _refreshTelemetry(silent: true);

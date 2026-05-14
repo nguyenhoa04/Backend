@@ -4,11 +4,12 @@ from uuid import UUID
 from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, DBSessionDep
+from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, CurrentUserDep, DBSessionDep
 from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.session import (
+    CurrentShoppingSessionResponse,
     FinalizeCartRequest,
     FinalizeCartResponse,
     SessionCartSnapshotListResponse,
@@ -93,6 +94,18 @@ def list_sessions(
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return ShoppingSessionListResponse(items=sessions, total=total, limit=limit, offset=offset)
+
+
+@router.get(
+    "/me/current",
+    response_model=CurrentShoppingSessionResponse,
+    summary="Get current shopping session",
+    description="Return the authenticated user's current active or pending checkout session, if one exists.",
+    responses={401: {"model": ErrorEnvelopeResponse}},
+)
+def get_my_current_session(db: DBSessionDep, current_user: CurrentUserDep) -> CurrentShoppingSessionResponse:
+    session = ShoppingSessionService(db).get_current_session_for_user(current_user.id)
+    return CurrentShoppingSessionResponse(session=session)
 
 
 @router.get(

@@ -48,7 +48,6 @@ class QrAccessProvider extends ChangeNotifier {
 
     try {
       _token = await _repo.generateToken(
-        userId: userId,
         cabinetCode: cabinetCode,
         idempotencyKey: _newIdempotencyKey(userId, cabinetCode),
       );

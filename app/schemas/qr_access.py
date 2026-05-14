@@ -8,7 +8,7 @@ from app.schemas.common import ORMBaseSchema
 
 
 class QrAccessTokenCreate(BaseModel):
-    user_id: UUID
+    user_id: UUID | None = None
     cabinet_code: str = Field(min_length=1, max_length=50)
 
 

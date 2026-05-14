@@ -3,6 +3,7 @@ from uuid import UUID
 
 from app.core.security import create_access_token
 from app.models.qr_access_token import QrAccessToken, QrAccessTokenStatus
+from app.models.shopping_session import ShoppingSessionStatus
 
 
 def create_user(client, email: str, phone_number: str):
@@ -31,6 +32,17 @@ def generate_token(client, user_id: str, cabinet_code: str):
     return response
 
 
+def generate_token_without_user_id(client, user_id: str, cabinet_code: str, key: str):
+    return client.post(
+        "/api/v1/qr-access/generate",
+        json={"cabinet_code": cabinet_code},
+        headers={
+            "Authorization": f"Bearer {create_access_token(user_id)}",
+            "Idempotency-Key": key,
+        },
+    )
+
+
 def session_headers(base_headers: dict[str, str], token: str) -> dict[str, str]:
     return {**base_headers, "Idempotency-Key": f"session-{token}"}
 
@@ -47,6 +59,45 @@ def test_generate_qr_token_success(client, cabinet_factory):
     assert data["cabinet_code"] == cabinet.cabinet_code
     assert data["status"] == "valid"
     assert data["used_at"] is None
+
+
+def test_generate_qr_token_without_user_id_uses_authenticated_user(client, cabinet_factory):
+    user = create_user(client, "qr-no-user-id@example.com", "0903000015")
+    cabinet = cabinet_factory(cabinet_code="CAB-QR-011")
+
+    response = generate_token_without_user_id(client, user["id"], cabinet.cabinet_code, "qr-no-user-id")
+
+    assert response.status_code == 201
+    assert response.json()["user_id"] == user["id"]
+    assert response.json()["cabinet_code"] == cabinet.cabinet_code
+
+
+def test_generate_qr_token_with_matching_user_id_remains_supported(client, cabinet_factory):
+    user = create_user(client, "qr-matching-user-id@example.com", "0903000016")
+    cabinet = cabinet_factory(cabinet_code="CAB-QR-012")
+
+    response = generate_token(client, user["id"], cabinet.cabinet_code)
+
+    assert response.status_code == 201
+    assert response.json()["user_id"] == user["id"]
+
+
+def test_generate_qr_token_rejects_spoofed_user_id(client, cabinet_factory):
+    user = create_user(client, "qr-spoof-user@example.com", "0903000017")
+    other_user = create_user(client, "qr-spoof-other@example.com", "0903000018")
+    cabinet = cabinet_factory(cabinet_code="CAB-QR-013")
+
+    response = client.post(
+        "/api/v1/qr-access/generate",
+        json={"user_id": other_user["id"], "cabinet_code": cabinet.cabinet_code},
+        headers={
+            "Authorization": f"Bearer {create_access_token(user['id'])}",
+            "Idempotency-Key": "qr-spoofed-user-id",
+        },
+    )
+
+    assert response.status_code == 403
+    assert response.json()["detail"] == "You can only generate QR tokens for yourself."
 
 
 def test_validate_qr_token_success(client, cabinet_factory):
@@ -127,6 +178,84 @@ def test_create_session_from_valid_qr_success(client, cabinet_factory, device_he
     assert data["cabinet_code"] == cabinet.cabinet_code
     assert data["status"] == "authorized"
     assert data["session_code"].startswith("SES-")
+
+
+def test_get_current_session_returns_own_active_session(client, cabinet_factory, device_headers):
+    user = create_user(client, "session-current@example.com", "0903000019")
+    cabinet = cabinet_factory(cabinet_code="CAB-SES-011")
+    token_data = generate_token(client, user["id"], cabinet.cabinet_code).json()
+    session_response = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers=session_headers(device_headers, token_data["token"]),
+    )
+    assert session_response.status_code == 201
+
+    response = client.get(
+        "/api/v1/sessions/me/current",
+        headers={"Authorization": f"Bearer {create_access_token(user['id'])}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json()["session"]["id"] == session_response.json()["id"]
+    assert response.json()["session"]["user_id"] == user["id"]
+
+
+def test_get_current_session_excludes_completed_session(client, cabinet_factory, device_headers, db_session):
+    user = create_user(client, "session-current-completed@example.com", "0903000020")
+    cabinet = cabinet_factory(cabinet_code="CAB-SES-012")
+    token_data = generate_token(client, user["id"], cabinet.cabinet_code).json()
+    session_response = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers=session_headers(device_headers, token_data["token"]),
+    )
+    assert session_response.status_code == 201
+    db_session_obj = db_session.query(QrAccessToken).filter(QrAccessToken.token == token_data["token"]).one().shopping_session
+    db_session_obj.status = ShoppingSessionStatus.COMPLETED
+    db_session.add(db_session_obj)
+    db_session.commit()
+
+    response = client.get(
+        "/api/v1/sessions/me/current",
+        headers={"Authorization": f"Bearer {create_access_token(user['id'])}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"session": None}
+
+
+def test_get_current_session_does_not_return_another_users_session(client, cabinet_factory, device_headers):
+    user = create_user(client, "session-current-owner@example.com", "0903000021")
+    other_user = create_user(client, "session-current-other@example.com", "0903000022")
+    cabinet = cabinet_factory(cabinet_code="CAB-SES-013")
+    token_data = generate_token(client, user["id"], cabinet.cabinet_code).json()
+    session_response = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers=session_headers(device_headers, token_data["token"]),
+    )
+    assert session_response.status_code == 201
+
+    response = client.get(
+        "/api/v1/sessions/me/current",
+        headers={"Authorization": f"Bearer {create_access_token(other_user['id'])}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"session": None}
+
+
+def test_get_current_session_returns_null_when_user_has_no_session(client):
+    user = create_user(client, "session-current-none@example.com", "0903000023")
+
+    response = client.get(
+        "/api/v1/sessions/me/current",
+        headers={"Authorization": f"Bearer {create_access_token(user['id'])}"},
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"session": None}
 
 
 def test_create_session_with_device_bound_credentials_success(client, cabinet_factory, device_headers_for_cabinet):

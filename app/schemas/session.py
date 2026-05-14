@@ -54,6 +54,10 @@ class ShoppingSessionListResponse(BaseModel):
     offset: int
 
 
+class CurrentShoppingSessionResponse(BaseModel):
+    session: ShoppingSessionResponse | None
+
+
 class FinalizeCartResponse(BaseModel):
     message: str
     session: ShoppingSessionResponse

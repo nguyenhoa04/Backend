@@ -1,5 +1,6 @@
 from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe
+from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -29,8 +30,11 @@ class QrAccessService:
         self.qr_access_repository = QrAccessRepository(db)
         self.user_repository = UserRepository(db)
 
-    def generate_qr_token(self, payload: QrAccessTokenCreate) -> QrAccessToken:
-        user = self.user_repository.get_by_id(payload.user_id)
+    def generate_qr_token(self, payload: QrAccessTokenCreate, *, user_id: UUID | None = None) -> QrAccessToken:
+        resolved_user_id = user_id or payload.user_id
+        if resolved_user_id is None:
+            raise NotFoundError("User not found.")
+        user = self.user_repository.get_by_id(resolved_user_id)
         if not user:
             raise NotFoundError("User not found.")
         if user.status != UserStatus.ACTIVE:

@@ -75,6 +75,9 @@ class ShoppingSessionService:
             raise NotFoundError("Shopping session not found.")
         return session
 
+    def get_current_session_for_user(self, user_id: UUID) -> ShoppingSession | None:
+        return self.session_repository.get_active_by_user_id(user_id)
+
     def list_sessions(self, *, offset: int = 0, limit: int = 100) -> tuple[list[ShoppingSession], int]:
         if offset < 0:
             raise BusinessValidationError("Offset must be greater than or equal to 0.")

@@ -31,7 +31,7 @@ Feature endpoints used:
 - `GET /wallets/{wallet_id}/transactions`
 - `POST /qr-access/generate`
 - `GET /qr-access/{token}`
-- `GET /sessions`
+- `GET /sessions/me/current`
 - `GET /sessions/{session_id}`
 - `GET /device-telemetry/sessions/{session_id}/temp-cart`
 - `GET /orders/me`
@@ -47,7 +47,7 @@ If an authenticated request receives `401`, the API client calls `/auth/refresh`
 Mutation requests that require idempotency send one generated `Idempotency-Key` per user action:
 
 - wallet top-up
-- QR access token generation
+- QR access token generation. The mobile request only sends `cabinet_code`; the backend derives `user_id` from the bearer token.
 - demo payment/refund/finalize flows when used
 
 ## Prerequisites
@@ -104,7 +104,7 @@ flutter test
 5. View wallet balance.
 6. Top up the wallet and verify a transaction appears.
 7. Generate a QR access token and confirm the QR/status are shown.
-8. Let the Raspberry Pi/backend flow create a session, then view session status.
+8. Let the Raspberry Pi/backend flow create a session, then view current session status from `/sessions/me/current`.
 9. View order history and open an order detail.
 10. Logout and confirm protected screens redirect to login or fail cleanly.
 
