@@ -1,0 +1,9 @@
+CMake Error at D:/Framework/esp/Espressif/frameworks/esp-idf-v5.3.1/tools/cmake/build.cmake:268 (message):
+  Failed to resolve component 'uart'.
+Call Stack (most recent call first):
+  D:/Framework/esp/Espressif/frameworks/esp-idf-v5.3.1/tools/cmake/build.cmake:304 (__build_resolve_and_add_req)
+  D:/Framework/esp/Espressif/frameworks/esp-idf-v5.3.1/tools/cmake/build.cmake:607 (__build_expand_requirements)
+  D:/Framework/esp/Espressif/frameworks/esp-idf-v5.3.1/tools/cmake/project.cmake:710 (idf_build_process)
+  CMakeLists.txt:8 (project)
+
+
