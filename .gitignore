@@ -11,3 +11,9 @@ __pycache__/
 __pycache__/
 *.py[cod]
 *$py.class
+
+# ESP-IDF local/generated artifacts
+esp32_node/build/
+esp32_node/.cache/
+esp32_node/managed_components/
+esp32_node/.vscode/
