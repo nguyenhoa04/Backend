@@ -50,11 +50,12 @@ int32_t hx711_read_avg(hx711_config_t *sensor, uint8_t times){
     return (int32_t)(sum / times);
 }
 
+// [FIX #3] Đổi biến nội bộ từ int8_t sang float để tránh overflow (int8_t max = 127g)
 float hx711_get_weight(hx711_config_t *sensor) {
     int32_t raw_avg = hx711_read_avg(sensor, 10);
-    int8_t weight = (float)(raw_avg - sensor->offset) / sensor->scale;
-    if(weight >= -1 && weight <= 1){
-        weight = 0;
+    float weight = (float)(raw_avg - sensor->offset) / sensor->scale;
+    if(weight >= -1.0f && weight <= 1.0f){
+        weight = 0.0f;
     }
     return weight;
 }
