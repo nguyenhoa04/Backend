@@ -7,6 +7,13 @@ class ApiEndpoints {
   static const String loginUser = '/users/login';
   static String getUserById(String userId) => '/users/$userId';
 
+  // ── Auth ─────────────────────────────────────────────────────
+  static const String authRegister = '/auth/register';
+  static const String authLogin = '/auth/login';
+  static const String authRefresh = '/auth/refresh';
+  static const String authLogout = '/auth/logout';
+  static const String authMe = '/auth/me';
+
   // ── Wallets ──────────────────────────────────────────────────
   static String getWallet(String userId) => '/wallets/users/$userId';
   static String createWallet(String userId) => '/wallets/users/$userId';
@@ -31,7 +38,9 @@ class ApiEndpoints {
 
   // ── Shopping Sessions ────────────────────────────────────────
   static const String createSessionFromQr = '/sessions/from-qr';
+  static const String openSession = '/sessions/open';
   static const String listSessions = '/sessions';
+  static const String getCurrentSession = '/sessions/me/current';
   static String getSessionById(String sessionId) => '/sessions/$sessionId';
   static String finalizeCart(String sessionId) =>
       '/sessions/$sessionId/finalize-cart';
@@ -39,8 +48,17 @@ class ApiEndpoints {
   // ── Device Events ────────────────────────────────────────────
   static const String createDeviceEvent = '/device-events';
 
+  // ── Device Telemetry ─────────────────────────────────────────
+  static String getLatestCabinetTelemetry(String cabinetId) =>
+      '/device-telemetry/cabinets/$cabinetId/latest';
+  static String getLatestCabinetTelemetryByCode(String cabinetCode) =>
+      '/device-telemetry/cabinet-codes/$cabinetCode/latest';
+  static String getLatestSessionTempCart(String sessionId) =>
+      '/device-telemetry/sessions/$sessionId/temp-cart';
+
   // ── Orders ───────────────────────────────────────────────────
   static const String listOrders = '/orders';
+  static const String listMyOrders = '/orders/me';
   static const String createOrderFromSession = '/orders/from-session';
   static String getOrderById(String orderId) => '/orders/$orderId';
   static String getOrderBySession(String sessionId) =>

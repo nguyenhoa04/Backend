@@ -2,8 +2,9 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import DBSessionDep
+from app.api.deps import CurrentAdminUserDep, CurrentUserDep, DBSessionDep
 from app.core.exceptions import BusinessValidationError, ConflictError
+from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.user import UserCreateRequest, UserListResponse, UserLoginRequest, UserResponse
 from app.services.user_service import UserService
@@ -37,6 +38,7 @@ def create_user(payload: UserCreateRequest, db: DBSessionDep) -> UserResponse:
 )
 def list_users(
     db: DBSessionDep,
+    _: CurrentAdminUserDep,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> UserListResponse:
@@ -55,7 +57,9 @@ def list_users(
     description="Retrieve a single user by UUID.",
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
-def get_user_by_id(user_id: UUID, db: DBSessionDep) -> UserResponse:
+def get_user_by_id(user_id: UUID, db: DBSessionDep, current_user: CurrentUserDep) -> UserResponse:
+    if current_user.id != user_id and current_user.role != UserRole.ADMIN:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only access your own user profile.")
     service = UserService(db)
     user = service.get_user_by_id(user_id)
     if not user:
@@ -67,7 +71,7 @@ def get_user_by_id(user_id: UUID, db: DBSessionDep) -> UserResponse:
     "/login",
     response_model=UserResponse,
     summary="Login user",
-    description="Basic demo login endpoint. Returns the user when credentials are valid. Intended to be replaced later with JWT authentication.",
+    description="Deprecated compatibility endpoint. Use /auth/login for JWT authentication.",
     responses={401: {"model": ErrorEnvelopeResponse}, 422: {"model": ErrorEnvelopeResponse}},
 )
 def login(payload: UserLoginRequest, db: DBSessionDep) -> UserResponse:

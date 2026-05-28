@@ -21,6 +21,9 @@ def parse_uart_line(raw_line: str) -> UartMessage | None:
     if upper.startswith("WEIGHT:"):
         return _parse_weight(line)
 
+    if _is_shelf_weight_line(upper):
+        return _parse_weight(line)
+
     if upper.startswith("DOOR:"):
         state = line.split(":", 1)[1].strip().lower()
         if state in {"open", "closed"}:
@@ -69,3 +72,11 @@ def _parse_weight(line: str) -> UartMessage | None:
         logger.warning("Malformed WEIGHT message: %s", line)
         return None
     return UartMessage(kind="weight", raw=line, value=value)
+
+
+def _is_shelf_weight_line(upper_line: str) -> bool:
+    if not upper_line.startswith("SHELF_"):
+        return False
+    prefix, _, _ = upper_line.partition(":")
+    suffix = prefix.removeprefix("SHELF_")
+    return suffix.isdigit()

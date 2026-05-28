@@ -9,7 +9,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.api.deps import get_db
 from app.core.config import settings
-from app.core.security import hash_secret
+from app.core.security import create_access_token, hash_secret
 from app.db.base import Base
 from app.models.cabinet import Cabinet, CabinetStatus
 from app.models.user import User, UserRole, UserStatus
@@ -138,6 +138,6 @@ def user_factory(db_session: Session):
 @pytest.fixture
 def auth_headers_for_user():
     def build_headers(user: User) -> dict[str, str]:
-        return {"X-User-Id": str(user.id)}
+        return {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
 
     return build_headers

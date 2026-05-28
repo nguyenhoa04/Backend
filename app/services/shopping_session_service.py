@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -19,6 +20,9 @@ from app.services.device_event_service import DeviceEventService
 from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
 from app.services.qr_access_service import QrAccessService
+from app.services.session_cart_snapshot_service import SessionCartSnapshotService
+from app.services.live_cache_service import LiveCacheService
+from app.services.state_machine import ensure_session_can_finalize
 
 
 class ShoppingSessionService:
@@ -32,14 +36,10 @@ class ShoppingSessionService:
         self.session_repository = SessionRepository(db)
         self.wallet_repository = WalletRepository(db)
         self.payment_service = PaymentService(db)
+        self.cart_snapshot_service = SessionCartSnapshotService(db)
+        self.live_cache_service = LiveCacheService()
 
     def create_session_from_valid_token(self, payload: ShoppingSessionCreate) -> ShoppingSession:
-        existing_qr_token = self.qr_access_repository.get_by_token(payload.token)
-        if existing_qr_token and existing_qr_token.cabinet and existing_qr_token.cabinet.cabinet_code == payload.cabinet_code:
-            existing_session = self.session_repository.get_by_qr_token_id(existing_qr_token.id)
-            if existing_session:
-                return existing_session
-
         validate_payload = QrAccessTokenValidateRequest(
             token=payload.token,
             cabinet_code=payload.cabinet_code,
@@ -72,11 +72,52 @@ class ShoppingSessionService:
             raise ConflictError("Failed to create shopping session due to a database conflict.") from exc
         return session
 
+    def open_cabinet_mock(self, *, cabinet_code: str, user_id: UUID) -> ShoppingSession:
+        cabinet = self.cabinet_repository.get_by_code(cabinet_code)
+        if not cabinet:
+            raise NotFoundError("Cabinet not found.")
+
+        if self.has_active_session_for_cabinet(cabinet.id):
+            raise ConflictError("Cabinet is currently in use")
+
+        opened_at = datetime.now(timezone.utc)
+        session = ShoppingSession(
+            session_code=f"SES-{uuid4().hex[:12].upper()}",
+            user_id=user_id,
+            cabinet_id=cabinet.id,
+            status=ShoppingSessionStatus.ACTIVE,
+            opened_at=opened_at,
+        )
+
+        try:
+            self.session_repository.create(session)
+            self.db.commit()
+            self.db.refresh(session)
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ConflictError("Failed to create shopping session due to a database conflict.") from exc
+
+        self.live_cache_service.set_active_session(
+            cabinet_code,
+            session.id,
+            {
+                "session_id": session.id,
+                "cabinet_id": cabinet_code,
+                "opened_at": session.opened_at,
+                "status": session.status.value,
+                "user_id": session.user_id,
+            },
+        )
+        return session
+
     def get_session_by_id(self, session_id: UUID) -> ShoppingSession:
         session = self.session_repository.get_by_id(session_id)
         if not session:
             raise NotFoundError("Shopping session not found.")
         return session
+
+    def get_current_session_for_user(self, user_id: UUID) -> ShoppingSession | None:
+        return self.session_repository.get_active_by_user_id(user_id)
 
     def list_sessions(self, *, offset: int = 0, limit: int = 100) -> tuple[list[ShoppingSession], int]:
         if offset < 0:
@@ -118,8 +159,7 @@ class ShoppingSessionService:
         return order_service.create_order_from_cart(order_payload, idempotency_key=idempotency_key)
 
     def validate_finalize_cart_request(self, session: ShoppingSession, payload: FinalizeCartRequest) -> None:
-        if session.status != ShoppingSessionStatus.PENDING_CHECKOUT:
-            raise ConflictError("Shopping session is not ready for cart finalization.")
+        ensure_session_can_finalize(session)
         if not payload.items:
             raise BusinessValidationError("Cart items must not be empty.")
         if not self.device_event_service.has_cart_ready_event(session.id):
@@ -137,6 +177,7 @@ class ShoppingSessionService:
         if device_cabinet_id and session.cabinet_id != device_cabinet_id:
             raise ConflictError("Shopping session does not belong to the authenticated device cabinet.")
         self.validate_finalize_cart_request(session, payload)
+        self.cart_snapshot_service.create_from_finalize_cart(session_id, payload, source=payload.source or "pi")
         order = self.create_order_from_cart(session_id, payload, idempotency_key=idempotency_key)
         session = self.get_session_by_id(session_id)
         return order, session

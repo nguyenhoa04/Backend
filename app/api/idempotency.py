@@ -1,0 +1,39 @@
+from typing import Any
+
+from fastapi.responses import JSONResponse
+from sqlalchemy.orm import Session
+
+from app.models.idempotency_key import IdempotencyKey, IdempotencyKeyStatus
+from app.services.idempotency_service import IdempotencyService
+
+
+def begin_idempotent_request(
+    db: Session,
+    *,
+    key: str | None,
+    method: str,
+    path: str,
+    body: Any,
+) -> IdempotencyKey | JSONResponse:
+    record = IdempotencyService(db).begin(key=key, method=method, path=path, body=body)
+    if record.status == IdempotencyKeyStatus.COMPLETED:
+        return JSONResponse(
+            status_code=record.response_status_code or 200,
+            content=record.response_body,
+        )
+    return record
+
+
+def complete_idempotent_request(
+    db: Session,
+    record: IdempotencyKey,
+    *,
+    response_body: Any,
+    status_code: int,
+) -> JSONResponse:
+    body = IdempotencyService(db).complete(
+        record,
+        response_body=response_body,
+        status_code=status_code,
+    )
+    return JSONResponse(status_code=status_code, content=body)

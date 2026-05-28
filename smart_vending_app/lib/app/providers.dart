@@ -32,6 +32,10 @@ final _apiClient = ApiClient(
 
 // ── Repositories ──────────────────────────────────────────────────────────
 final _authRepo = AuthRepository(api: _apiClient);
+final _authProviderInstance = AuthProvider(
+  authRepo: _authRepo,
+  tokenStorage: _tokenStorage,
+);
 final _adminInventoryRepo = AdminInventoryRepository(api: _apiClient);
 final _walletRepo = WalletRepository(api: _apiClient);
 final _qrAccessRepo = QrAccessRepository(api: _apiClient);
@@ -44,9 +48,10 @@ final _demoApiService = DemoApiService(backend: _demoBackendRepo);
 // ── Providers (global) ────────────────────────────────────────────────────
 
 /// Auth state — global because it determines routing & user context.
-final authProvider = ChangeNotifierProvider<AuthProvider>(
-  (_) => AuthProvider(authRepo: _authRepo, tokenStorage: _tokenStorage),
-);
+final authProvider = ChangeNotifierProvider<AuthProvider>((_) {
+  _apiClient.setAuthExpiredHandler(_authProviderInstance.expireLocalSession);
+  return _authProviderInstance;
+});
 
 final adminInventoryProvider = ChangeNotifierProvider<AdminInventoryProvider>(
   (_) => AdminInventoryProvider(repo: _adminInventoryRepo),

@@ -3,10 +3,12 @@ from __future__ import annotations
 import logging
 import time
 from typing import Any
+from uuid import uuid4
 
 import httpx
 
 from config import Settings
+from durable_queue import DurableQueue, QueueItem
 from models import HardwareStatus, SessionContext
 
 
@@ -14,16 +16,25 @@ logger = logging.getLogger(__name__)
 
 
 class BackendClient:
-    def __init__(self, settings: Settings) -> None:
+    def __init__(
+        self,
+        settings: Settings,
+        *,
+        client: httpx.Client | None = None,
+        queue: DurableQueue | None = None,
+    ) -> None:
         self._settings = settings
-        self._client = httpx.Client(
+        self._client = client or httpx.Client(
             base_url=f"{settings.backend_base_url.rstrip('/')}/api/v1",
             timeout=settings.http_timeout_seconds,
         )
+        self._owns_client = client is None
+        self._queue = queue or DurableQueue(settings.queue_db_path)
         self._resolved_cabinet_id = settings.cabinet_id
 
     def close(self) -> None:
-        self._client.close()
+        if self._owns_client:
+            self._client.close()
 
     def create_session_from_qr(self, token: str) -> SessionContext | None:
         data = self._request(
@@ -74,34 +85,48 @@ class BackendClient:
             logger.warning("Cannot send device event without resolved cabinet_id")
             return False
 
+        resolved_correlation_id = correlation_id or self._new_correlation_id("device-event", session_id)
         payload = {
             "cabinet_id": cabinet_id,
             "session_id": session_id,
             "device_type": "raspberry_pi",
             "device_code": self._settings.device_code,
             "event_type": event_type,
-            "correlation_id": correlation_id,
-            "payload_json": payload_json,
+            "correlation_id": resolved_correlation_id,
+            "payload_json": self._with_queue_metadata(payload_json or {}, correlation_id=resolved_correlation_id),
         }
-        return self._request("POST", "/device-events", json=payload) is not None
+        return self._queue_request(
+            item_type=f"device_event:{event_type}",
+            endpoint="/device-events",
+            payload=payload,
+            session_id=session_id,
+            cabinet_id=cabinet_id,
+            correlation_id=resolved_correlation_id,
+        ).queued
 
     def send_hardware_status(self, status: HardwareStatus) -> bool:
-        data = self._request(
-            "POST",
-            "/device-telemetry/hardware-status",
-            json=status.to_hardware_status_payload(),
-            allow_404=True,
+        payload = status.to_hardware_status_payload()
+        result = self._queue_request(
+            item_type="telemetry:hardware_status",
+            endpoint="/device-telemetry/hardware-status",
+            payload=payload,
+            session_id=payload.get("session_id"),
+            cabinet_id=status.cabinet_id or self._resolved_cabinet_id,
+            correlation_id=self._new_correlation_id("hardware-status", payload.get("session_id")),
         )
-        return data is not None
+        return result.queued
 
     def send_weight_telemetry(self, status: HardwareStatus) -> bool:
-        data = self._request(
-            "POST",
-            "/device-telemetry/weight",
-            json=status.to_weight_payload(),
-            allow_404=True,
+        payload = status.to_weight_payload()
+        result = self._queue_request(
+            item_type="telemetry:weight",
+            endpoint="/device-telemetry/weight",
+            payload=payload,
+            session_id=payload.get("session_id"),
+            cabinet_id=status.cabinet_id or self._resolved_cabinet_id,
+            correlation_id=self._new_correlation_id("weight", payload.get("session_id")),
         )
-        return data is not None
+        return result.queued
 
     def send_temp_cart_snapshot(
         self,
@@ -109,13 +134,16 @@ class BackendClient:
         session_id: str,
         payload: dict[str, Any],
     ) -> bool:
-        data = self._request(
-            "POST",
-            "/device-telemetry/temp-cart",
-            json=payload,
-            allow_404=True,
+        result = self._queue_request(
+            item_type="telemetry:temp_cart",
+            endpoint="/device-telemetry/temp-cart",
+            payload=payload,
+            session_id=session_id,
+            cabinet_id=self._resolved_cabinet_id,
+            correlation_id=self._new_correlation_id("temp-cart", session_id),
+            idempotency_key=f"temp-cart:{session_id}:{payload.get('snapshot_version')}",
         )
-        return data is not None
+        return result.queued
 
     def finalize_cart(
         self,
@@ -124,12 +152,17 @@ class BackendClient:
         payload: dict[str, Any],
         idempotency_key: str,
     ) -> dict[str, Any] | None:
-        return self._request(
-            "POST",
-            f"/sessions/{session_id}/finalize-cart",
-            json=payload,
-            headers={"Idempotency-Key": idempotency_key},
+        result = self._queue_request(
+            item_type="session:finalize_cart",
+            endpoint=f"/sessions/{session_id}/finalize-cart",
+            payload=payload,
+            session_id=session_id,
+            cabinet_id=self._resolved_cabinet_id,
+            correlation_id=self._new_correlation_id("finalize-cart", session_id),
+            idempotency_key=idempotency_key,
+            dedupe_by_idempotency=True,
         )
+        return result.response_json
 
     def send_sync_result(
         self,
@@ -154,6 +187,105 @@ class BackendClient:
             allow_404=True,
         )
         return data is not None
+
+    def sync_pending_queue(self, *, limit: int | None = None) -> int:
+        sent = 0
+        for item in self._queue.list_due(limit=limit or self._settings.queue_sync_batch_size):
+            if self._send_queue_item(item):
+                sent += 1
+        return sent
+
+    def _queue_request(
+        self,
+        *,
+        item_type: str,
+        endpoint: str,
+        payload: dict[str, Any],
+        session_id: str | None = None,
+        cabinet_id: str | None = None,
+        correlation_id: str | None = None,
+        idempotency_key: str | None = None,
+        dedupe_by_idempotency: bool = True,
+    ) -> "_QueueRequestResult":
+        resolved_correlation_id = correlation_id or self._new_correlation_id(item_type, session_id)
+        resolved_idempotency_key = idempotency_key or f"{item_type}:{resolved_correlation_id}"
+
+        existing = self._queue.get_latest_by_idempotency_key(resolved_idempotency_key) if dedupe_by_idempotency else None
+        if existing and existing.status == "sent":
+            return _QueueRequestResult(queued=True, response_json=existing.ack_response)
+
+        item = existing if existing and existing.status == "pending" else self._queue.enqueue(
+            item_type=item_type,
+            endpoint=endpoint,
+            payload=payload,
+            headers={
+                "Idempotency-Key": resolved_idempotency_key,
+                "X-Correlation-ID": resolved_correlation_id,
+            },
+            session_id=session_id,
+            device_id=self._settings.device_code,
+            cabinet_id=cabinet_id,
+            correlation_id=resolved_correlation_id,
+            idempotency_key=resolved_idempotency_key,
+            max_attempts=self._settings.queue_max_attempts,
+        )
+
+        sent = self._send_queue_item(item)
+        refreshed = self._queue.get_by_id(item.id)
+        return _QueueRequestResult(
+            queued=True,
+            response_json=refreshed.ack_response if sent else None,
+        )
+
+    def _send_queue_item(self, item: QueueItem) -> bool:
+        request_headers = self._device_headers()
+        request_headers.update(item.headers)
+        try:
+            response = self._client.request(
+                method=item.method,
+                url=item.endpoint,
+                json=item.payload,
+                headers=request_headers,
+            )
+        except httpx.RequestError as exc:
+            self._queue.mark_failed(
+                item.id,
+                error=str(exc),
+                retry_delay_seconds=self._settings.queue_retry_delay_seconds,
+            )
+            logger.warning(
+                "Queued backend request failed | item_id=%s | endpoint=%s | correlation_id=%s | error=%s",
+                item.id,
+                item.endpoint,
+                item.correlation_id,
+                exc,
+            )
+            return False
+
+        if response.is_success:
+            response_json = _safe_json(response)
+            self._queue.mark_sent(item.id, status_code=response.status_code, response_json=response_json)
+            logger.info(
+                "Queued backend request acknowledged | item_id=%s | endpoint=%s | correlation_id=%s",
+                item.id,
+                item.endpoint,
+                item.correlation_id,
+            )
+            return True
+
+        self._queue.mark_failed(
+            item.id,
+            error=f"HTTP {response.status_code}: {response.text[:300]}",
+            retry_delay_seconds=self._settings.queue_retry_delay_seconds,
+        )
+        logger.warning(
+            "Queued backend request rejected | item_id=%s | endpoint=%s | status=%d | body=%s",
+            item.id,
+            item.endpoint,
+            response.status_code,
+            response.text[:300],
+        )
+        return False
 
     def _request(
         self,
@@ -219,6 +351,22 @@ class BackendClient:
             "Accept": "application/json",
             "Content-Type": "application/json",
         }
+
+    def _new_correlation_id(self, item_type: str, session_id: str | None) -> str:
+        scope = session_id or self._settings.cabinet_code
+        return f"{self._settings.device_code}:{item_type}:{scope}:{uuid4().hex}"
+
+    @staticmethod
+    def _with_queue_metadata(payload: dict[str, Any], *, correlation_id: str) -> dict[str, Any]:
+        enriched = dict(payload)
+        enriched.setdefault("correlation_id", correlation_id)
+        return enriched
+
+
+class _QueueRequestResult:
+    def __init__(self, *, queued: bool, response_json: dict[str, Any] | None) -> None:
+        self.queued = queued
+        self.response_json = response_json
 
 
 def _safe_json(response: httpx.Response) -> dict[str, Any]:

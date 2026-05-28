@@ -35,20 +35,50 @@ class Order(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     user_id = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     wallet_id = mapped_column(ForeignKey("wallets.id", ondelete="SET NULL"), nullable=True)
     status: Mapped[OrderStatus] = mapped_column(
-        Enum(OrderStatus, name="order_status"),
+        Enum(
+            OrderStatus,
+            name="order_status",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
         default=OrderStatus.DRAFT,
+        server_default=OrderStatus.DRAFT.value,
         nullable=False,
     )
     payment_status: Mapped[OrderPaymentStatus] = mapped_column(
-        Enum(OrderPaymentStatus, name="order_payment_status"),
+        Enum(
+            OrderPaymentStatus,
+            name="order_payment_status",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
         default=OrderPaymentStatus.UNPAID,
+        server_default=OrderPaymentStatus.UNPAID.value,
         nullable=False,
     )
-    subtotal_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False)
-    discount_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False)
-    final_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False)
-    refunded_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), default=Decimal("0.00"), nullable=False)
-    currency: Mapped[str] = mapped_column(String(10), default="VND", nullable=False)
+    subtotal_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default="0.00",
+        nullable=False,
+    )
+    discount_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default="0.00",
+        nullable=False,
+    )
+    final_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default="0.00",
+        nullable=False,
+    )
+    refunded_amount: Mapped[Decimal] = mapped_column(
+        Numeric(12, 2),
+        default=Decimal("0.00"),
+        server_default="0.00",
+        nullable=False,
+    )
+    currency: Mapped[str] = mapped_column(String(10), default="VND", server_default="VND", nullable=False)
     note: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     user = relationship("User", back_populates="orders")

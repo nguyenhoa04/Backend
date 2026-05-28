@@ -34,6 +34,7 @@ class WalletRepository {
     String userId, {
     required double amount,
     String? description,
+    required String idempotencyKey,
   }) async {
     final res = await _api.post(
       ApiEndpoints.topUpWallet(userId),
@@ -41,6 +42,7 @@ class WalletRepository {
         'amount': amount.toStringAsFixed(2),
         if (description != null) 'description': description,
       },
+      headers: {'Idempotency-Key': idempotencyKey},
     );
     final data = res.data as Map<String, dynamic>;
     return (

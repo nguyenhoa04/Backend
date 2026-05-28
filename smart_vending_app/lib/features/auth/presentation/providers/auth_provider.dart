@@ -37,8 +37,8 @@ class AuthProvider extends ChangeNotifier {
   ///
   /// Returns `true` if a valid user session was restored.
   Future<bool> tryAutoLogin() async {
-    final userId = await _tokenStorage.getUserId();
-    if (userId == null) {
+    final accessToken = await _tokenStorage.getAccessToken();
+    if (accessToken == null || accessToken.isEmpty) {
       _isInitialized = true;
       notifyListeners();
       return false;
@@ -46,7 +46,8 @@ class AuthProvider extends ChangeNotifier {
 
     _setLoading(true);
     try {
-      _user = await _authRepo.getUserById(userId);
+      _user = await _authRepo.getCurrentUser();
+      await _tokenStorage.saveUser(_user!);
       _isInitialized = true;
       _setLoading(false);
       return true;
@@ -68,8 +69,13 @@ class AuthProvider extends ChangeNotifier {
     _setLoading(true);
     _error = null;
     try {
-      _user = await _authRepo.login(email: email, password: password);
-      await _tokenStorage.saveUserId(_user!.id);
+      final session = await _authRepo.login(email: email, password: password);
+      _user = session.user;
+      await _tokenStorage.saveSession(
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        user: session.user,
+      );
       _setLoading(false);
       return true;
     } on AppException catch (e) {
@@ -91,13 +97,18 @@ class AuthProvider extends ChangeNotifier {
     _setLoading(true);
     _error = null;
     try {
-      _user = await _authRepo.register(
+      final session = await _authRepo.register(
         email: email,
         fullName: fullName,
         password: password,
         phoneNumber: phoneNumber,
       );
-      await _tokenStorage.saveUserId(_user!.id);
+      _user = session.user;
+      await _tokenStorage.saveSession(
+        accessToken: session.accessToken,
+        refreshToken: session.refreshToken,
+        user: session.user,
+      );
       _setLoading(false);
       return true;
     } on AppException catch (e) {
@@ -109,9 +120,30 @@ class AuthProvider extends ChangeNotifier {
 
   /// Log out: clear stored data and reset state.
   Future<void> logout() async {
+    final refreshToken = await _tokenStorage.getRefreshToken();
+    if (refreshToken != null && refreshToken.isNotEmpty) {
+      try {
+        await _authRepo.logout(refreshToken);
+      } on AppException {
+        // Local logout should still clear app state if backend revoke fails.
+      }
+    }
     await _tokenStorage.clearAll();
     _user = null;
     _error = null;
+    notifyListeners();
+  }
+
+  /// Clear local auth state after token refresh fails.
+  ///
+  /// This does not call the backend logout endpoint because the refresh token
+  /// is already invalid or unavailable.
+  Future<void> expireLocalSession() async {
+    await _tokenStorage.clearAll();
+    _user = null;
+    _error = 'Session expired. Please sign in again.';
+    _isLoading = false;
+    _isInitialized = true;
     notifyListeners();
   }
 
@@ -121,7 +153,8 @@ class AuthProvider extends ChangeNotifier {
     _setLoading(true);
     _error = null;
     try {
-      _user = await _authRepo.getUserById(_user!.id);
+      _user = await _authRepo.getCurrentUser();
+      await _tokenStorage.saveUser(_user!);
     } on AppException catch (e) {
       _error = e.message;
     } finally {

@@ -24,7 +24,8 @@ The backend owns business logic, payment outcome, and session completion.
 
 - Python 3.13
 - FastAPI
-- PostgreSQL
+- PostgreSQL for pilot/production
+- SQLite for local development/demo
 - SQLAlchemy 2.0
 - Alembic
 - Pydantic
@@ -97,11 +98,19 @@ pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Update at least:
+For local development, `DATABASE_URL` can be omitted and the backend will use `sqlite:///./smart_vending_demo.db`.
+
+For pilot/production, update at least:
 
 - `DATABASE_URL`
 - `SECRET_KEY`
 - `PI_SHARED_API_KEY`
+
+Then apply migrations:
+
+```bash
+.venv313/bin/alembic upgrade head
+```
 
 ### 4. Run the API
 
@@ -109,11 +118,23 @@ Update at least:
 .venv313/bin/uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Use `0.0.0.0` when you want a physical phone on the same Wi-Fi network to reach the backend at your LAN IP, for example `http://192.168.68.59:8000`.
+Use `0.0.0.0` when you want a physical phone on the same Wi-Fi network to reach the backend at your LAN IP, for example `http://192.168.0.100:8000`.
 
 ## Database Migrations
 
-Alembic is configured in this project for schema versioning.
+Alembic is configured in this project for schema versioning. The application reads database settings from `app/core/config.py`; `DATABASE_URL` selects the database backend.
+
+Local development/demo can use SQLite:
+
+```env
+DATABASE_URL=sqlite:///./smart_vending_demo.db
+```
+
+Pilot/production should use PostgreSQL:
+
+```env
+DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/smart_vending
+```
 
 Create or apply migrations with:
 
@@ -124,10 +145,10 @@ Create or apply migrations with:
 Create a new revision after model changes:
 
 ```bash
-.venv313/bin/alembic revision -m "describe change"
+.venv313/bin/alembic revision --autogenerate -m "describe change"
 ```
 
-For a migration-driven workflow, set `AUTO_CREATE_TABLES=false` in `.env`.
+`AUTO_CREATE_TABLES` defaults to `false`. Keep it disabled for migration-driven development; it exists only as a compatibility escape hatch for throwaway demos.
 
 ## Environment Variables
 
@@ -136,12 +157,29 @@ Example values from `.env.example`:
 - `APP_NAME=Smart Grab-and-Go Vending Cabinet System`
 - `DEBUG=true`
 - `API_V1_PREFIX=/api/v1`
-- `DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/smart_vending`
+- `DATABASE_URL=sqlite:///./smart_vending_demo.db`
 - `SECRET_KEY=replace-with-a-long-random-string`
-- `ACCESS_TOKEN_EXPIRE_MINUTES=60`
+- `ALGORITHM=HS256`
+- `ACCESS_TOKEN_EXPIRE_MINUTES=30`
+- `REFRESH_TOKEN_EXPIRE_DAYS=30`
 - `QR_TOKEN_TTL_MINUTES=5`
-- `AUTO_CREATE_TABLES=true`
+- `AUTO_CREATE_TABLES=false`
 - `DEFAULT_CURRENCY=VND`
+
+`SECRET_KEY` has a development fallback so local demos start easily. Production and pilot environments must set a long random `SECRET_KEY` through the environment.
+
+## Authentication
+
+User-facing APIs use JWT bearer authentication. Register or login through:
+
+```bash
+POST /api/v1/auth/register
+POST /api/v1/auth/login
+POST /api/v1/auth/refresh
+GET /api/v1/auth/me
+```
+
+Send access tokens as `Authorization: Bearer <access_token>`. Refresh tokens are opaque random values and are stored in the database only as SHA-256 hashes.
 
 ## Running Tests
 
@@ -205,7 +243,7 @@ scripts/demo_flow.sh
 For the Raspberry Pi demo flow with QR generation, session creation, device events, finalize-cart, order lookup, payment, and retry-safe idempotency handling:
 
 ```bash
-BASE_URL=http://192.168.68.59:8000 \
+BASE_URL=http://192.168.0.100:8000 \
 ./scripts/pi_demo_flow.sh
 ```
 
@@ -220,7 +258,7 @@ The script includes default demo values for:
 You can override any of them at runtime:
 
 ```bash
-BASE_URL=http://192.168.68.59:8000 \
+BASE_URL=http://192.168.0.100:8000 \
 DEVICE_KEY=demo-pi-key \
 RUN_ID=pi-demo-001 \
 ./scripts/pi_demo_flow.sh
@@ -332,6 +370,8 @@ Important:
 - Services contain business logic.
 - Repositories contain database access only.
 - ORM models do not contain business logic.
+- User-facing APIs use JWT bearer authentication.
+- Critical mutation endpoints require `Idempotency-Key` and replay completed responses for safe retries.
 - QR tokens are short-lived and single-use.
 - One order is allowed per shopping session by default.
 - Device events are accepted only through explicit session-state transitions.
@@ -339,15 +379,13 @@ Important:
 
 ## Known Limitations
 
-- Mobile authentication and JWT flow are not implemented yet.
 - Raspberry Pi can use a shared demo API key or cabinet-bound device credentials.
 - Preferred device auth for demo integration is `X-Device-Code` + `X-Device-Key`.
-- Finalize-cart supports `Idempotency-Key` for safe retries.
+- Idempotency is currently applied to QR generation, session creation/finalize-cart, order creation, wallet top-up, payment/refund, and device-event ingestion.
 - There is no real payment gateway yet; only internal wallet payments exist.
 - Product catalog management is not implemented yet.
 - Cabinet management endpoints are intentionally minimal.
-- Alembic migration workflow should be formalized before production deployment.
-- Auto table creation is enabled for development convenience.
+- Auto table creation is disabled by default; use Alembic migrations.
 
 ## Extra Docs
 

@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/features/sessions/data/models/cabinet_live_telemetry_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 import 'package:smart_vending_app/shared/widgets/app_empty_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_error_view.dart';
@@ -161,6 +163,23 @@ class _SessionStatusScreenState extends ConsumerState<SessionStatusScreen> {
                         message:
                             'No shopping sessions yet. A session will appear here after a QR code is scanned.',
                       ),
+                    if (sessions.currentSession != null ||
+                        sessions.liveTelemetry != null) ...[
+                      const SizedBox(height: 16),
+                      _LiveWeightCard(
+                        telemetry: sessions.liveTelemetry,
+                        formatMoney: _formatMoney,
+                        formatTime: _formatTime,
+                      ),
+                    ],
+                    if (sessions.currentSession != null) ...[
+                      const SizedBox(height: 16),
+                      _LiveTempCartCard(
+                        cart: sessions.liveTempCart,
+                        formatMoney: _formatMoney,
+                        formatTime: _formatTime,
+                      ),
+                    ],
                     if (sessions.error != null && sessions.hasSessions) ...[
                       const SizedBox(height: 16),
                       AppInlineMessage(message: sessions.error!),
@@ -571,6 +590,262 @@ class _MetricTile extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _LiveWeightCard extends StatelessWidget {
+  final CabinetLiveTelemetryModel? telemetry;
+  final String Function(double) formatMoney;
+  final String Function(DateTime?) formatTime;
+
+  const _LiveWeightCard({
+    required this.telemetry,
+    required this.formatMoney,
+    required this.formatTime,
+  });
+
+  String _formatWeight(double? value) {
+    if (value == null) {
+      return 'No data';
+    }
+    return '${value.toStringAsFixed(2)} g';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final estimate = telemetry?.estimatedItem;
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Live Weight',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              telemetry == null
+                  ? 'Waiting for Raspberry Pi telemetry...'
+                  : 'Raw loadcell telemetry from the cabinet. Demo mode works even without an active session.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _MetricTile(
+                    label: 'Current weight',
+                    value: _formatWeight(telemetry?.currentWeightG),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _MetricTile(
+                    label: 'Stable weight',
+                    value: _formatWeight(telemetry?.stableWeightG),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: _MetricTile(
+                    label: 'Baseline',
+                    value: _formatWeight(telemetry?.baselineWeightG),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _MetricTile(
+                    label: 'Updated',
+                    value: telemetry == null
+                        ? 'No data'
+                        : formatTime(telemetry!.updatedAt),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            if (estimate == null)
+              const AppInlineMessage(
+                tone: AppInlineMessageTone.info,
+                message:
+                    'No demo price match yet. Put a product with a supported demo weight on the loadcell to see an estimated price.',
+              )
+            else
+              Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      estimate.name,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Estimated from weight match ${estimate.matchedWeightG.toStringAsFixed(2)} g '
+                      '(residual ${estimate.residualG.toStringAsFixed(2)} g)',
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: _MetricTile(
+                            label: 'Quantity',
+                            value: estimate.quantity.toString(),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: _MetricTile(
+                            label: 'Estimated price',
+                            value: formatMoney(estimate.estimatedTotalPrice),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _LiveTempCartCard extends StatelessWidget {
+  final LiveTempCartModel? cart;
+  final String Function(double) formatMoney;
+  final String Function(DateTime?) formatTime;
+
+  const _LiveTempCartCard({
+    required this.cart,
+    required this.formatMoney,
+    required this.formatTime,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Temporary Cart',
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              cart == null
+                  ? 'Waiting for Raspberry Pi to infer temporary cart items...'
+                  : 'Latest temporary cart snapshot inferred from loadcell deltas.',
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: _MetricTile(
+                    label: 'Item count',
+                    value: cart?.totalQuantity.toString() ?? '0',
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _MetricTile(
+                    label: 'Subtotal',
+                    value: cart == null ? '0 VND' : formatMoney(cart!.subtotal),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _MetricTile(
+              label: 'Updated',
+              value: cart == null ? 'No data' : formatTime(cart!.updatedAt),
+            ),
+            const SizedBox(height: 16),
+            if (cart == null || cart!.items.isEmpty)
+              const AppInlineMessage(
+                tone: AppInlineMessageTone.info,
+                message:
+                    'No inferred items yet. Start a session first, then put an object on the loadcell whose weight delta matches your configured demo product.',
+              )
+            else
+              ...cart!.items.map(
+                (item) => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surfaceContainerHighest,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.name,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                '${item.quantity} x ${formatMoney(item.unitPrice)} • ${item.unitWeightGrams.toStringAsFixed(2)} g',
+                                style: theme.textTheme.bodyMedium?.copyWith(
+                                  color: theme.colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          formatMoney(item.subtotal),
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

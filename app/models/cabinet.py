@@ -20,8 +20,13 @@ class Cabinet(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     device_code: Mapped[str | None] = mapped_column(String(100), unique=True, index=True, nullable=True)
     device_api_key_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     status: Mapped[CabinetStatus] = mapped_column(
-        Enum(CabinetStatus, name="cabinet_status"),
+        Enum(
+            CabinetStatus,
+            name="cabinet_status",
+            values_callable=lambda enum_type: [member.value for member in enum_type],
+        ),
         default=CabinetStatus.ACTIVE,
+        server_default=CabinetStatus.ACTIVE.value,
         nullable=False,
     )
 

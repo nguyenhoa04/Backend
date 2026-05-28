@@ -1,6 +1,10 @@
-from fastapi import APIRouter, HTTPException, status
+from typing import Annotated
 
-from app.api.deps import DBSessionDep
+from fastapi import APIRouter, Header, HTTPException, Request, status
+from fastapi.responses import JSONResponse
+
+from app.api.deps import CurrentUserDep, DBSessionDep
+from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import (
     ConflictError,
     NotFoundError,
@@ -33,14 +37,37 @@ router = APIRouter()
         422: {"model": ErrorEnvelopeResponse},
     },
 )
-def generate_qr_token(payload: QrAccessTokenCreate, db: DBSessionDep) -> QrAccessTokenResponse:
+def generate_qr_token(
+    payload: QrAccessTokenCreate,
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+    request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> QrAccessTokenResponse:
+    if payload.user_id is not None and current_user.id != payload.user_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only generate QR tokens for yourself.")
     service = QrAccessService(db)
+    idempotency_record = begin_idempotent_request(
+        db,
+        key=idempotency_key,
+        method=request.method,
+        path=request.url.path,
+        body=payload,
+    )
+    if isinstance(idempotency_record, JSONResponse):
+        return idempotency_record
     try:
-        return service.generate_qr_token(payload)
+        qr_token = service.generate_qr_token(payload, user_id=payload.user_id or current_user.id)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return complete_idempotent_request(
+        db,
+        idempotency_record,
+        response_body=QrAccessTokenResponse.model_validate(qr_token),
+        status_code=status.HTTP_201_CREATED,
+    )
 
 
 @router.post(

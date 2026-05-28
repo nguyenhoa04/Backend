@@ -1,8 +1,12 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from typing import Annotated
+
+from fastapi import APIRouter, Header, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentDeviceCabinetDep, DBSessionDep
+from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.device_event import DeviceEventCreate, DeviceEventListResponse, DeviceEventResponse
@@ -30,6 +34,8 @@ def create_device_event(
     payload: DeviceEventCreate,
     db: DBSessionDep,
     device_cabinet: CurrentDeviceCabinetDep,
+    request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> DeviceEventResponse:
     if device_cabinet and payload.cabinet_id != device_cabinet.id:
         raise HTTPException(
@@ -37,14 +43,29 @@ def create_device_event(
             detail="Requested cabinet does not match the authenticated device cabinet.",
         )
     service = DeviceEventService(db)
+    idempotency_record = begin_idempotent_request(
+        db,
+        key=idempotency_key,
+        method=request.method,
+        path=request.url.path,
+        body=payload,
+    )
+    if isinstance(idempotency_record, JSONResponse):
+        return idempotency_record
     try:
-        return service.create_device_event(payload)
+        event = service.create_device_event(payload)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return complete_idempotent_request(
+        db,
+        idempotency_record,
+        response_body=DeviceEventResponse.model_validate(event),
+        status_code=status.HTTP_201_CREATED,
+    )
 
 
 @router.get(

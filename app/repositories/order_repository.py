@@ -58,3 +58,14 @@ class OrderRepository:
             .limit(limit)
         )
         return list(self.db.scalars(stmt).all())
+
+    def list_by_user_id(self, user_id: UUID, *, offset: int = 0, limit: int = 100) -> list[Order]:
+        stmt = (
+            select(Order)
+            .options(selectinload(Order.items))
+            .where(Order.user_id == user_id)
+            .order_by(Order.created_at.desc())
+            .offset(offset)
+            .limit(limit)
+        )
+        return list(self.db.scalars(stmt).all())

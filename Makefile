@@ -3,7 +3,7 @@ UVICORN=.venv313/bin/uvicorn
 ALEMBIC=.venv313/bin/alembic
 PIP=.venv313/bin/pip
 
-.PHONY: install run test compile seed migrate migrate-down migrate-revision demo pi-demo
+.PHONY: install run test compile seed migrate migrate-down migrate-revision migrate-autogenerate demo pi-demo
 
 install:
 	$(PIP) install -r requirements.txt
@@ -34,3 +34,6 @@ migrate-down:
 
 migrate-revision:
 	$(ALEMBIC) revision -m "$(m)"
+
+migrate-autogenerate:
+	$(ALEMBIC) revision --autogenerate -m "$(m)"

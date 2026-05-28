@@ -24,6 +24,11 @@ class Settings:
     http_retry_count: int
     http_retry_delay_seconds: float
 
+    queue_db_path: str
+    queue_sync_batch_size: int
+    queue_max_attempts: int | None
+    queue_retry_delay_seconds: float
+
     hardware_status_interval_seconds: float
     weight_telemetry_interval_seconds: float
     temp_cart_push_interval_seconds: float
@@ -63,6 +68,10 @@ def load_settings(env_path: str | None = None) -> Settings:
         http_timeout_seconds=_get_float("HTTP_TIMEOUT_SECONDS", 8.0),
         http_retry_count=_get_int("HTTP_RETRY_COUNT", 2),
         http_retry_delay_seconds=_get_float("HTTP_RETRY_DELAY_SECONDS", 1.5),
+        queue_db_path=_get_str("PI_QUEUE_DB_PATH", "pi_gateway_queue.db"),
+        queue_sync_batch_size=_get_int("PI_QUEUE_SYNC_BATCH_SIZE", 50),
+        queue_max_attempts=_get_optional_int("PI_QUEUE_MAX_ATTEMPTS"),
+        queue_retry_delay_seconds=_get_float("PI_QUEUE_RETRY_DELAY_SECONDS", 5.0),
         hardware_status_interval_seconds=_get_float("HARDWARE_STATUS_INTERVAL_SECONDS", 5.0),
         weight_telemetry_interval_seconds=_get_float("WEIGHT_TELEMETRY_INTERVAL_SECONDS", 2.0),
         temp_cart_push_interval_seconds=_get_float("TEMP_CART_PUSH_INTERVAL_SECONDS", 3.0),
@@ -96,6 +105,13 @@ def _get_int(name: str, default: int) -> int:
     raw = os.getenv(name)
     if raw is None or raw.strip() == "":
         return default
+    return int(raw)
+
+
+def _get_optional_int(name: str) -> int | None:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return None
     return int(raw)
 
 

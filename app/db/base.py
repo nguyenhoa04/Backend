@@ -4,10 +4,14 @@ from app.models.cabinet_refill_log import CabinetRefillLog
 from app.models.cabinet_refill_log_item import CabinetRefillLogItem
 from app.models.base import Base
 from app.models.device_event import DeviceEvent
+from app.models.device_telemetry_raw import DeviceTelemetryRaw
+from app.models.idempotency_key import IdempotencyKey
 from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.qr_access_token import QrAccessToken
+from app.models.refresh_token import RefreshToken
 from app.models.registration_qr_token import RegistrationQrToken
+from app.models.session_cart_snapshot import SessionCartSnapshot
 from app.models.shopping_session import ShoppingSession
 from app.models.user import User
 from app.models.wallet import Wallet
@@ -23,9 +27,13 @@ __all__ = [
     "Wallet",
     "WalletTransaction",
     "QrAccessToken",
+    "RefreshToken",
     "RegistrationQrToken",
     "ShoppingSession",
     "Order",
     "OrderItem",
     "DeviceEvent",
+    "DeviceTelemetryRaw",
+    "SessionCartSnapshot",
+    "IdempotencyKey",
 ]

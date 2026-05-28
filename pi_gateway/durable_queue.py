@@ -1,0 +1,321 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Any
+from uuid import uuid4
+
+
+def utc_now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _format_dt(value: datetime) -> str:
+    return value.astimezone(timezone.utc).isoformat()
+
+
+def _parse_dt(value: str | None) -> datetime | None:
+    if not value:
+        return None
+    return datetime.fromisoformat(value)
+
+
+@dataclass(frozen=True)
+class QueueItem:
+    id: int
+    event_id: str
+    correlation_id: str
+    idempotency_key: str
+    sequence_no: int | None
+    session_id: str | None
+    device_id: str | None
+    cabinet_id: str | None
+    item_type: str
+    endpoint: str
+    method: str
+    headers: dict[str, str]
+    payload: dict[str, Any]
+    status: str
+    attempt_count: int
+    max_attempts: int | None
+    last_error: str | None
+    next_attempt_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+    sent_at: datetime | None
+    ack_status_code: int | None
+    ack_response: dict[str, Any] | None
+
+
+class DurableQueue:
+    def __init__(self, db_path: str | Path) -> None:
+        self.db_path = Path(db_path)
+        if self.db_path.parent and str(self.db_path.parent) != ".":
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_db()
+
+    def enqueue(
+        self,
+        *,
+        item_type: str,
+        endpoint: str,
+        method: str = "POST",
+        payload: dict[str, Any],
+        headers: dict[str, str] | None = None,
+        session_id: str | None = None,
+        device_id: str | None = None,
+        cabinet_id: str | None = None,
+        correlation_id: str | None = None,
+        idempotency_key: str | None = None,
+        event_id: str | None = None,
+        max_attempts: int | None = None,
+        dedupe_by_idempotency: bool = True,
+    ) -> QueueItem:
+        resolved_correlation_id = correlation_id or f"corr-{uuid4().hex}"
+        resolved_event_id = event_id or f"evt-{uuid4().hex}"
+        resolved_idempotency_key = idempotency_key or resolved_correlation_id
+
+        if dedupe_by_idempotency:
+            existing = self.get_pending_by_idempotency_key(resolved_idempotency_key)
+            if existing is not None:
+                return existing
+
+        now = utc_now()
+        sequence_no = self.next_sequence_no()
+        with self._connect() as conn:
+            cursor = conn.execute(
+                """
+                INSERT INTO outbox_queue (
+                    event_id, correlation_id, idempotency_key, sequence_no,
+                    session_id, device_id, cabinet_id, item_type, endpoint, method,
+                    headers_json, payload_json, status, attempt_count, max_attempts,
+                    next_attempt_at, created_at, updated_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'pending', 0, ?, ?, ?, ?)
+                """,
+                (
+                    resolved_event_id,
+                    resolved_correlation_id,
+                    resolved_idempotency_key,
+                    sequence_no,
+                    session_id,
+                    device_id,
+                    cabinet_id,
+                    item_type,
+                    endpoint,
+                    method.upper(),
+                    self._dumps(headers or {}),
+                    self._dumps(payload),
+                    max_attempts,
+                    _format_dt(now),
+                    _format_dt(now),
+                    _format_dt(now),
+                ),
+            )
+            conn.commit()
+            return self.get_by_id(int(cursor.lastrowid))
+
+    def get_by_id(self, item_id: int) -> QueueItem:
+        with self._connect() as conn:
+            row = conn.execute("SELECT * FROM outbox_queue WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise KeyError(f"Queue item not found: {item_id}")
+        return self._row_to_item(row)
+
+    def get_pending_by_idempotency_key(self, idempotency_key: str) -> QueueItem | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM outbox_queue
+                WHERE idempotency_key = ?
+                  AND status = 'pending'
+                ORDER BY id ASC
+                LIMIT 1
+                """,
+                (idempotency_key,),
+            ).fetchone()
+        return self._row_to_item(row) if row else None
+
+    def get_latest_by_idempotency_key(self, idempotency_key: str) -> QueueItem | None:
+        with self._connect() as conn:
+            row = conn.execute(
+                """
+                SELECT * FROM outbox_queue
+                WHERE idempotency_key = ?
+                ORDER BY id DESC
+                LIMIT 1
+                """,
+                (idempotency_key,),
+            ).fetchone()
+        return self._row_to_item(row) if row else None
+
+    def list_due(self, *, limit: int = 50) -> list[QueueItem]:
+        now = _format_dt(utc_now())
+        with self._connect() as conn:
+            rows = conn.execute(
+                """
+                SELECT * FROM outbox_queue
+                WHERE status = 'pending'
+                  AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
+                ORDER BY sequence_no ASC, id ASC
+                LIMIT ?
+                """,
+                (now, limit),
+            ).fetchall()
+        return [self._row_to_item(row) for row in rows]
+
+    def list_all(self) -> list[QueueItem]:
+        with self._connect() as conn:
+            rows = conn.execute("SELECT * FROM outbox_queue ORDER BY id ASC").fetchall()
+        return [self._row_to_item(row) for row in rows]
+
+    def count_by_status(self, status: str) -> int:
+        with self._connect() as conn:
+            row = conn.execute("SELECT COUNT(*) AS count FROM outbox_queue WHERE status = ?", (status,)).fetchone()
+        return int(row["count"])
+
+    def count_all(self) -> int:
+        with self._connect() as conn:
+            row = conn.execute("SELECT COUNT(*) AS count FROM outbox_queue").fetchone()
+        return int(row["count"])
+
+    def mark_sent(self, item_id: int, *, status_code: int, response_json: dict[str, Any] | None) -> None:
+        now = _format_dt(utc_now())
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE outbox_queue
+                SET status = 'sent',
+                    sent_at = ?,
+                    updated_at = ?,
+                    ack_status_code = ?,
+                    ack_response_json = ?,
+                    last_error = NULL
+                WHERE id = ?
+                """,
+                (now, now, status_code, self._dumps(response_json or {}), item_id),
+            )
+            conn.commit()
+
+    def mark_failed(
+        self,
+        item_id: int,
+        *,
+        error: str,
+        retry_delay_seconds: float,
+    ) -> None:
+        item = self.get_by_id(item_id)
+        attempt_count = item.attempt_count + 1
+        terminal = item.max_attempts is not None and attempt_count >= item.max_attempts
+        status = "failed" if terminal else "pending"
+        next_attempt_at = None if terminal else utc_now() + timedelta(seconds=retry_delay_seconds)
+        now = utc_now()
+        with self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE outbox_queue
+                SET status = ?,
+                    attempt_count = ?,
+                    last_error = ?,
+                    next_attempt_at = ?,
+                    updated_at = ?
+                WHERE id = ?
+                """,
+                (
+                    status,
+                    attempt_count,
+                    error,
+                    _format_dt(next_attempt_at) if next_attempt_at else None,
+                    _format_dt(now),
+                    item_id,
+                ),
+            )
+            conn.commit()
+
+    def next_sequence_no(self) -> int:
+        with self._connect() as conn:
+            row = conn.execute("SELECT COALESCE(MAX(sequence_no), 0) + 1 AS next_sequence FROM outbox_queue").fetchone()
+        return int(row["next_sequence"])
+
+    def _init_db(self) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS outbox_queue (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT UNIQUE NOT NULL,
+                    correlation_id TEXT NOT NULL,
+                    idempotency_key TEXT NOT NULL,
+                    sequence_no INTEGER,
+                    session_id TEXT,
+                    device_id TEXT,
+                    cabinet_id TEXT,
+                    item_type TEXT NOT NULL,
+                    endpoint TEXT NOT NULL,
+                    method TEXT NOT NULL,
+                    headers_json TEXT,
+                    payload_json TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    attempt_count INTEGER NOT NULL DEFAULT 0,
+                    max_attempts INTEGER,
+                    last_error TEXT,
+                    next_attempt_at TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL,
+                    sent_at TEXT,
+                    ack_status_code INTEGER,
+                    ack_response_json TEXT
+                )
+                """
+            )
+            conn.execute("CREATE INDEX IF NOT EXISTS ix_outbox_queue_status_next ON outbox_queue(status, next_attempt_at)")
+            conn.execute("CREATE INDEX IF NOT EXISTS ix_outbox_queue_session_id ON outbox_queue(session_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS ix_outbox_queue_correlation_id ON outbox_queue(correlation_id)")
+            conn.execute("CREATE INDEX IF NOT EXISTS ix_outbox_queue_idempotency_key ON outbox_queue(idempotency_key)")
+            conn.commit()
+
+    def _connect(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    @staticmethod
+    def _dumps(value: dict[str, Any]) -> str:
+        return json.dumps(value, sort_keys=True, default=str, separators=(",", ":"))
+
+    @staticmethod
+    def _loads(value: str | None) -> dict[str, Any]:
+        if not value:
+            return {}
+        loaded = json.loads(value)
+        return loaded if isinstance(loaded, dict) else {}
+
+    def _row_to_item(self, row: sqlite3.Row) -> QueueItem:
+        return QueueItem(
+            id=int(row["id"]),
+            event_id=row["event_id"],
+            correlation_id=row["correlation_id"],
+            idempotency_key=row["idempotency_key"],
+            sequence_no=row["sequence_no"],
+            session_id=row["session_id"],
+            device_id=row["device_id"],
+            cabinet_id=row["cabinet_id"],
+            item_type=row["item_type"],
+            endpoint=row["endpoint"],
+            method=row["method"],
+            headers=self._loads(row["headers_json"]),
+            payload=self._loads(row["payload_json"]),
+            status=row["status"],
+            attempt_count=int(row["attempt_count"]),
+            max_attempts=row["max_attempts"],
+            last_error=row["last_error"],
+            next_attempt_at=_parse_dt(row["next_attempt_at"]),
+            created_at=_parse_dt(row["created_at"]) or utc_now(),
+            updated_at=_parse_dt(row["updated_at"]) or utc_now(),
+            sent_at=_parse_dt(row["sent_at"]),
+            ack_status_code=row["ack_status_code"],
+            ack_response=self._loads(row["ack_response_json"]) if row["ack_response_json"] else None,
+        )

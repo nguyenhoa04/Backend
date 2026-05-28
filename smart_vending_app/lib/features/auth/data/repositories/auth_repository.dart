@@ -2,33 +2,56 @@ import 'package:smart_vending_app/core/network/api_client.dart';
 import 'package:smart_vending_app/core/network/api_endpoints.dart';
 import 'package:smart_vending_app/features/auth/data/models/user_model.dart';
 
-/// Handles all user/auth‑related API calls.
+class AuthSession {
+  final String accessToken;
+  final String refreshToken;
+  final DateTime expiresAt;
+  final UserModel user;
+
+  const AuthSession({
+    required this.accessToken,
+    required this.refreshToken,
+    required this.expiresAt,
+    required this.user,
+  });
+
+  factory AuthSession.fromJson(Map<String, dynamic> json) {
+    return AuthSession(
+      accessToken: json['access_token'] as String,
+      refreshToken: json['refresh_token'] as String,
+      expiresAt: DateTime.parse(json['expires_at'] as String),
+      user: UserModel.fromJson(json['user'] as Map<String, dynamic>),
+    );
+  }
+}
+
+/// Handles all auth-related API calls.
 class AuthRepository {
   final ApiClient _api;
 
   AuthRepository({required ApiClient api}) : _api = api;
 
-  /// POST /users/login — returns the authenticated user.
-  Future<UserModel> login({
+  /// POST /auth/login — returns JWT token pair and current user.
+  Future<AuthSession> login({
     required String email,
     required String password,
   }) async {
     final response = await _api.post(
-      ApiEndpoints.loginUser,
+      ApiEndpoints.authLogin,
       data: {'email': email, 'password': password},
     );
-    return UserModel.fromJson(response.data as Map<String, dynamic>);
+    return AuthSession.fromJson(response.data as Map<String, dynamic>);
   }
 
-  /// POST /users — register a new user account.
-  Future<UserModel> register({
+  /// POST /auth/register — create user and return JWT token pair.
+  Future<AuthSession> register({
     required String email,
     required String fullName,
     required String password,
     String? phoneNumber,
   }) async {
     final response = await _api.post(
-      ApiEndpoints.createUser,
+      ApiEndpoints.authRegister,
       data: {
         'email': email,
         'full_name': fullName,
@@ -36,12 +59,21 @@ class AuthRepository {
         if (phoneNumber != null) 'phone_number': phoneNumber,
       },
     );
-    return UserModel.fromJson(response.data as Map<String, dynamic>);
+    return AuthSession.fromJson(response.data as Map<String, dynamic>);
   }
 
-  /// GET /users/{userId} — fetch user profile.
-  Future<UserModel> getUserById(String userId) async {
-    final response = await _api.get(ApiEndpoints.getUserById(userId));
-    return UserModel.fromJson(response.data as Map<String, dynamic>);
+  /// GET /auth/me — fetch current user using bearer token.
+  Future<UserModel> getCurrentUser() async {
+    final response = await _api.get(ApiEndpoints.authMe);
+    final data = response.data as Map<String, dynamic>;
+    return UserModel.fromJson(data['user'] as Map<String, dynamic>);
+  }
+
+  /// POST /auth/logout — revoke the refresh token.
+  Future<void> logout(String refreshToken) async {
+    await _api.post(
+      ApiEndpoints.authLogout,
+      data: {'refresh_token': refreshToken},
+    );
   }
 }

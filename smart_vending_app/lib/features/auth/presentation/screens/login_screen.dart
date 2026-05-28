@@ -248,7 +248,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         textInputAction: TextInputAction.done,
                         decoration: const InputDecoration(
                           labelText: 'Backend URL',
-                          hintText: 'http://192.168.68.59:8000',
+                          hintText: 'http://192.168.0.100:8000',
                           prefixIcon: Icon(Icons.settings_ethernet_outlined),
                         ),
                         onFieldSubmitted: (_) => _saveBackendUrl(),

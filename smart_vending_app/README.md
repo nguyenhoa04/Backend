@@ -4,12 +4,51 @@ Flutter mobile client for the Smart Vending graduation project.
 
 ## Features
 
-- user login and registration
+- JWT user login, registration, refresh, and logout
 - wallet balance and mock top-up
 - QR access token generation
 - live shopping session status
 - order history and order detail
 - profile and sign out
+
+## Backend Flow
+
+The app targets the hardened FastAPI API under `/api/v1`.
+
+Auth endpoints used:
+
+- `POST /auth/register`
+- `POST /auth/login`
+- `POST /auth/refresh`
+- `POST /auth/logout`
+- `GET /auth/me`
+
+Feature endpoints used:
+
+- `GET /wallets/users/{user_id}`
+- `POST /wallets/users/{user_id}`
+- `POST /wallets/users/{user_id}/topup`
+- `GET /wallets/{wallet_id}/transactions`
+- `POST /qr-access/generate`
+- `GET /qr-access/{token}`
+- `GET /sessions/me/current`
+- `GET /sessions/{session_id}`
+- `GET /device-telemetry/sessions/{session_id}/temp-cart`
+- `GET /orders/me`
+- `GET /orders/{order_id}`
+- `GET /orders/by-session/{session_id}`
+
+The app sends `Authorization: Bearer <access_token>` for user-facing APIs. It no longer uses `X-User-Id` for user identity.
+
+Access and refresh tokens are stored with `flutter_secure_storage`, with a temp-file fallback for local desktop demos where secure storage is not configured. Passwords are never stored.
+
+If an authenticated request receives `401`, the API client calls `/auth/refresh`, stores the rotated token pair, and retries the original request once. If refresh fails, local tokens are cleared and the user must log in again.
+
+Mutation requests that require idempotency send one generated `Idempotency-Key` per user action:
+
+- wallet top-up
+- QR access token generation. The mobile request only sends `cabinet_code`; the backend derives `user_id` from the bearer token.
+- demo payment/refund/finalize flows when used
 
 ## Prerequisites
 
@@ -36,10 +75,10 @@ For a physical device, start the FastAPI backend on all interfaces:
 .venv313/bin/uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-On this machine, the current LAN IP is `192.168.68.59`, so the matching command is:
+On this machine, the current LAN IP is `192.168.0.100`, so the matching command is:
 
 ```bash
-flutter run --dart-define=BASE_URL=http://192.168.68.59:8000
+flutter run --dart-define=BASE_URL=http://192.168.0.100:8000
 ```
 
 ## Install and Run
@@ -55,6 +94,19 @@ Optional checks:
 flutter analyze
 flutter test
 ```
+
+## Manual Test Checklist
+
+1. Start the FastAPI backend.
+2. Open the Flutter app and set the backend URL if needed.
+3. Register or log in.
+4. Confirm the profile loads from `/auth/me`.
+5. View wallet balance.
+6. Top up the wallet and verify a transaction appears.
+7. Generate a QR access token and confirm the QR/status are shown.
+8. Let the Raspberry Pi/backend flow create a session, then view current session status from `/sessions/me/current`.
+9. View order history and open an order detail.
+10. Logout and confirm protected screens redirect to login or fail cleanly.
 
 ## Demo Notes
 

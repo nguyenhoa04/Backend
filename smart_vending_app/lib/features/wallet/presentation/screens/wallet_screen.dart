@@ -242,6 +242,16 @@ class _TransactionTile extends StatelessWidget {
   });
 
   ({IconData icon, Color color, String sign}) _txMeta() {
+    if (tx.direction == 'credit') {
+      return (
+        icon: Icons.arrow_downward_rounded,
+        color: Colors.green,
+        sign: '+',
+      );
+    }
+    if (tx.direction == 'debit') {
+      return (icon: Icons.arrow_upward_rounded, color: Colors.red, sign: '-');
+    }
     switch (tx.transactionType) {
       case 'topup':
         return (
@@ -251,6 +261,7 @@ class _TransactionTile extends StatelessWidget {
         );
       case 'refund':
         return (icon: Icons.replay_rounded, color: Colors.blue, sign: '+');
+      case 'purchase':
       case 'debit':
         return (icon: Icons.arrow_upward_rounded, color: Colors.red, sign: '-');
       default:
@@ -319,7 +330,7 @@ class _TransactionTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  'Bal: ${currencyFmt.format(tx.balanceAfter)}',
+                  '${tx.direction ?? tx.status} | ${currencyFmt.format(tx.balanceBefore)} -> ${currencyFmt.format(tx.balanceAfter)}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: Colors.grey.shade500,
                     fontSize: 11,

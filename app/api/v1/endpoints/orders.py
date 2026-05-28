@@ -1,15 +1,25 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from typing import Annotated
 
-from app.api.deps import DBSessionDep
+from fastapi import APIRouter, Header, HTTPException, Query, Request, status
+from fastapi.responses import JSONResponse
+
+from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentUserDep, DBSessionDep
+from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.order import OrderCreateFromCartRequest, OrderListResponse, OrderResponse
 from app.services.order_service import OrderService
 
 
 router = APIRouter()
+
+
+def _ensure_order_scope(order: OrderResponse, current_user: CurrentUserDep) -> None:
+    if current_user.id != order.user_id and current_user.role not in {UserRole.ADMIN, UserRole.OPERATOR}:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only access your own orders.")
 
 
 @router.post(
@@ -25,16 +35,59 @@ router = APIRouter()
         422: {"model": ErrorEnvelopeResponse},
     },
 )
-def create_order_from_session(payload: OrderCreateFromCartRequest, db: DBSessionDep) -> OrderResponse:
+def create_order_from_session(
+    payload: OrderCreateFromCartRequest,
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+    request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
+) -> OrderResponse:
     service = OrderService(db)
+    idempotency_record = begin_idempotent_request(
+        db,
+        key=idempotency_key,
+        method=request.method,
+        path=request.url.path,
+        body=payload,
+    )
+    if isinstance(idempotency_record, JSONResponse):
+        return idempotency_record
     try:
-        return service.create_order_from_cart(payload)
+        order = service.create_order_from_cart(payload, idempotency_key=idempotency_key)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    _ensure_order_scope(order, current_user)
+    return complete_idempotent_request(
+        db,
+        idempotency_record,
+        response_body=OrderResponse.model_validate(order),
+        status_code=status.HTTP_201_CREATED,
+    )
+
+
+@router.get(
+    "/me",
+    response_model=OrderListResponse,
+    summary="List current user's orders",
+    description="List orders belonging to the authenticated user.",
+    responses={400: {"model": ErrorEnvelopeResponse}},
+)
+def list_my_orders(
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=1, le=100),
+) -> OrderListResponse:
+    service = OrderService(db)
+    try:
+        orders, total = service.list_orders_for_user(current_user.id, offset=offset, limit=limit)
+    except BusinessValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return OrderListResponse(items=orders, total=total, limit=limit, offset=offset)
 
 
 @router.get(
@@ -44,12 +97,14 @@ def create_order_from_session(payload: OrderCreateFromCartRequest, db: DBSession
     description="Retrieve an order and its item snapshots by order UUID.",
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
-def get_order_by_id(order_id: UUID, db: DBSessionDep) -> OrderResponse:
+def get_order_by_id(order_id: UUID, db: DBSessionDep, current_user: CurrentUserDep) -> OrderResponse:
     service = OrderService(db)
     try:
-        return service.get_order_by_id(order_id)
+        order = service.get_order_by_id(order_id)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    _ensure_order_scope(order, current_user)
+    return order
 
 
 @router.get(
@@ -61,6 +116,7 @@ def get_order_by_id(order_id: UUID, db: DBSessionDep) -> OrderResponse:
 )
 def list_orders(
     db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> OrderListResponse:
@@ -79,9 +135,11 @@ def list_orders(
     description="Retrieve the order associated with a specific shopping session.",
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
-def get_order_by_session_id(session_id: UUID, db: DBSessionDep) -> OrderResponse:
+def get_order_by_session_id(session_id: UUID, db: DBSessionDep, current_user: CurrentUserDep) -> OrderResponse:
     service = OrderService(db)
     try:
-        return service.get_order_by_session_id(session_id)
+        order = service.get_order_by_session_id(session_id)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    _ensure_order_scope(order, current_user)
+    return order

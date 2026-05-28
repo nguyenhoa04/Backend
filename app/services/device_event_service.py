@@ -12,6 +12,7 @@ from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.device_event_repository import DeviceEventRepository
 from app.repositories.session_repository import SessionRepository
 from app.schemas.device_event import DeviceEventCreate
+from app.services.state_machine import transition_session
 
 
 class DeviceEventService:
@@ -104,20 +105,20 @@ class DeviceEventService:
         if event_type == DeviceEventType.UNLOCK_SENT:
             if session.status != ShoppingSessionStatus.AUTHORIZED:
                 raise ConflictError("unlock_sent is only valid for authorized sessions.")
-            session.status = ShoppingSessionStatus.UNLOCKED
+            transition_session(session, ShoppingSessionStatus.UNLOCKED)
             return
 
         if event_type == DeviceEventType.UNLOCK_FAILED:
             if session.status not in {ShoppingSessionStatus.AUTHORIZED, ShoppingSessionStatus.UNLOCKED}:
                 raise ConflictError("unlock_failed is not valid for the current session state.")
-            session.status = ShoppingSessionStatus.FAILED
+            transition_session(session, ShoppingSessionStatus.FAILED)
             session.cancel_reason = "Unlock command failed."
             return
 
         if event_type == DeviceEventType.DOOR_OPENED:
             if session.status not in {ShoppingSessionStatus.AUTHORIZED, ShoppingSessionStatus.UNLOCKED}:
                 raise ConflictError("door_opened is not valid for the current session state.")
-            session.status = ShoppingSessionStatus.SHOPPING
+            transition_session(session, ShoppingSessionStatus.SHOPPING)
             if session.opened_at is None:
                 session.opened_at = now
             return
@@ -125,7 +126,7 @@ class DeviceEventService:
         if event_type == DeviceEventType.DOOR_CLOSED:
             if session.status != ShoppingSessionStatus.SHOPPING:
                 raise ConflictError("door_closed is only valid after the session has started shopping.")
-            session.status = ShoppingSessionStatus.PENDING_CHECKOUT
+            transition_session(session, ShoppingSessionStatus.PENDING_CHECKOUT)
             session.closed_at = now
             return
 

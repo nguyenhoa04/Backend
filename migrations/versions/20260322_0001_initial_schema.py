@@ -22,6 +22,7 @@ user_status = sa.Enum("active", "inactive", "blocked", name="user_status")
 cabinet_status = sa.Enum("active", "inactive", "maintenance", name="cabinet_status")
 qr_access_token_status = sa.Enum("valid", "used", "expired", "revoked", name="qr_access_token_status")
 shopping_session_status = sa.Enum(
+    "active",
     "created",
     "authorized",
     "unlocked",

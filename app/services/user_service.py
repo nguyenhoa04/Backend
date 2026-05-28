@@ -1,15 +1,12 @@
 from uuid import UUID
 
-from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.security import create_password_hash, verify_password
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import UserCreateRequest
-
-
-pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 
 
 class UserService:
@@ -31,7 +28,7 @@ class UserService:
             email=payload.email,
             full_name=payload.full_name,
             phone_number=payload.phone_number,
-            password_hash=pwd_context.hash(payload.password),
+            password_hash=create_password_hash(payload.password),
         )
         self.user_repository.create(user)
         self.db.commit()
@@ -59,6 +56,6 @@ class UserService:
         user = self.user_repository.get_by_email(email)
         if not user:
             return None
-        if not pwd_context.verify(password, user.password_hash):
+        if not verify_password(password, user.password_hash):
             return None
         return user
