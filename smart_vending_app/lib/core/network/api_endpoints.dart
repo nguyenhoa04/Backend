@@ -38,6 +38,7 @@ class ApiEndpoints {
 
   // ── Shopping Sessions ────────────────────────────────────────
   static const String createSessionFromQr = '/sessions/from-qr';
+  static const String openSession = '/sessions/open';
   static const String listSessions = '/sessions';
   static const String getCurrentSession = '/sessions/me/current';
   static String getSessionById(String sessionId) => '/sessions/$sessionId';

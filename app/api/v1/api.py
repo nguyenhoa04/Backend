@@ -6,6 +6,7 @@ from app.api.v1.endpoints import (
     cabinets,
     device_telemetry,
     device_events,
+    live,
     orders,
     payments,
     qr_access,
@@ -27,5 +28,6 @@ api_router.include_router(registration_qr.router, prefix="/registration-qr", tag
 api_router.include_router(sessions.router, prefix="/sessions", tags=["Shopping Sessions"])
 api_router.include_router(device_events.router, prefix="/device-events", tags=["Device Events"])
 api_router.include_router(device_telemetry.router, prefix="/device-telemetry", tags=["Device Telemetry"])
+api_router.include_router(live.router, prefix="/live", tags=["Live Cache"])
 api_router.include_router(orders.router, prefix="/orders", tags=["Orders"])
 api_router.include_router(payments.router, prefix="/payments", tags=["Payments"])

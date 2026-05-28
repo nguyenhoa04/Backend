@@ -47,6 +47,17 @@ class ShoppingSessionCreate(BaseModel):
     cabinet_code: str
 
 
+class OpenCabinetSessionRequest(BaseModel):
+    cabinet_id: str = Field(min_length=1, max_length=50)
+
+
+class OpenCabinetSessionResponse(BaseModel):
+    session_id: UUID
+    cabinet_id: str
+    opened_at: datetime
+    status: ShoppingSessionStatus
+
+
 class ShoppingSessionListResponse(BaseModel):
     items: list[ShoppingSessionResponse]
     total: int

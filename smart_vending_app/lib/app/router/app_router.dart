@@ -18,8 +18,10 @@ import 'package:smart_vending_app/features/orders/presentation/screens/order_det
 import 'package:smart_vending_app/features/orders/presentation/screens/order_history_screen.dart';
 import 'package:smart_vending_app/features/profile/presentation/screens/profile_screen.dart';
 import 'package:smart_vending_app/features/qr_access/presentation/screens/qr_access_screen.dart';
-import 'package:smart_vending_app/features/qr_scan/presentation/screens/qr_scanner_screen.dart';
+import 'package:smart_vending_app/features/qr_scan/presentation/screens/mock_scan_screen.dart';
 import 'package:smart_vending_app/features/qr_scan/presentation/screens/qr_result_screen.dart';
+import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
+import 'package:smart_vending_app/features/sessions/presentation/screens/session_active_screen.dart';
 import 'package:smart_vending_app/features/sessions/presentation/screens/session_status_screen.dart';
 import 'package:smart_vending_app/features/wallet/presentation/screens/topup_screen.dart';
 import 'package:smart_vending_app/features/wallet/presentation/screens/wallet_screen.dart';
@@ -113,10 +115,20 @@ class AppRouter {
             entrySource: state.uri.queryParameters['source'],
           ),
         ),
-        GoRoute(path: '/qr-scan', builder: (_, __) => const QrScannerScreen()),
+        GoRoute(path: '/qr-scan', builder: (_, __) => const MockScanScreen()),
         GoRoute(
           path: '/qr-scan/result',
           builder: (_, __) => const QrResultScreen(),
+        ),
+        GoRoute(
+          path: '/session-active',
+          builder: (_, state) {
+            final session = state.extra;
+            if (session is OpenCabinetSessionModel) {
+              return SessionActiveScreen(session: session);
+            }
+            return const MockScanScreen();
+          },
         ),
         GoRoute(
           path: '/sessions',

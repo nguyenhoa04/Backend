@@ -12,6 +12,8 @@ from app.schemas.session import (
     CurrentShoppingSessionResponse,
     FinalizeCartRequest,
     FinalizeCartResponse,
+    OpenCabinetSessionRequest,
+    OpenCabinetSessionResponse,
     SessionCartSnapshotListResponse,
     ShoppingSessionCreate,
     ShoppingSessionListResponse,
@@ -22,6 +24,39 @@ from app.services.session_cart_snapshot_service import SessionCartSnapshotServic
 
 
 router = APIRouter()
+
+
+@router.post(
+    "/open",
+    response_model=OpenCabinetSessionResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Open cabinet mock session",
+    description="Mock endpoint for fixed-QR cabinet opening. It creates an active session without sending a real unlock command.",
+    responses={
+        401: {"model": ErrorEnvelopeResponse},
+        404: {"model": ErrorEnvelopeResponse},
+        409: {"model": ErrorEnvelopeResponse},
+        422: {"model": ErrorEnvelopeResponse},
+    },
+)
+def open_cabinet_session(
+    payload: OpenCabinetSessionRequest,
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+) -> OpenCabinetSessionResponse:
+    service = ShoppingSessionService(db)
+    try:
+        session = service.open_cabinet_mock(cabinet_code=payload.cabinet_id, user_id=current_user.id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return OpenCabinetSessionResponse(
+        session_id=session.id,
+        cabinet_id=payload.cabinet_id,
+        opened_at=session.opened_at,
+        status=session.status,
+    )
 
 
 @router.post(

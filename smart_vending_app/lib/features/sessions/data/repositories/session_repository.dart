@@ -2,6 +2,7 @@ import 'package:smart_vending_app/core/network/api_client.dart';
 import 'package:smart_vending_app/core/network/api_endpoints.dart';
 import 'package:smart_vending_app/features/sessions/data/models/cabinet_live_telemetry_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 
 /// Shopping session API calls.
@@ -9,6 +10,14 @@ class SessionRepository {
   final ApiClient _api;
 
   SessionRepository({required ApiClient api}) : _api = api;
+
+  Future<OpenCabinetSessionModel> openCabinet(String cabinetId) async {
+    final res = await _api.post(
+      ApiEndpoints.openSession,
+      data: {'cabinet_id': cabinetId},
+    );
+    return OpenCabinetSessionModel.fromJson(res.data as Map<String, dynamic>);
+  }
 
   /// GET /sessions — list all sessions (the app filters by user client-side).
   Future<List<SessionModel>> listSessions({

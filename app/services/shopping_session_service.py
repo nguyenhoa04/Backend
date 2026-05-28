@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -20,6 +21,7 @@ from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
 from app.services.qr_access_service import QrAccessService
 from app.services.session_cart_snapshot_service import SessionCartSnapshotService
+from app.services.live_cache_service import LiveCacheService
 from app.services.state_machine import ensure_session_can_finalize
 
 
@@ -35,6 +37,7 @@ class ShoppingSessionService:
         self.wallet_repository = WalletRepository(db)
         self.payment_service = PaymentService(db)
         self.cart_snapshot_service = SessionCartSnapshotService(db)
+        self.live_cache_service = LiveCacheService()
 
     def create_session_from_valid_token(self, payload: ShoppingSessionCreate) -> ShoppingSession:
         validate_payload = QrAccessTokenValidateRequest(
@@ -67,6 +70,44 @@ class ShoppingSessionService:
         except IntegrityError as exc:
             self.db.rollback()
             raise ConflictError("Failed to create shopping session due to a database conflict.") from exc
+        return session
+
+    def open_cabinet_mock(self, *, cabinet_code: str, user_id: UUID) -> ShoppingSession:
+        cabinet = self.cabinet_repository.get_by_code(cabinet_code)
+        if not cabinet:
+            raise NotFoundError("Cabinet not found.")
+
+        if self.has_active_session_for_cabinet(cabinet.id):
+            raise ConflictError("Cabinet is currently in use")
+
+        opened_at = datetime.now(timezone.utc)
+        session = ShoppingSession(
+            session_code=f"SES-{uuid4().hex[:12].upper()}",
+            user_id=user_id,
+            cabinet_id=cabinet.id,
+            status=ShoppingSessionStatus.ACTIVE,
+            opened_at=opened_at,
+        )
+
+        try:
+            self.session_repository.create(session)
+            self.db.commit()
+            self.db.refresh(session)
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ConflictError("Failed to create shopping session due to a database conflict.") from exc
+
+        self.live_cache_service.set_active_session(
+            cabinet_code,
+            session.id,
+            {
+                "session_id": session.id,
+                "cabinet_id": cabinet_code,
+                "opened_at": session.opened_at,
+                "status": session.status.value,
+                "user_id": session.user_id,
+            },
+        )
         return session
 
     def get_session_by_id(self, session_id: UUID) -> ShoppingSession:

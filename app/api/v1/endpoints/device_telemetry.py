@@ -19,6 +19,7 @@ from app.repositories.session_repository import SessionRepository
 from app.services.cabinet_service import CabinetService
 from app.services.device_telemetry_store import device_telemetry_store
 from app.services.device_telemetry_service import DeviceTelemetryService
+from app.services.live_cache_service import LiveCacheService
 from app.services.session_cart_snapshot_service import SessionCartSnapshotService
 from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
 
@@ -56,10 +57,13 @@ def post_hardware_status(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    device_telemetry_store.upsert_hardware_status(
+    latest = device_telemetry_store.upsert_hardware_status(
         cabinet_id=device_cabinet.id,
         payload=payload,
     )
+    live_cache = LiveCacheService()
+    live_cache.set_latest_hardware_status(device_cabinet.id, latest)
+    live_cache.set_device_heartbeat(device_cabinet.id, latest)
     return MessageResponse(message="Hardware status accepted.")
 
 
@@ -93,10 +97,11 @@ def post_weight(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    device_telemetry_store.upsert_weight(
+    latest = device_telemetry_store.upsert_weight(
         cabinet_id=device_cabinet.id,
         payload=payload,
     )
+    LiveCacheService().set_latest_weight(device_cabinet.id, latest)
     return MessageResponse(message="Weight telemetry accepted.")
 
 
@@ -142,7 +147,8 @@ def post_temp_cart(
     except ConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
-    temp_cart_telemetry_store.upsert(payload)
+    latest = temp_cart_telemetry_store.upsert(payload)
+    LiveCacheService().set_latest_temp_cart(payload.session_id, latest)
     return MessageResponse(message="Temporary cart accepted.")
 
 

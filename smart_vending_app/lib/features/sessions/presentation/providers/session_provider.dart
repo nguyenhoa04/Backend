@@ -6,6 +6,7 @@ import 'package:smart_vending_app/core/constants/app_constants.dart';
 import 'package:smart_vending_app/core/errors/app_exception.dart';
 import 'package:smart_vending_app/features/sessions/data/models/cabinet_live_telemetry_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/repositories/session_repository.dart';
 
@@ -40,6 +41,11 @@ class SessionProvider extends ChangeNotifier {
   );
   bool get hasSessions => _sessions.isNotEmpty;
   bool get hasActiveSession => activeSession != null;
+
+  Future<OpenCabinetSessionModel> openCabinet(String cabinetId) async {
+    _error = null;
+    return _repo.openCabinet(cabinetId);
+  }
 
   Future<void> loadSessions({String? userId, bool silent = false}) async {
     if (silent) {

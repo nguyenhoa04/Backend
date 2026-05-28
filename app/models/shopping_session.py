@@ -10,6 +10,7 @@ from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 
 class ShoppingSessionStatus(str, enum.Enum):
+    ACTIVE = "active"
     CREATED = "created"
     AUTHORIZED = "authorized"
     UNLOCKED = "unlocked"
@@ -57,6 +58,7 @@ class ShoppingSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     qr_access_token = relationship("QrAccessToken", back_populates="shopping_session")
     order = relationship("Order", back_populates="shopping_session", uselist=False)
     device_events = relationship("DeviceEvent", back_populates="shopping_session")
+    cart_snapshots = relationship("SessionCartSnapshot", back_populates="shopping_session")
 
     @property
     def cabinet_code(self) -> str | None:

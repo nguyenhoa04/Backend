@@ -9,6 +9,7 @@ from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
 
 
 ACTIVE_SESSION_STATUSES = (
+    ShoppingSessionStatus.ACTIVE,
     ShoppingSessionStatus.CREATED,
     ShoppingSessionStatus.AUTHORIZED,
     ShoppingSessionStatus.UNLOCKED,

@@ -113,6 +113,7 @@ def ensure_admin_user(email: str, phone_number: str, password: str):
 
 def main() -> None:
     cabinets = [
+        ensure_cabinet("cabinet_001", "Mock Test Cabinet"),
         ensure_cabinet("CAB-DEMO-001", "Demo Cabinet 1"),
         ensure_cabinet("CAB-DEMO-002", "Demo Cabinet 2"),
     ]

@@ -20,6 +20,12 @@ class Settings(BaseSettings):
     QR_TOKEN_TTL_MINUTES: int = 5
     AUTO_CREATE_TABLES: bool = False
     DEFAULT_CURRENCY: str = "VND"
+    REDIS_ENABLED: bool = False
+    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_CONNECT_TIMEOUT_SECONDS: float = 1.0
+    REDIS_SOCKET_TIMEOUT_SECONDS: float = 1.0
+    REDIS_KEY_PREFIX: str = "smart_vending"
+    LIVE_CACHE_TTL_SECONDS: int = 300
 
     model_config = SettingsConfigDict(
         env_file=".env",
