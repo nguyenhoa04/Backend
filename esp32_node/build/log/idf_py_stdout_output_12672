@@ -1,0 +1,1048 @@
+j5
+[0;32mI (40) boo�ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:7176
+load:0x40078000,len:15564
+ho 0 tail 12 room 4
+load:0x40080400,len:4
+load:0x40080404,len:3904
+entry 0x40080640
+[0;32mI (31) boot: ESP-IDF v5.3.1-dirty 2nd stage bootloader[0m
+[0;32mI (31) boot: compile time Mar 26 2026 11:45:14[0m
+[0;32mI (31) boot: Multicore bootloader[0m
+[0;32mI (36) boot: chip revision: v3.1[0m
+[0;32mI (40) boot.esp32: SPI Speed      : 40MHz[0m
+[0;32mI (44) boot.esp32: SPI Mode       : DIO[0m
+[0;32mI (49) boot.esp32: SPI Flash Size : 2MB[0m
+[0;32mI (53) boot: Enabling RNG early entropy source...[0m
+[0;32mI (59) boot: Partition Table:[0m
+[0;32mI (62) boot: ## Label            Usage          Type ST Offset   Length[0m
+[0;32mI (70) boot:  0 nvs              WiFi data        01 02 00009000 00006000[0m
+[0;32mI (77) boot:  1 phy_init         RF data          01 01 0000f000 00001000[0m
+[0;32mI (85) boot:  2 factory          factory app      00 00 00010000 00100000[0m
+[0;32mI (92) boot: End of partition table[0m
+[0;32mI (96) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=0b06ch ( 45164) map[0m
+[0;32mI (120) esp_image: segment 1: paddr=0001b094 vaddr=3ffb0000 size=02374h (  9076) load[0m
+[0;32mI (124) esp_image: segment 2: paddr=0001d410 vaddr=40080000 size=02c08h ( 11272) load[0m
+[0;32mI (131) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=1a274h (107124) map[0m
+[0;32mI (171) esp_image: segment 4: paddr=0003a29c vaddr=40082c08 size=0ae18h ( 44568) load[0m
+[0;32mI (196) boot: Loaded app from partition at offset 0x10000[0m
+[0;32mI (196) boot: Disabling RNG early entropy source...[0m
+[0;32mI (208) cpu_start: Multicore app[0m
+[0;32mI (216) cpu_start: Pro cpu start user code[0m
+[0;32mI (216) cpu_start: cpu freq: 160000000 Hz[0m
+[0;32mI (216) app_init: Application information:[0m
+[0;32mI (219) app_init: Project name:     esp32_node[0m
+[0;32mI (224) app_init: App version:      v5.3.1-dirty[0m
+[0;32mI (230) app_init: Compile time:     Mar 26 2026 11:45:00[0m
+[0;32mI (236) app_init: ELF file SHA256:  27d193dff...[0m
+[0;32mI (241) app_init: ESP-IDF:          v5.3.1-dirty[0m
+[0;32mI (246) efuse_init: Min chip rev:     v0.0[0m
+[0;32mI (251) efuse_init: Max chip rev:     v3.99 [0m
+[0;32mI (256) efuse_init: Chip rev:         v3.1[0m
+[0;32mI (261) heap_init: Initializing. RAM available for dynamic allocation:[0m
+[0;32mI (268) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM[0m
+[0;32mI (274) heap_init: At 3FFB2C40 len 0002D3C0 (180 KiB): DRAM[0m
+[0;32mI (280) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM[0m
+[0;32mI (287) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM[0m
+[0;32mI (293) heap_init: At 4008DA20 len 000125E0 (73 KiB): IRAM[0m
+[0;32mI (301) spi_flash: detected chip: generic[0m
+[0;32mI (304) spi_flash: flash io: dio[0m
+[0;33mW (308) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.[0m
+[0;32mI (322) main_task: Started on CPU0[0m
+[0;32mI (332) main_task: Calling app_main()[0m
+[0;32mI (332) MAIN_APP: System is starting...[0m
+[0;32mI (332) PI_UART: UART đã khởi tạo thành công.[0m
+[0;32mI (332) gpio: GPIO[21]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (342) gpio: GPIO[22]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (352) main_task: Returned from app_main()[0m
+[0;32mI (962) MAIN_APP: Delivered: SHELF_1: 202.22
+ | Raw Value: -419277[0m
+[0;32mI (1512) MAIN_APP: Delivered: SHELF_1: 202.69
+ | Raw Value: -419162[0m
+[0;32mI (2062) MAIN_APP: Delivered: SHELF_1: 202.37
+ | Raw Value: -419234[0m
+[0;32mI (2622) MAIN_APP: Delivered: SHELF_1: 202.00
+ | Raw Value: -419284[0m
+[0;32mI (3172) MAIN_APP: Delivered: SHELF_1: 202.07
+ | Raw Value: -419270[0m
+[0;32mI (3722) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419317[0m
+[0;32mI (4282) MAIN_APP: Delivered: SHELF_1: 201.78
+ | Raw Value: -419291[0m
+[0;32mI (4832) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419282[0m
+[0;32mI (5382) MAIN_APP: Delivered: SHELF_1: 201.51
+ | Raw Value: -419246[0m
+[0;32mI (5932) MAIN_APP: Delivered: SHELF_1: 201.73
+ | Raw Value: -419321[0m
+[0;32mI (6492) MAIN_APP: Delivered: SHELF_1: 201.65
+ | Raw Value: -419303[0m
+[0;32mI (7042) MAIN_APP: Delivered: SHELF_1: 201.95
+ | Raw Value: -419264[0m
+[0;32mI (7592) MAIN_APP: Delivered: SHELF_1: 201.80
+ | Raw Value: -419302[0m
+[0;32mI (8152) MAIN_APP: Delivered: SHELF_1: 201.49
+ | Raw Value: -419257[0m
+[0;32mI (8702) MAIN_APP: Delivered: SHELF_1: 201.79
+ | Raw Value: -419275[0m
+[0;32mI (9252) MAIN_APP: Delivered: SHELF_1: 202.12
+ | Raw Value: -419220[0m
+[0;32mI (9812) MAIN_APP: Delivered: SHELF_1: 201.10
+ | Raw Value: -419436[0m
+[0;32mI (10362) MAIN_APP: Delivered: SHELF_1: 200.44
+ | Raw Value: -419581[0m
+[0;32mI (10912) MAIN_APP: Delivered: SHELF_1: 200.73
+ | Raw Value: -419552[0m
+[0;32mI (11472) MAIN_APP: Delivered: SHELF_1: 200.96
+ | Raw Value: -419496[0m
+[0;32mI (12022) MAIN_APP: Delivered: SHELF_1: 200.58
+ | Raw Value: -419450[0m
+[0;32mI (12572) MAIN_APP: Delivered: SHELF_1: 200.17
+ | Raw Value: -419564[0m
+[0;32mI (13132) MAIN_APP: Delivered: SHELF_1: 200.92
+ | Raw Value: -419443[0m
+[0;32mI (13682) MAIN_APP: Delivered: SHELF_1: 200.21
+ | Raw Value: -419546[0m
+[0;32mI (14232) MAIN_APP: Delivered: SHELF_1: 200.36
+ | Raw Value: -419441[0m
+[0;32mI (14792) MAIN_APP: Delivered: SHELF_1: 200.78
+ | Raw Value: -419444[0m
+[0;32mI (15342) MAIN_APP: Delivered: SHELF_1: 200.96
+ | Raw Value: -419424[0m
+[0;32mI (15892) MAIN_APP: Delivered: SHELF_1: 200.83
+ | Raw Value: -419454[0m
+[0;32mI (16452) MAIN_APP: Delivered: SHELF_1: 200.66
+ | Raw Value: -419549[0m
+[0;32mI (17002) MAIN_APP: Delivered: SHELF_1: 200.76
+ | Raw Value: -419535[0m
+[0;32mI (17552) MAIN_APP: Delivered: SHELF_1: 200.31
+ | Raw Value: -419539[0m
+[0;32mI (18112) MAIN_APP: Delivered: SHELF_1: 200.97
+ | Raw Value: -419484[0m
+[0;32mI (18662) MAIN_APP: Delivered: SHELF_1: 200.41
+ | Raw Value: -419521[0m
+[0;32mI (19212) MAIN_APP: Delivered: SHELF_1: 200.13
+ | Raw Value: -419575[0m
+[0;32mI (19772) MAIN_APP: Delivered: SHELF_1: 200.71
+ | Raw Value: -419517[0m
+[0;32mI (20322) MAIN_APP: Delivered: SHELF_1: 200.67
+ | Raw Value: -419463[0m
+[0;32mI (20872) MAIN_APP: Delivered: SHELF_1: 200.62
+ | Raw Value: -419496[0m
+[0;32mI (21432) MAIN_APP: Delivered: SHELF_1: 200.91
+ | Raw Value: -419455[0m
+[0;32mI (21982) MAIN_APP: Delivered: SHELF_1: 200.52
+ | Raw Value: -419495[0m
+[0;32mI (22532) MAIN_APP: Delivered: SHELF_1: 201.22
+ | Raw Value: -419327[0m
+[0;32mI (23082) MAIN_APP: Delivered: SHELF_1: 201.24
+ | Raw Value: -419412[0m
+[0;32mI (23642) MAIN_APP: Delivered: SHELF_1: 200.05
+ | Raw Value: -419575[0m
+[0;32mI (24192) MAIN_APP: Delivered: SHELF_1: 199.97
+ | Raw Value: -419561[0m
+[0;32mI (24742) MAIN_APP: Delivered: SHELF_1: 200.36
+ | Raw Value: -419563[0m
+[0;32mI (25302) MAIN_APP: Delivered: SHELF_1: 200.20
+ | Raw Value: -419593[0m
+[0;32mI (25852) MAIN_APP: Delivered: SHELF_1: 200.69
+ | Raw Value: -419442[0m
+[0;32mI (26402) MAIN_APP: Delivered: SHELF_1: 200.33
+ | Raw Value: -419494[0m
+[0;32mI (26962) MAIN_APP: Delivered: SHELF_1: 200.12
+ | Raw Value: -419589[0m
+[0;32mI (27512) MAIN_APP: Delivered: SHELF_1: 200.47
+ | Raw Value: -419558[0m
+[0;32mI (28062) MAIN_APP: Delivered: SHELF_1: 200.01
+ | Raw Value: -419513[0m
+[0;32mI (28622) MAIN_APP: Delivered: SHELF_1: 200.90
+ | Raw Value: -419311[0m
+[0;32mI (29172) MAIN_APP: Delivered: SHELF_1: 200.70
+ | Raw Value: -419481[0m
+[0;32mI (29722) MAIN_APP: Delivered: SHELF_1: 200.64
+ | Raw Value: -419469[0m
+[0;32mI (30282) MAIN_APP: Delivered: SHELF_1: 199.90
+ | Raw Value: -419617[0m
+[0;32mI (30832) MAIN_APP: Delivered: SHELF_1: 199.69
+ | Raw Value: -419577[0m
+[0;32mI (31382) MAIN_APP: Delivered: SHELF_1: 199.51
+ | Raw Value: -419631[0m
+[0;32mI (31942) MAIN_APP: Delivered: SHELF_1: 201.05
+ | Raw Value: -419393[0m
+[0;32mI (32492) MAIN_APP: Delivered: SHELF_1: 200.52
+ | Raw Value: -419581[0m
+[0;32mI (33042) MAIN_APP: Delivered: SHELF_1: 200.16
+ | Raw Value: -419574[0m
+[0;32mI (33602) MAIN_APP: Delivered: SHELF_1: 200.18
+ | Raw Value: -419538[0m
+[0;32mI (34152) MAIN_APP: Delivered: SHELF_1: 200.03
+ | Raw Value: -419580[0m
+[0;32mI (34702) MAIN_APP: Delivered: SHELF_1: 201.35
+ | Raw Value: -419358[0m
+[0;32mI (35262) MAIN_APP: Delivered: SHELF_1: 200.54
+ | Raw Value: -419511[0m
+[0;32mI (35812) MAIN_APP: Delivered: SHELF_1: 201.07
+ | Raw Value: -419444[0m
+[0;32mI (36362) MAIN_APP: Delivered: SHELF_1: 201.00
+ | Raw Value: -419415[0m
+[0;32mI (36922) MAIN_APP: Delivered: SHELF_1: 201.10
+ | Raw Value: -419424[0m
+[0;32mI (37472) MAIN_APP: Delivered: SHELF_1: 200.89
+ | Raw Value: -419480[0m
+[0;32mI (38022) MAIN_APP: Delivered: SHELF_1: 199.73
+ | Raw Value: -419668[0m
+[0;32mI (38572) MAIN_APP: Delivered: SHELF_1: 199.95
+ | Raw Value: -419516[0m
+[0;32mI (39132) MAIN_APP: Delivered: SHELF_1: 200.35
+ | Raw Value: -419523[0m
+[0;32mI (39682) MAIN_APP: Delivered: SHELF_1: 201.61
+ | Raw Value: -419368[0m
+[0;32mI (40232) MAIN_APP: Delivered: SHELF_1: 201.17
+ | Raw Value: -419413[0m
+[0;32mI (40792) MAIN_APP: Delivered: SHELF_1: 200.94
+ | Raw Value: -419396[0m
+[0;32mI (41342) MAIN_APP: Delivered: SHELF_1: 200.59
+ | Raw Value: -419540[0m
+[0;32mI (41892) MAIN_APP: Delivered: SHELF_1: 200.22
+ | Raw Value: -419501[0m
+[0;32mI (42452) MAIN_APP: Delivered: SHELF_1: 200.83
+ | Raw Value: -419523[0m
+[0;32mI (43002) MAIN_APP: Delivered: SHELF_1: 200.71
+ | Raw Value: -419525[0m
+[0;32mI (43552) MAIN_APP: Delivered: SHELF_1: 201.51
+ | Raw Value: -419407[0m
+[0;32mI (44112) MAIN_APP: Delivered: SHELF_1: 200.26
+ | Raw Value: -419478[0m
+[0;32mI (44662) MAIN_APP: Delivered: SHELF_1: 201.44
+ | Raw Value: -419297[0m
+[0;32mI (45212) MAIN_APP: Delivered: SHELF_1: 200.92
+ | Raw Value: -419385[0m
+[0;32mI (45772) MAIN_APP: Delivered: SHELF_1: 201.11
+ | Raw Value: -419403[0m
+[0;32mI (46322) MAIN_APP: Delivered: SHELF_1: 200.05
+ | Raw Value: -419587[0m
+[0;32mI (46872) MAIN_APP: Delivered: SHELF_1: 200.83
+ | Raw Value: -419489[0m
+[0;32mI (47432) MAIN_APP: Delivered: SHELF_1: 200.82
+ | Raw Value: -419419[0m
+[0;32mI (47982) MAIN_APP: Delivered: SHELF_1: 200.39
+ | Raw Value: -419478[0m
+[0;32mI (48532) MAIN_APP: Delivered: SHELF_1: 200.30
+ | Raw Value: -419505[0m
+[0;32mI (49092) MAIN_APP: Delivered: SHELF_1: 200.50
+ | Raw Value: -419468[0m
+[0;32mI (49642) MAIN_APP: Delivered: SHELF_1: 201.27
+ | Raw Value: -419462[0m
+[0;32mI (50192) MAIN_APP: Delivered: SHELF_1: 200.39
+ | Raw Value: -419520[0m
+[0;32mI (50752) MAIN_APP: Delivered: SHELF_1: 200.85
+ | Raw Value: -419449[0m
+[0;32mI (51302) MAIN_APP: Delivered: SHELF_1: 200.13
+ | Raw Value: -419528[0m
+[0;32mI (51852) MAIN_APP: Delivered: SHELF_1: 200.67
+ | Raw Value: -419459[0m
+[0;32mI (52412) MAIN_APP: Delivered: SHELF_1: 200.63
+ | Raw Value: -419473[0m
+[0;32mI (52962) MAIN_APP: Delivered: SHELF_1: 200.26
+ | Raw Value: -419535[0m
+[0;32mI (53512) MAIN_APP: Delivered: SHELF_1: 200.42
+ | Raw Value: -419516[0m
+[0;32mI (54062) MAIN_APP: Delivered: SHELF_1: 200.33
+ | Raw Value: -419582[0m
+[0;32mI (54622) MAIN_APP: Delivered: SHELF_1: 200.45
+ | Raw Value: -419543[0m
+[0;32mI (55172) MAIN_APP: Delivered: SHELF_1: 200.94
+ | Raw Value: -419403[0m
+[0;32mI (55722) MAIN_APP: Delivered: SHELF_1: 199.59
+ | Raw Value: -419677[0m
+[0;32mI (56282) MAIN_APP: Delivered: SHELF_1: 200.38
+ | Raw Value: -419572[0m
+[0;32mI (56832) MAIN_APP: Delivered: SHELF_1: 199.98
+ | Raw Value: -419585[0m
+[0;32mI (57382) MAIN_APP: Delivered: SHELF_1: 200.75
+ | Raw Value: -419428[0m
+[0;32mI (57942) MAIN_APP: Delivered: SHELF_1: 201.20
+ | Raw Value: -419387[0m
+[0;32mI (58492) MAIN_APP: Delivered: SHELF_1: 201.50
+ | Raw Value: -419378[0m
+[0;32mI (59042) MAIN_APP: Delivered: SHELF_1: 202.12
+ | Raw Value: -419152[0m
+[0;32mI (59602) MAIN_APP: Delivered: SHELF_1: 200.97
+ | Raw Value: -419397[0m
+[0;32mI (60152) MAIN_APP: Delivered: SHELF_1: 201.27
+ | Raw Value: -419429[0m
+[0;32mI (60702) MAIN_APP: Delivered: SHELF_1: 201.32
+ | Raw Value: -419360[0m
+[0;32mI (61262) MAIN_APP: Delivered: SHELF_1: 201.35
+ | Raw Value: -419399[0m
+[0;32mI (61812) MAIN_APP: Delivered: SHELF_1: 201.54
+ | Raw Value: -419286[0m
+[0;32mI (62362) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419336[0m
+[0;32mI (62922) MAIN_APP: Delivered: SHELF_1: 201.25
+ | Raw Value: -419420[0m
+[0;32mI (63472) MAIN_APP: Delivered: SHELF_1: 201.68
+ | Raw Value: -419296[0m
+[0;32mI (64022) MAIN_APP: Delivered: SHELF_1: 201.55
+ | Raw Value: -419287[0m
+[0;32mI (64582) MAIN_APP: Delivered: SHELF_1: 201.15
+ | Raw Value: -419411[0m
+[0;32mI (65132) MAIN_APP: Delivered: SHELF_1: 200.83
+ | Raw Value: -419398[0m
+[0;32mI (65682) MAIN_APP: Delivered: SHELF_1: 201.34
+ | Raw Value: -419310[0m
+[0;32mI (66232) MAIN_APP: Delivered: SHELF_1: 201.48
+ | Raw Value: -419413[0m
+[0;32mI (66792) MAIN_APP: Delivered: SHELF_1: 200.92
+ | Raw Value: -419416[0m
+[0;32mI (67342) MAIN_APP: Delivered: SHELF_1: 201.52
+ | Raw Value: -419351[0m
+[0;32mI (67892) MAIN_APP: Delivered: SHELF_1: 200.97
+ | Raw Value: -419423[0m
+[0;32mI (68452) MAIN_APP: Delivered: SHELF_1: 200.80
+ | Raw Value: -419393[0m
+[0;32mI (69002) MAIN_APP: Delivered: SHELF_1: 201.09
+ | Raw Value: -419362[0m
+[0;32mI (69552) MAIN_APP: Delivered: SHELF_1: 202.51
+ | Raw Value: -419072[0m
+[0;32mI (70112) MAIN_APP: Delivered: SHELF_1: 201.99
+ | Raw Value: -419217[0m
+[0;32mI (70662) MAIN_APP: Delivered: SHELF_1: 202.30
+ | Raw Value: -419234[0m
+[0;32mI (71212) MAIN_APP: Delivered: SHELF_1: 202.40
+ | Raw Value: -419123[0m
+[0;32mI (71772) MAIN_APP: Delivered: SHELF_1: 202.86
+ | Raw Value: -419170[0m
+[0;32mI (72322) MAIN_APP: Delivered: SHELF_1: 202.64
+ | Raw Value: -419149[0m
+[0;32mI (72872) MAIN_APP: Delivered: SHELF_1: 203.07
+ | Raw Value: -419107[0m
+[0;32mI (73432) MAIN_APP: Delivered: SHELF_1: 202.84
+ | Raw Value: -419085[0m
+[0;32mI (73982) MAIN_APP: Delivered: SHELF_1: 202.46
+ | Raw Value: -419200[0m
+[0;32mI (74532) MAIN_APP: Delivered: SHELF_1: 202.61
+ | Raw Value: -419064[0m
+[0;32mI (75092) MAIN_APP: Delivered: SHELF_1: 202.63
+ | Raw Value: -419141[0m
+[0;32mI (75642) MAIN_APP: Delivered: SHELF_1: 202.72
+ | Raw Value: -419186[0m
+[0;32mI (76192) MAIN_APP: Delivered: SHELF_1: 202.93
+ | Raw Value: -419094[0m
+[0;32mI (76752) MAIN_APP: Delivered: SHELF_1: 202.69
+ | Raw Value: -419116[0m
+[0;32mI (77302) MAIN_APP: Delivered: SHELF_1: 202.46
+ | Raw Value: -419178[0m
+[0;32mI (77852) MAIN_APP: Delivered: SHELF_1: 201.60
+ | Raw Value: -419255[0m
+[0;32mI (78412) MAIN_APP: Delivered: SHELF_1: 202.09
+ | Raw Value: -419111[0m
+[0;32mI (78962) MAIN_APP: Delivered: SHELF_1: 201.98
+ | Raw Value: -419255[0m
+[0;32mI (79512) MAIN_APP: Delivered: SHELF_1: 202.28
+ | Raw Value: -419239[0m
+[0;32mI (80072) MAIN_APP: Delivered: SHELF_1: 201.70
+ | Raw Value: -419264[0m
+[0;32mI (80622) MAIN_APP: Delivered: SHELF_1: 201.90
+ | Raw Value: -419285[0m
+[0;32mI (81172) MAIN_APP: Delivered: SHELF_1: 201.80
+ | Raw Value: -419294[0m
+[0;32mI (81722) MAIN_APP: Delivered: SHELF_1: 201.77
+ | Raw Value: -419242[0m
+[0;32mI (82282) MAIN_APP: Delivered: SHELF_1: 201.93
+ | Raw Value: -419272[0m
+[0;32mI (82832) MAIN_APP: Delivered: SHELF_1: 202.04
+ | Raw Value: -419235[0m
+[0;32mI (83382) MAIN_APP: Delivered: SHELF_1: 201.84
+ | Raw Value: -419323[0m
+[0;32mI (83942) MAIN_APP: Delivered: SHELF_1: 201.84
+ | Raw Value: -419235[0m
+[0;32mI (84492) MAIN_APP: Delivered: SHELF_1: 201.82
+ | Raw Value: -419302[0m
+[0;32mI (85042) MAIN_APP: Delivered: SHELF_1: 201.69
+ | Raw Value: -419280[0m
+[0;32mI (85602) MAIN_APP: Delivered: SHELF_1: 202.17
+ | Raw Value: -419239[0m
+[0;32mI (86152) MAIN_APP: Delivered: SHELF_1: 201.95
+ | Raw Value: -419243[0m
+[0;32mI (86702) MAIN_APP: Delivered: SHELF_1: 202.15
+ | Raw Value: -419214[0m
+[0;32mI (87262) MAIN_APP: Delivered: SHELF_1: 202.05
+ | Raw Value: -419285[0m
+[0;32mI (87812) MAIN_APP: Delivered: SHELF_1: 202.19
+ | Raw Value: -419238[0m
+[0;32mI (88362) MAIN_APP: Delivered: SHELF_1: 202.12
+ | Raw Value: -419236[0m
+[0;32mI (88922) MAIN_APP: Delivered: SHELF_1: 202.09
+ | Raw Value: -419327[0m
+[0;32mI (89472) MAIN_APP: Delivered: SHELF_1: 201.90
+ | Raw Value: -419283[0m
+[0;32mI (90022) MAIN_APP: Delivered: SHELF_1: 202.00
+ | Raw Value: -419259[0m
+[0;32mI (90582) MAIN_APP: Delivered: SHELF_1: 201.97
+ | Raw Value: -419269[0m
+[0;32mI (91132) MAIN_APP: Delivered: SHELF_1: 202.28
+ | Raw Value: -419266[0m
+[0;32mI (91682) MAIN_APP: Delivered: SHELF_1: 202.35
+ | Raw Value: -419260[0m
+[0;32mI (92242) MAIN_APP: Delivered: SHELF_1: 201.55
+ | Raw Value: -419246[0m
+[0;32mI (92792) MAIN_APP: Delivered: SHELF_1: 202.30
+ | Raw Value: -419121[0m
+[0;32mI (93342) MAIN_APP: Delivered: SHELF_1: 201.89
+ | Raw Value: -419194[0m
+[0;32mI (93892) MAIN_APP: Delivered: SHELF_1: 202.69
+ | Raw Value: -419082[0m
+[0;32mI (94452) MAIN_APP: Delivered: SHELF_1: 203.11
+ | Raw Value: -419082[0m
+[0;32mI (95002) MAIN_APP: Delivered: SHELF_1: 202.77
+ | Raw Value: -419187[0m
+[0;32mI (95552) MAIN_APP: Delivered: SHELF_1: 202.08
+ | Raw Value: -419243[0m
+[0;32mI (96112) MAIN_APP: Delivered: SHELF_1: 202.49
+ | Raw Value: -419147[0m
+[0;32mI (96662) MAIN_APP: Delivered: SHELF_1: 202.79
+ | Raw Value: -419148[0m
+[0;32mI (97212) MAIN_APP: Delivered: SHELF_1: 202.88
+ | Raw Value: -419162[0m
+[0;32mI (97772) MAIN_APP: Delivered: SHELF_1: 202.30
+ | Raw Value: -419227[0m
+[0;32mI (98322) MAIN_APP: Delivered: SHELF_1: 202.04
+ | Raw Value: -419181[0m
+[0;32mI (98872) MAIN_APP: Delivered: SHELF_1: 202.87
+ | Raw Value: -419088[0m
+[0;32mI (99432) MAIN_APP: Delivered: SHELF_1: 202.52
+ | Raw Value: -419149[0m
+[0;32mI (99982) MAIN_APP: Delivered: SHELF_1: 202.37
+ | Raw Value: -419084[0m
+[0;32mI (100532) MAIN_APP: Delivered: SHELF_1: 202.71
+ | Raw Value: -419117[0m
+[0;32mI (101092) MAIN_APP: Delivered: SHELF_1: 202.26
+ | Raw Value: -419166[0m
+[0;32mI (101642) MAIN_APP: Delivered: SHELF_1: 202.87
+ | Raw Value: -419138[0m
+[0;32mI (102192) MAIN_APP: Delivered: SHELF_1: 202.16
+ | Raw Value: -419267[0m
+[0;32mI (102752) MAIN_APP: Delivered: SHELF_1: 202.46
+ | Raw Value: -419204[0m
+[0;32mI (103302) MAIN_APP: Delivered: SHELF_1: 202.56
+ | Raw Value: -419169[0m
+[0;32mI (103852) MAIN_APP: Delivered: SHELF_1: 202.49
+ | Raw Value: -419203[0m
+[0;32mI (104412) MAIN_APP: Delivered: SHELF_1: 201.95
+ | Raw Value: -419216[0m
+[0;32mI (104962) MAIN_APP: Delivered: SHELF_1: 202.17
+ | Raw Value: -419308[0m
+[0;32mI (105512) MAIN_APP: Delivered: SHELF_1: 202.39
+ | Raw Value: -419224[0m
+[0;32mI (106072) MAIN_APP: Delivered: SHELF_1: 202.28
+ | Raw Value: -419259[0m
+[0;32mI (106622) MAIN_APP: Delivered: SHELF_1: 202.83
+ | Raw Value: -419157[0m
+[0;32mI (107172) MAIN_APP: Delivered: SHELF_1: 202.01
+ | Raw Value: -419221[0m
+[0;32mI (107732) MAIN_APP: Delivered: SHELF_1: 202.05
+ | Raw Value: -419164[0m
+[0;32mI (108282) MAIN_APP: Delivered: SHELF_1: 202.11
+ | Raw Value: -419181[0m
+[0;32mI (108832) MAIN_APP: Delivered: SHELF_1: 202.07
+ | Raw Value: -419229[0m
+[0;32mI (109382) MAIN_APP: Delivered: SHELF_1: 202.12
+ | Raw Value: -419245[0m
+[0;32mI (109942) MAIN_APP: Delivered: SHELF_1: 202.23
+ | Raw Value: -419181[0m
+[0;32mI (110492) MAIN_APP: Delivered: SHELF_1: 202.35
+ | Raw Value: -419150[0m
+[0;32mI (111042) MAIN_APP: Delivered: SHELF_1: 202.26
+ | Raw Value: -419198[0m
+[0;32mI (111602) MAIN_APP: Delivered: SHELF_1: 202.33
+ | Raw Value: -419230[0m
+[0;32mI (112152) MAIN_APP: Delivered: SHELF_1: 202.24
+ | Raw Value: -419243[0m
+[0;32mI (112702) MAIN_APP: Delivered: SHELF_1: 202.08
+ | Raw Value: -419299[0m
+[0;32mI (113262) MAIN_APP: Delivered: SHELF_1: 201.79
+ | Raw Value: -419282[0m
+[0;32mI (113812) MAIN_APP: Delivered: SHELF_1: 201.79
+ | Raw Value: -419350[0m
+[0;32mI (114362) MAIN_APP: Delivered: SHELF_1: 201.55
+ | Raw Value: -419330[0m
+[0;32mI (114922) MAIN_APP: Delivered: SHELF_1: 201.47
+ | Raw Value: -419350[0m
+[0;32mI (115472) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419325[0m
+[0;32mI (116022) MAIN_APP: Delivered: SHELF_1: 201.57
+ | Raw Value: -419315[0m
+[0;32mI (116582) MAIN_APP: Delivered: SHELF_1: 201.86
+ | Raw Value: -419282[0m
+[0;32mI (117132) MAIN_APP: Delivered: SHELF_1: 201.75
+ | Raw Value: -419319[0m
+[0;32mI (117682) MAIN_APP: Delivered: SHELF_1: 202.26
+ | Raw Value: -419234[0m
+[0;32mI (118242) MAIN_APP: Delivered: SHELF_1: 201.58
+ | Raw Value: -419316[0m
+[0;32mI (118792) MAIN_APP: Delivered: SHELF_1: 202.11
+ | Raw Value: -419187[0m
+[0;32mI (119342) MAIN_APP: Delivered: SHELF_1: 202.58
+ | Raw Value: -419235[0m
+[0;32mI (119902) MAIN_APP: Delivered: SHELF_1: 202.09
+ | Raw Value: -419183[0m
+[0;32mI (120452) MAIN_APP: Delivered: SHELF_1: 202.11
+ | Raw Value: -419204[0m
+[0;32mI (121002) MAIN_APP: Delivered: SHELF_1: 201.77
+ | Raw Value: -419306[0m
+[0;32mI (121552) MAIN_APP: Delivered: SHELF_1: 201.70
+ | Raw Value: -419304[0m
+[0;32mI (122112) MAIN_APP: Delivered: SHELF_1: 202.31
+ | Raw Value: -419296[0m
+[0;32mI (122662) MAIN_APP: Delivered: SHELF_1: 201.35
+ | Raw Value: -419423[0m
+[0;32mI (123212) MAIN_APP: Delivered: SHELF_1: 201.50
+ | Raw Value: -419336[0m
+[0;32mI (123772) MAIN_APP: Delivered: SHELF_1: 201.67
+ | Raw Value: -419256[0m
+[0;32mI (124322) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419271[0m
+[0;32mI (124872) MAIN_APP: Delivered: SHELF_1: 202.04
+ | Raw Value: -419231[0m
+[0;32mI (125432) MAIN_APP: Delivered: SHELF_1: 201.99
+ | Raw Value: -419271[0m
+[0;32mI (125982) MAIN_APP: Delivered: SHELF_1: 202.23
+ | Raw Value: -419271[0m
+[0;32mI (126532) MAIN_APP: Delivered: SHELF_1: 201.86
+ | Raw Value: -419326[0m
+[0;32mI (127092) MAIN_APP: Delivered: SHELF_1: 202.05
+ | Raw Value: -419278[0m
+[0;32mI (127642) MAIN_APP: Delivered: SHELF_1: 201.71
+ | Raw Value: -419293[0m
+[0;32mI (128192) MAIN_APP: Delivered: SHELF_1: 201.81
+ | Raw Value: -419274[0m
+[0;32mI (128752) MAIN_APP: Delivered: SHELF_1: 202.27
+ | Raw Value: -419232[0m
+[0;32mI (129302) MAIN_APP: Delivered: SHELF_1: 201.61
+ | Raw Value: -419346[0m
+[0;32mI (129852) MAIN_APP: Delivered: SHELF_1: 202.24
+ | Raw Value: -419318[0m
+[0;32mI (130412) MAIN_APP: Delivered: SHELF_1: 202.19
+ | Raw Value: -419248[0m
+[0;32mI (130962) MAIN_APP: Delivered: SHELF_1: 202.21
+ | Raw Value: -419135[0m
+[0;32mI (131512) MAIN_APP: Delivered: SHELF_1: 202.11
+ | Raw Value: -419292[0m
+[0;32mI (132072) MAIN_APP: Delivered: SHELF_1: 202.29
+ | Raw Value: -419235[0m
+[0;32mI (132622) MAIN_APP: Delivered: SHELF_1: 202.00
+ | Raw Value: -419216[0m
+[0;32mI (133172) MAIN_APP: Delivered: SHELF_1: 202.24
+ | Raw Value: -419258[0m
+[0;32mI (133722) MAIN_APP: Delivered: SHELF_1: 201.83
+ | Raw Value: -419262[0m
+[0;32mI (134282) MAIN_APP: Delivered: SHELF_1: 201.73
+ | Raw Value: -419256[0m
+[0;32mI (134832) MAIN_APP: Delivered: SHELF_1: 201.67
+ | Raw Value: -419223[0m
+[0;32mI (135382) MAIN_APP: Delivered: SHELF_1: 201.76
+ | Raw Value: -419270[0m
+[0;32mI (135942) MAIN_APP: Delivered: SHELF_1: 202.39
+ | Raw Value: -419104[0m
+[0;32mI (136492) MAIN_APP: Delivered: SHELF_1: 201.99
+ | Raw Value: -419297[0m
+[0;32mI (137042) MAIN_APP: Delivered: SHELF_1: 201.85
+ | Raw Value: -419309[0m
+[0;32mI (137602) MAIN_APP: Delivered: SHELF_1: 201.79
+ | Raw Value: -419287[0m
+[0;32mI (138152) MAIN_APP: Delivered: SHELF_1: 202.27
+ | Raw Value: -419274[0m
+[0;32mI (138702) MAIN_APP: Delivered: SHELF_1: 201.69
+ | Raw Value: -419314[0m
+[0;32mI (139262) MAIN_APP: Delivered: SHELF_1: 201.74
+ | Raw Value: -419323[0m
+[0;32mI (139812) MAIN_APP: Delivered: SHELF_1: 201.99
+ | Raw Value: -419248[0m
+[0;32mI (140362) MAIN_APP: Delivered: SHELF_1: 202.49
+ | Raw Value: -419263[0m
+[0;32mI (140922) MAIN_APP: Delivered: SHELF_1: 202.11
+ | Raw Value: -419256[0m
+[0;32mI (141472) MAIN_APP: Delivered: SHELF_1: 202.46
+ | Raw Value: -419276[0m
+[0;32mI (142022) MAIN_APP: Delivered: SHELF_1: 201.72
+ | Raw Value: -419211[0m
+[0;32mI (142582) MAIN_APP: Delivered: SHELF_1: 202.00
+ | Raw Value: -419283[0m
+[0;32mI (143132) MAIN_APP: Delivered: SHELF_1: 202.11
+ | Raw Value: -419183[0m
+[0;32mI (143682) MAIN_APP: Delivered: SHELF_1: 203.34
+ | Raw Value: -419080[0m
+[0;32mI (144242) MAIN_APP: Delivered: SHELF_1: 202.41
+ | Raw Value: -419168[0m
+[0;32mI (144792) MAIN_APP: Delivered: SHELF_1: 203.02
+ | Raw Value: -419182[0m
+[0;32mI (145342) MAIN_APP: Delivered: SHELF_1: 201.86
+ | Raw Value: -419269[0m
+[0;32mI (145902) MAIN_APP: Delivered: SHELF_1: 202.35
+ | Raw Value: -419204[0m
+[0;32mI (146452) MAIN_APP: Delivered: SHELF_1: 202.31
+ | Raw Value: -419195[0m
+[0;32mI (147002) MAIN_APP: Delivered: SHELF_1: 202.12
+ | Raw Value: -419291[0m
+[0;32mI (147552) MAIN_APP: Delivered: SHELF_1: 202.78
+ | Raw Value: -419147[0m
+[0;32mI (148112) MAIN_APP: Delivered: SHELF_1: 201.50
+ | Raw Value: -419319[0m
+[0;32mI (148662) MAIN_APP: Delivered: SHELF_1: 201.82
+ | Raw Value: -419277[0m
+[0;32mI (149212) MAIN_APP: Delivered: SHELF_1: 201.86
+ | Raw Value: -419285[0m
+[0;32mI (149772) MAIN_APP: Delivered: SHELF_1: 201.94
+ | Raw Value: -419292[0m
+[0;32mI (150322) MAIN_APP: Delivered: SHELF_1: 201.99
+ | Raw Value: -419145[0m
+[0;32mI (150872) MAIN_APP: Delivered: SHELF_1: 202.09
+ | Raw Value: -419286[0m
+[0;32mI (151432) MAIN_APP: Delivered: SHELF_1: 201.50
+ | Raw Value: -419334[0m
+[0;32mI (151982) MAIN_APP: Delivered: SHELF_1: 201.55
+ | Raw Value: -419331[0m
+[0;32mI (152532) MAIN_APP: Delivered: SHELF_1: 201.53
+ | Raw Value: -419305[0m
+[0;32mI (153092) MAIN_APP: Delivered: SHELF_1: 201.67
+ | Raw Value: -419326[0m
+[0;32mI (153642) MAIN_APP: Delivered: SHELF_1: 201.38
+ | Raw Value: -419351[0m
+[0;32mI (154192) MAIN_APP: Delivered: SHELF_1: 201.21
+ | Raw Value: -419305[0m
+[0;32mI (154752) MAIN_APP: Delivered: SHELF_1: 202.34
+ | Raw Value: -419261[0m
+[0;32mI (155302) MAIN_APP: Delivered: SHELF_1: 202.09
+ | Raw Value: -419260[0m
+[0;32mI (155852) MAIN_APP: Delivered: SHELF_1: 201.42
+ | Raw Value: -419289[0m
+[0;32mI (156412) MAIN_APP: Delivered: SHELF_1: 201.34
+ | Raw Value: -419323[0m
+[0;32mI (156962) MAIN_APP: Delivered: SHELF_1: 201.91
+ | Raw Value: -419304[0m
+[0;32mI (157512) MAIN_APP: Delivered: SHELF_1: 201.39
+ | Raw Value: -419353[0m
+[0;32mI (158072) MAIN_APP: Delivered: SHELF_1: 201.79
+ | Raw Value: -419312[0m
+[0;32mI (158622) MAIN_APP: Delivered: SHELF_1: 202.26
+ | Raw Value: -419120[0m
+[0;32mI (159172) MAIN_APP: Delivered: SHELF_1: 202.24
+ | Raw Value: -419155[0m
+[0;32mI (159722) MAIN_APP: Delivered: SHELF_1: 201.99
+ | Raw Value: -419208[0m
+[0;32mI (160282) MAIN_APP: Delivered: SHELF_1: 202.10
+ | Raw Value: -419098[0m
+[0;32mI (160832) MAIN_APP: Delivered: SHELF_1: 202.12
+ | Raw Value: -419258[0m
+[0;32mI (161382) MAIN_APP: Delivered: SHELF_1: 202.75
+ | Raw Value: -419087[0m
+[0;32mI (161942) MAIN_APP: Delivered: SHELF_1: 202.15
+ | Raw Value: -419169[0m
+[0;32mI (162492) MAIN_APP: Delivered: SHELF_1: 201.77
+ | Raw Value: -419333[0m
+[0;32mI (163042) MAIN_APP: Delivered: SHELF_1: 202.24
+ | Raw Value: -419286[0m
+[0;32mI (163602) MAIN_APP: Delivered: SHELF_1: 202.01
+ | Raw Value: -419214[0m
+[0;32mI (164152) MAIN_APP: Delivered: SHELF_1: 202.33
+ | Raw Value: -419171[0m
+[0;32mI (164702) MAIN_APP: Delivered: SHELF_1: 201.71
+ | Raw Value: -419249[0m
+[0;32mI (165262) MAIN_APP: Delivered: SHELF_1: 202.57
+ | Raw Value: -419154[0m
+[0;32mI (165812) MAIN_APP: Delivered: SHELF_1: 202.58
+ | Raw Value: -419318[0m
+[0;32mI (166362) MAIN_APP: Delivered: SHELF_1: 201.67
+ | Raw Value: -419246[0m
+[0;32mI (166922) MAIN_APP: Delivered: SHELF_1: 201.88
+ | Raw Value: -419192[0m
+[0;32mI (167472) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419318[0m
+[0;32mI (168022) MAIN_APP: Delivered: SHELF_1: 201.64
+ | Raw Value: -419320[0m
+[0;32mI (168582) MAIN_APP: Delivered: SHELF_1: 201.82
+ | Raw Value: -419322[0m
+[0;32mI (169132) MAIN_APP: Delivered: SHELF_1: 201.69
+ | Raw Value: -419247[0m
+[0;32mI (169682) MAIN_APP: Delivered: SHELF_1: 201.19
+ | Raw Value: -419342[0m
+[0;32mI (170242) MAIN_APP: Delivered: SHELF_1: 201.89
+ | Raw Value: -419295[0m
+[0;32mI (170792) MAIN_APP: Delivered: SHELF_1: 201.85
+ | Raw Value: -419264[0m
+[0;32mI (171342) MAIN_APP: Delivered: SHELF_1: 201.57
+ | Raw Value: -419301[0m
+[0;32mI (171902) MAIN_APP: Delivered: SHELF_1: 202.41
+ | Raw Value: -419153[0m
+[0;32mI (172452) MAIN_APP: Delivered: SHELF_1: 202.08
+ | Raw Value: -419293[0m
+[0;32mI (173002) MAIN_APP: Delivered: SHELF_1: 201.93
+ | Raw Value: -419233[0m
+[0;32mI (173552) MAIN_APP: Delivered: SHELF_1: 201.95
+ | Raw Value: -419232[0m
+[0;32mI (174112) MAIN_APP: Delivered: SHELF_1: 201.58
+ | Raw Value: -419372[0m
+[0;32mI (174662) MAIN_APP: Delivered: SHELF_1: 200.91
+ | Raw Value: -419393[0m
+[0;32mI (175212) MAIN_APP: Delivered: SHELF_1: 201.32
+ | Raw Value: -419400[0m
+[0;32mI (175772) MAIN_APP: Delivered: SHELF_1: 201.47
+ | Raw Value: -419281[0m
+[0;32mI (176322) MAIN_APP: Delivered: SHELF_1: 201.59
+ | Raw Value: -419326[0m
+[0;32mI (176872) MAIN_APP: Delivered: SHELF_1: 201.61
+ | Raw Value: -419357[0m
+[0;32mI (177432) MAIN_APP: Delivered: SHELF_1: 202.00
+ | Raw Value: -419342[0m
+[0;32mI (177982) MAIN_APP: Delivered: SHELF_1: 201.35
+ | Raw Value: -419386[0m
+[0;32mI (178532) MAIN_APP: Delivered: SHELF_1: 201.29
+ | Raw Value: -419332[0m
+[0;32mI (179092) MAIN_APP: Delivered: SHELF_1: 201.69
+ | Raw Value: -419271[0m
+[0;32mI (179642) MAIN_APP: Delivered: SHELF_1: 201.50
+ | Raw Value: -419326[0m
+[0;32mI (180192) MAIN_APP: Delivered: SHELF_1: 201.76
+ | Raw Value: -419354[0m
+[0;32mI (180752) MAIN_APP: Delivered: SHELF_1: 201.81
+ | Raw Value: -419325[0m
+[0;32mI (181302) MAIN_APP: Delivered: SHELF_1: 201.69
+ | Raw Value: -419312[0m
+[0;32mI (181852) MAIN_APP: Delivered: SHELF_1: 201.57
+ | Raw Value: -419350[0m
+[0;32mI (182412) MAIN_APP: Delivered: SHELF_1: 201.36
+ | Raw Value: -419304[0m
+[0;32mI (182962) MAIN_APP: Delivered: SHELF_1: 201.09
+ | Raw Value: -419396[0m
+[0;32mI (183512) MAIN_APP: Delivered: SHELF_1: 201.79
+ | Raw Value: -419252[0m
+[0;32mI (184072) MAIN_APP: Delivered: SHELF_1: 201.97
+ | Raw Value: -419304[0m
+[0;32mI (184622) MAIN_APP: Delivered: SHELF_1: 202.33
+ | Raw Value: -419358[0m
+[0;32mI (185172) MAIN_APP: Delivered: SHELF_1: 202.08
+ | Raw Value: -419296[0m
+[0;32mI (185732) MAIN_APP: Delivered: SHELF_1: 202.47
+ | Raw Value: -419124[0m
+[0;32mI (186282) MAIN_APP: Delivered: SHELF_1: 201.89
+ | Raw Value: -419267[0m
+[0;32mI (186832) MAIN_APP: Delivered: SHELF_1: 201.89
+ | Raw Value: -419187[0m
+[0;32mI (187382) MAIN_APP: Delivered: SHELF_1: 201.59
+ | Raw Value: -419255[0m
+[0;32mI (187942) MAIN_APP: Delivered: SHELF_1: 201.62
+ | Raw Value: -419210[0m
+[0;32mI (188492) MAIN_APP: Delivered: SHELF_1: 201.89
+ | Raw Value: -419230[0m
+[0;32mI (189042) MAIN_APP: Delivered: SHELF_1: 202.21
+ | Raw Value: -419177[0m
+[0;32mI (189602) MAIN_APP: Delivered: SHELF_1: 201.54
+ | Raw Value: -419336[0m
+[0;32mI (190152) MAIN_APP: Delivered: SHELF_1: 201.46
+ | Raw Value: -419314[0m
+[0;32mI (190702) MAIN_APP: Delivered: SHELF_1: 201.46
+ | Raw Value: -419309[0m
+[0;32mI (191262) MAIN_APP: Delivered: SHELF_1: 201.77
+ | Raw Value: -419253[0m
+[0;32mI (191812) MAIN_APP: Delivered: SHELF_1: 201.38
+ | Raw Value: -419399[0m
+[0;32mI (192362) MAIN_APP: Delivered: SHELF_1: 201.55
+ | Raw Value: -419258[0m
+[0;32mI (192922) MAIN_APP: Delivered: SHELF_1: 201.35
+ | Raw Value: -419316[0m
+[0;32mI (193472) MAIN_APP: Delivered: SHELF_1: 201.51
+ | Raw Value: -419396[0m
+[0;32mI (194022) MAIN_APP: Delivered: SHELF_1: 201.48
+ | Raw Value: -419342[0m
+[0;32mI (194582) MAIN_APP: Delivered: SHELF_1: 201.70
+ | Raw Value: -419328[0m
+[0;32mI (195132) MAIN_APP: Delivered: SHELF_1: 201.39
+ | Raw Value: -419336[0m
+[0;32mI (195682) MAIN_APP: Delivered: SHELF_1: 201.69
+ | Raw Value: -419337[0m
+[0;32mI (196242) MAIN_APP: Delivered: SHELF_1: 201.85
+ | Raw Value: -419330[0m
+[0;32mI (196792) MAIN_APP: Delivered: SHELF_1: 201.42
+ | Raw Value: -419379[0m
+[0;32mI (197342) MAIN_APP: Delivered: SHELF_1: 200.99
+ | Raw Value: -419440[0m
+[0;32mI (197902) MAIN_APP: Delivered: SHELF_1: 201.12
+ | Raw Value: -419379[0m
+[0;32mI (198452) MAIN_APP: Delivered: SHELF_1: 201.09
+ | Raw Value: -419375[0m
+[0;32mI (199002) MAIN_APP: Delivered: SHELF_1: 201.61
+ | Raw Value: -419360[0m
+[0;32mI (199562) MAIN_APP: Delivered: SHELF_1: 201.37
+ | Raw Value: -419420[0m
+[0;32mI (200112) MAIN_APP: Delivered: SHELF_1: 200.87
+ | Raw Value: -419470[0m
+[0;32mI (200662) MAIN_APP: Delivered: SHELF_1: 201.42
+ | Raw Value: -419363[0m
+[0;32mI (201222) MAIN_APP: Delivered: SHELF_1: 201.46
+ | Raw Value: -419385[0m
+[0;32mI (201772) MAIN_APP: Delivered: SHELF_1: 201.21
+ | Raw Value: -419366[0m
+[0;32mI (202322) MAIN_APP: Delivered: SHELF_1: 201.99
+ | Raw Value: -419294[0m
+[0;32mI (202872) MAIN_APP: Delivered: SHELF_1: 201.24
+ | Raw Value: -419372[0m
+[0;32mI (203432) MAIN_APP: Delivered: SHELF_1: 201.12
+ | Raw Value: -419391[0m
+[0;32mI (203982) MAIN_APP: Delivered: SHELF_1: 201.85
+ | Raw Value: -419276[0m
+[0;32mI (204532) MAIN_APP: Delivered: SHELF_1: 201.96
+ | Raw Value: -419233[0m
+[0;32mI (205092) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419357[0m
+[0;32mI (205642) MAIN_APP: Delivered: SHELF_1: 201.05
+ | Raw Value: -419385[0m
+[0;32mI (206192) MAIN_APP: Delivered: SHELF_1: 201.31
+ | Raw Value: -419390[0m
+[0;32mI (206752) MAIN_APP: Delivered: SHELF_1: 200.97
+ | Raw Value: -419398[0m
+[0;32mI (207302) MAIN_APP: Delivered: SHELF_1: 201.35
+ | Raw Value: -419317[0m
+[0;32mI (207852) MAIN_APP: Delivered: SHELF_1: 201.44
+ | Raw Value: -419371[0m
+[0;32mI (208412) MAIN_APP: Delivered: SHELF_1: 201.40
+ | Raw Value: -419383[0m
+[0;32mI (208962) MAIN_APP: Delivered: SHELF_1: 202.24
+ | Raw Value: -419184[0m
+[0;32mI (209512) MAIN_APP: Delivered: SHELF_1: 201.81
+ | Raw Value: -419329[0m
+[0;32mI (210072) MAIN_APP: Delivered: SHELF_1: 201.89
+ | Raw Value: -419190[0m
+[0;32mI (210622) MAIN_APP: Delivered: SHELF_1: 202.04
+ | Raw Value: -419295[0m
+[0;32mI (211172) MAIN_APP: Delivered: SHELF_1: 201.98
+ | Raw Value: -419256[0m
+[0;32mI (211732) MAIN_APP: Delivered: SHELF_1: 201.51
+ | Raw Value: -419403[0m
+[0;32mI (212282) MAIN_APP: Delivered: SHELF_1: 201.92
+ | Raw Value: -419307[0m
+[0;32mI (212832) MAIN_APP: Delivered: SHELF_1: 201.77
+ | Raw Value: -419326[0m
+[0;32mI (213392) MAIN_APP: Delivered: SHELF_1: 202.42
+ | Raw Value: -419285[0m
+[0;32mI (213942) MAIN_APP: Delivered: SHELF_1: 201.44
+ | Raw Value: -419338[0m
+[0;32mI (214492) MAIN_APP: Delivered: SHELF_1: 201.11
+ | Raw Value: -419366[0m
+[0;32mI (215052) MAIN_APP: Delivered: SHELF_1: 201.19
+ | Raw Value: -419433[0m
+[0;32mI (215602) MAIN_APP: Delivered: SHELF_1: 201.85
+ | Raw Value: -419171[0m
+[0;32mI (216152) MAIN_APP: Delivered: SHELF_1: 201.85
+ | Raw Value: -419197[0m
+[0;32mI (216702) MAIN_APP: Delivered: SHELF_1: 201.95
+ | Raw Value: -419299[0m
+[0;32mI (217262) MAIN_APP: Delivered: SHELF_1: 201.96
+ | Raw Value: -419270[0m
+[0;32mI (217812) MAIN_APP: Delivered: SHELF_1: 201.86
+ | Raw Value: -419234[0m
+[0;32mI (218362) MAIN_APP: Delivered: SHELF_1: 201.91
+ | Raw Value: -419339[0m
+[0;32mI (218922) MAIN_APP: Delivered: SHELF_1: 201.55
+ | Raw Value: -419343[0m
+[0;32mI (219472) MAIN_APP: Delivered: SHELF_1: 202.00
+ | Raw Value: -419341[0m
+[0;32mI (220022) MAIN_APP: Delivered: SHELF_1: 201.31
+ | Raw Value: -419337[0m
+[0;32mI (220582) MAIN_APP: Delivered: SHELF_1: 201.88
+ | Raw Value: -419282[0m
+[0;32mI (221132) MAIN_APP: Delivered: SHELF_1: 201.44
+ | Raw Value: -419276[0m
+[0;32mI (221682) MAIN_APP: Delivered: SHELF_1: 201.92
+ | Raw Value: -419401[0m
+[0;32mI (222242) MAIN_APP: Delivered: SHELF_1: 201.80
+ | Raw Value: -419376[0m
+[0;32mI (222792) MAIN_APP: Delivered: SHELF_1: 201.31
+ | Raw Value: -419360[0m
+[0;32mI (223342) MAIN_APP: Delivered: SHELF_1: 201.00
+ | Raw Value: -419403[0m
+[0;32mI (223902) MAIN_APP: Delivered: SHELF_1: 201.54
+ | Raw Value: -419353[0m
+[0;32mI (224452) MAIN_APP: Delivered: SHELF_1: 201.99
+ | Raw Value: -419223[0m
+[0;32mI (225002) MAIN_APP: Delivered: SHELF_1: 201.48
+ | Raw Value: -419305[0m
+[0;32mI (225562) MAIN_APP: Delivered: SHELF_1: 201.77
+ | Raw Value: -419295[0m
+[0;32mI (226112) MAIN_APP: Delivered: SHELF_1: 201.38
+ | Raw Value: -419339[0m
+[0;32mI (226662) MAIN_APP: Delivered: SHELF_1: 201.75
+ | Raw Value: -419344[0m
+[0;32mI (227222) MAIN_APP: Delivered: SHELF_1: 201.79
+ | Raw Value: -419356[0m
+[0;32mI (227772) MAIN_APP: Delivered: SHELF_1: 201.50
+ | Raw Value: -419284[0m
+[0;32mI (228322) MAIN_APP: Delivered: SHELF_1: 201.83
+ | Raw Value: -419372[0m
+[0;32mI (228882) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419334[0m
+[0;32mI (229432) MAIN_APP: Delivered: SHELF_1: 200.99
+ | Raw Value: -419422[0m
+[0;32mI (229982) MAIN_APP: Delivered: SHELF_1: 201.27
+ | Raw Value: -419273[0m
+[0;32mI (230532) MAIN_APP: Delivered: SHELF_1: 201.54
+ | Raw Value: -419376[0m
+[0;32mI (231092) MAIN_APP: Delivered: SHELF_1: 201.84
+ | Raw Value: -419283[0m
+[0;32mI (231642) MAIN_APP: Delivered: SHELF_1: 201.53
+ | Raw Value: -419363[0m
+[0;32mI (232192) MAIN_APP: Delivered: SHELF_1: 201.50
+ | Raw Value: -419381[0m
+[0;32mI (232752) MAIN_APP: Delivered: SHELF_1: 201.50
+ | Raw Value: -419426[0m
+[0;32mI (233302) MAIN_APP: Delivered: SHELF_1: 201.58
+ | Raw Value: -419301[0m
+[0;32mI (233852) MAIN_APP: Delivered: SHELF_1: 201.31
+ | Raw Value: -419424[0m
+[0;32mI (234412) MAIN_APP: Delivered: SHELF_1: 201.59
+ | Raw Value: -419350[0m
+[0;32mI (234962) MAIN_APP: Delivered: SHELF_1: 201.16
+ | Raw Value: -419373[0m
+[0;32mI (235512) MAIN_APP: Delivered: SHELF_1: 201.06
+ | Raw Value: -419390[0m
+[0;32mI (236072) MAIN_APP: Delivered: SHELF_1: 200.97
+ | Raw Value: -419414[0m
+[0;32mI (236622) MAIN_APP: Delivered: SHELF_1: 201.35
+ | Raw Value: -419376[0m
+[0;32mI (237172) MAIN_APP: Delivered: SHELF_1: 201.80
+ | Raw Value: -419340[0m
+[0;32mI (237732) MAIN_APP: Delivered: SHELF_1: 201.37
+ | Raw Value: -419336[0m
+[0;32mI (238282) MAIN_APP: Delivered: SHELF_1: 201.67
+ | Raw Value: -419296[0m
+[0;32mI (238832) MAIN_APP: Delivered: SHELF_1: 201.94
+ | Raw Value: -419268[0m
+[0;32mI (239392) MAIN_APP: Delivered: SHELF_1: 201.05
+ | Raw Value: -419311[0m
+[0;32mI (239942) MAIN_APP: Delivered: SHELF_1: 201.30
+ | Raw Value: -419361[0m
+[0;32mI (240492) MAIN_APP: Delivered: SHELF_1: 201.51
+ | Raw Value: -419371[0m
+[0;32mI (241052) MAIN_APP: Delivered: SHELF_1: 201.53
+ | Raw Value: -419364[0m
+[0;32mI (241602) MAIN_APP: Delivered: SHELF_1: 201.09
+ | Raw Value: -419371[0m
+[0;32mI (242152) MAIN_APP: Delivered: SHELF_1: 201.30
+ | Raw Value: -419386[0m
+[0;32mI (242712) MAIN_APP: Delivered: SHELF_1: 201.45
+ | Raw Value: -419342[0m
+[0;32mI (243262) MAIN_APP: Delivered: SHELF_1: 201.32
+ | Raw Value: -419393[0m
+[0;32mI (243812) MAIN_APP: Delivered: SHELF_1: 201.30
+ | Raw Value: -419360[0m
+[0;32mI (244362) MAIN_APP: Delivered: SHELF_1: 201.74
+ | Raw Value: -419230[0m
+[0;32mI (244922) MAIN_APP: Delivered: SHELF_1: 201.73
+ | Raw Value: -419337[0m
+[0;32mI (245472) MAIN_APP: Delivered: SHELF_1: 201.36
+ | Raw Value: -419343[0m
+[0;32mI (246022) MAIN_APP: Delivered: SHELF_1: 202.31
+ | Raw Value: -419225[0m
+[0;32mI (246582) MAIN_APP: Delivered: SHELF_1: 202.33
+ | Raw Value: -419207[0m
+[0;32mI (247132) MAIN_APP: Delivered: SHELF_1: 201.75
+ | Raw Value: -419313[0m
+[0;32mI (247682) MAIN_APP: Delivered: SHELF_1: 201.04
+ | Raw Value: -419376[0m
+[0;32mI (248242) MAIN_APP: Delivered: SHELF_1: 202.03
+ | Raw Value: -419284[0m
+[0;32mI (248792) MAIN_APP: Delivered: SHELF_1: 202.11
+ | Raw Value: -419293[0m
+[0;32mI (249342) MAIN_APP: Delivered: SHELF_1: 201.95
+ | Raw Value: -419258[0m
+[0;32mI (249902) MAIN_APP: Delivered: SHELF_1: 201.72
+ | Raw Value: -419376[0m
+[0;32mI (250452) MAIN_APP: Delivered: SHELF_1: 201.84
+ | Raw Value: -419217[0m
+[0;32mI (251002) MAIN_APP: Delivered: SHELF_1: 201.59
+ | Raw Value: -419274[0m
+[0;32mI (251562) MAIN_APP: Delivered: SHELF_1: 201.18
+ | Raw Value: -419371[0m
+[0;32mI (252112) MAIN_APP: Delivered: SHELF_1: 201.38
+ | Raw Value: -419359[0m
+[0;32mI (252662) MAIN_APP: Delivered: SHELF_1: 201.63
+ | Raw Value: -419318[0m
+[0;32mI (253222) MAIN_APP: Delivered: SHELF_1: 201.50
+ | Raw Value: -419366[0m
+[0;32mI (253772) MAIN_APP: Delivered: SHELF_1: 201.43
+ | Raw Value: -419376[0m
+[0;32mI (254322) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419311[0m
+[0;32mI (254882) MAIN_APP: Delivered: SHELF_1: 201.42
+ | Raw Value: -419402[0m
+[0;32mI (255432) MAIN_APP: Delivered: SHELF_1: 201.55
+ | Raw Value: -419359[0m
+[0;32mI (255982) MAIN_APP: Delivered: SHELF_1: 201.36
+ | Raw Value: -419381[0m
+[0;32mI (256532) MAIN_APP: Delivered: SHELF_1: 201.34
+ | Raw Value: -419393[0m
+[0;32mI (257092) MAIN_APP: Delivered: SHELF_1: 201.69
+ | Raw Value: -419348[0m
+[0;32mI (257642) MAIN_APP: Delivered: SHELF_1: 201.62
+ | Raw Value: -419316[0m
+[0;32mI (258192) MAIN_APP: Delivered: SHELF_1: 201.22
+ | Raw Value: -419347[0m
+[0;32mI (258752) MAIN_APP: Delivered: SHELF_1: 201.23
+ | Raw Value: -419395[0m
+[0;32mI (259302) MAIN_APP: Delivered: SHELF_1: 201.30
+ | Raw Value: -419331[0m
+[0;32mI (259852) MAIN_APP: Delivered: SHELF_1: 201.81
+ | Raw Value: -419334[0m
+[0;32mI (260412) MAIN_APP: Delivered: SHELF_1: 201.20
+ | Raw Value: -419367[0m
+[0;32mI (260962) MAIN_APP: Delivered: SHELF_1: 201.65
+ | Raw Value: -419335[0m
+[0;32mI (261512) MAIN_APP: Delivered: SHELF_1: 201.66
+ | Raw Value: -419320[0m
+[0;32mI (262072) MAIN_APP: Delivered: SHELF_1: 202.11
+ | Raw Value: -419238[0m
+[0;32mI (262622) MAIN_APP: Delivered: SHELF_1: 201.79
+ | Raw Value: -419312[0m
+[0;32mI (263172) MAIN_APP: Delivered: SHELF_1: 201.44
+ | Raw Value: -419380[0m
+[0;32mI (263732) MAIN_APP: Delivered: SHELF_1: 201.88
+ | Raw Value: -419290[0m
+[0;32mI (264282) MAIN_APP: Delivered: SHELF_1: 201.56
+ | Raw Value: -419318[0m
+[0;32mI (264832) MAIN_APP: Delivered: SHELF_1: 201.93
+ | Raw Value: -419266[0m
+[0;32mI (265392) MAIN_APP: Delivered: SHELF_1: 202.34
+ | Raw Value: -419227[0m
+[0;32mI (265942) MAIN_APP: Delivered: SHELF_1: 201.46
+ | Raw Value: -419270[0m
+[0;32mI (266492) MAIN_APP: Delivered: SHELF_1: 201.74
+ | Raw Value: -419324[0m
+[0;32mI (267042) MAIN_APP: Delivered: SHELF_1: 201.91
+ | Raw Value: -419122[0m
+[0;32mI (267602) MAIN_APP: Delivered: SHELF_1: 202.08
+ | Raw Value: -419168[0m
+[0;32mI (268152) MAIN_APP: Delivered: SHELF_1: 201.97
+ | Raw Value: -419298[0m
+[0;32mI (268702) MAIN_APP: Delivered: SHELF_1: 202.00
+ | Raw Value: -419263[0m
+[0;32mI (269262) MAIN_APP: Delivered: SHELF_1: 201.35
+ | Raw Value: -419397[0m
+[0;32mI (269812) MAIN_APP: Delivered: SHELF_1: 201.37
+ | Raw Value: -419346[0m
+[0;32mI (270362) MAIN_APP: Delivered: SHELF_1: 201.52
+ | Raw Value: -419425[0m
+[0;32mI (270922) MAIN_APP: Delivered: SHELF_1: 200.12
+ | Raw Value: -419525[0m
+[0;32mI (271472) MAIN_APP: Delivered: SHELF_1: 201.86
+ | Raw Value: -419332[0m
+[0;32mI (272022) MAIN_APP: Delivered: SHELF_1: 200.49
+ | Raw Value: -419481[0m
+[0;32mI (272582) MAIN_APP: Delivered: SHELF_1: 200.40
+ | Raw Value: -419542[0m
+[0;32mI (273132) MAIN_APP: Delivered: SHELF_1: 200.21
+ | Raw Value: -419635[0m

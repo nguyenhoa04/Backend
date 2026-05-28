@@ -1,0 +1,182 @@
+�+j5
+[0;32mI (40�ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:7176
+load:0x40078000,len:15564
+ho 0 tail 12 room 4
+load:0x40080400,len:4
+load:0x40080404,len:3904
+entry 0x40080640
+[0;32mI (31) boot: ESP-IDF v5.3.1-dirty 2nd stage bootloader[0m
+[0;32mI (31) boot: compile time Mar 26 2026 11:45:14[0m
+[0;32mI (31) boot: Multicore bootloader[0m
+[0;32mI (36) boot: chip revision: v3.1[0m
+[0;32mI (40) boot.esp32: SPI Speed      : 40MHz[0m
+[0;32mI (44) boot.esp32: SPI Mode       : DIO[0m
+[0;32mI (49) boot.esp32: SPI Flash Size : 2MB[0m
+[0;32mI (53) boot: Enabling RNG early entropy source...[0m
+[0;32mI (59) boot: Partition Table:[0m
+[0;32mI (62) boot: ## Label            Usage          Type ST Offset   Length[0m
+[0;32mI (70) boot:  0 nvs              WiFi data        01 02 00009000 00006000[0m
+[0;32mI (77) boot:  1 phy_init         RF data          01 01 0000f000 00001000[0m
+[0;32mI (85) boot:  2 factory          factory app      00 00 00010000 00100000[0m
+[0;32mI (92) boot: End of partition table[0m
+[0;32mI (96) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=0b05ch ( 45148) map[0m
+[0;32mI (120) esp_image: segment 1: paddr=0001b084 vaddr=3ffb0000 size=02374h (  9076) load[0m
+[0;32mI (124) esp_image: segment 2: paddr=0001d400 vaddr=40080000 size=02c18h ( 11288) load[0m
+[0;32mI (131) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=1a2d0h (107216) map[0m
+[0;32mI (171) esp_image: segment 4: paddr=0003a2f8 vaddr=40082c18 size=0ae08h ( 44552) load[0m
+[0;32mI (196) boot: Loaded app from partition at offset 0x10000[0m
+[0;32mI (196) boot: Disabling RNG early entropy source...[0m
+[0;32mI (208) cpu_start: Multicore app[0m
+[0;32mI (216) cpu_start: Pro cpu start user code[0m
+[0;32mI (216) cpu_start: cpu freq: 160000000 Hz[0m
+[0;32mI (216) app_init: Application information:[0m
+[0;32mI (219) app_init: Project name:     esp32_node[0m
+[0;32mI (224) app_init: App version:      v5.3.1-dirty[0m
+[0;32mI (230) app_init: Compile time:     Mar 26 2026 11:45:00[0m
+[0;32mI (236) app_init: ELF file SHA256:  de2b19657...[0m
+[0;32mI (241) app_init: ESP-IDF:          v5.3.1-dirty[0m
+[0;32mI (246) efuse_init: Min chip rev:     v0.0[0m
+[0;32mI (251) efuse_init: Max chip rev:     v3.99 [0m
+[0;32mI (256) efuse_init: Chip rev:         v3.1[0m
+[0;32mI (261) heap_init: Initializing. RAM available for dynamic allocation:[0m
+[0;32mI (268) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM[0m
+[0;32mI (274) heap_init: At 3FFB2C40 len 0002D3C0 (180 KiB): DRAM[0m
+[0;32mI (280) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM[0m
+[0;32mI (287) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM[0m
+[0;32mI (293) heap_init: At 4008DA20 len 000125E0 (73 KiB): IRAM[0m
+[0;32mI (301) spi_flash: detected chip: generic[0m
+[0;32mI (304) spi_flash: flash io: dio[0m
+[0;33mW (308) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.[0m
+[0;32mI (322) main_task: Started on CPU0[0m
+[0;32mI (332) main_task: Calling app_main()[0m
+[0;32mI (332) MAIN_APP: System is starting...[0m
+[0;32mI (332) PI_UART: UART đã khởi tạo thành công.[0m
+[0;32mI (332) gpio: GPIO[21]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (342) gpio: GPIO[22]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (352) main_task: Returned from app_main()[0m
+[0;32mI (1692) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (3082) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (4462) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (5842) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (7232) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (8612) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (9992) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (11382) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (12762) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (14142) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (15522) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (16912) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (18292) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (19672) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (21062) MAIN_APP: Delivered: SHELF_1: 36.80
+[0m
+[0;32mI (22442) MAIN_APP: Delivered: SHELF_1: 31.78
+[0m
+[0;32mI (23822) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (25202) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (26592) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (27972) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (29352) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (30742) MAIN_APP: Delivered: SHELF_1: 41.54
+[0m
+[0;32mI (32122) MAIN_APP: Delivered: SHELF_1: 66.75
+[0m
+[0;32mI (33502) MAIN_APP: Delivered: SHELF_1: 66.57
+[0m
+[0;32mI (34892) MAIN_APP: Delivered: SHELF_1: 66.49
+[0m
+[0;32mI (36272) MAIN_APP: Delivered: SHELF_1: 66.51
+[0m
+[0;32mI (37652) MAIN_APP: Delivered: SHELF_1: 66.45
+[0m
+[0;32mI (39042) MAIN_APP: Delivered: SHELF_1: 66.42
+[0m
+[0;32mI (40422) MAIN_APP: Delivered: SHELF_1: 66.60
+[0m
+[0;32mI (41802) MAIN_APP: Delivered: SHELF_1: 66.63
+[0m
+[0;32mI (43182) MAIN_APP: Delivered: SHELF_1: 66.38
+[0m
+[0;32mI (44572) MAIN_APP: Delivered: SHELF_1: 66.47
+[0m
+[0;32mI (45952) MAIN_APP: Delivered: SHELF_1: 66.72
+[0m
+[0;32mI (47332) MAIN_APP: Delivered: SHELF_1: 66.61
+[0m
+[0;32mI (48722) MAIN_APP: Delivered: SHELF_1: 66.61
+[0m
+[0;32mI (50102) MAIN_APP: Delivered: SHELF_1: 66.58
+[0m
+[0;32mI (51482) MAIN_APP: Delivered: SHELF_1: 66.65
+[0m
+[0;32mI (52862) MAIN_APP: Delivered: SHELF_1: 61.67
+[0m
+[0;32mI (54252) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (55632) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (57012) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (58402) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (59782) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (61162) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (62552) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (63932) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (65312) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (66692) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (68082) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (69462) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (70842) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (72232) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (73612) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (74992) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (76372) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (77762) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (79142) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (80522) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (81912) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m
+[0;32mI (83292) MAIN_APP: Delivered: SHELF_1: 0.00
+[0m

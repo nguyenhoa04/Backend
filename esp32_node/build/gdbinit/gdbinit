@@ -1,0 +1,4 @@
+
+source D:/Framework/esp/Espressif/frameworks/esp-idf-v5.3.1/examples/get-started/esp32_node/build/gdbinit/py_extensions
+source D:/Framework/esp/Espressif/frameworks/esp-idf-v5.3.1/examples/get-started/esp32_node/build/gdbinit/symbols
+source D:/Framework/esp/Espressif/frameworks/esp-idf-v5.3.1/examples/get-started/esp32_node/build/gdbinit/connect

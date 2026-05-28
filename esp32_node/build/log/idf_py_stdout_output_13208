@@ -1,0 +1,3576 @@
+�j5
+[0;32mI (40)�ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:7176
+load:0x40078000,len:15564
+ho 0 tail 12 room 4
+load:0x40080400,len:4
+load:0x40080404,len:3904
+entry 0x40080640
+[0;32mI (31) boot: ESP-IDF v5.3.1-dirty 2nd stage bootloader[0m
+[0;32mI (31) boot: compile time Mar 26 2026 11:45:14[0m
+[0;32mI (31) boot: Multicore bootloader[0m
+[0;32mI (36) boot: chip revision: v3.1[0m
+[0;32mI (40) boot.esp32: SPI Speed      : 40MHz[0m
+[0;32mI (44) boot.esp32: SPI Mode       : DIO[0m
+[0;32mI (49) boot.esp32: SPI Flash Size : 2MB[0m
+[0;32mI (53) boot: Enabling RNG early entropy source...[0m
+[0;32mI (59) boot: Partition Table:[0m
+[0;32mI (62) boot: ## Label            Usage          Type ST Offset   Length[0m
+[0;32mI (70) boot:  0 nvs              WiFi data        01 02 00009000 00006000[0m
+[0;32mI (77) boot:  1 phy_init         RF data          01 01 0000f000 00001000[0m
+[0;32mI (85) boot:  2 factory          factory app      00 00 00010000 00100000[0m
+[0;32mI (92) boot: End of partition table[0m
+[0;32mI (96) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=0b06ch ( 45164) map[0m
+[0;32mI (120) esp_image: segment 1: paddr=0001b094 vaddr=3ffb0000 size=02374h (  9076) load[0m
+[0;32mI (124) esp_image: segment 2: paddr=0001d410 vaddr=40080000 size=02c08h ( 11272) load[0m
+[0;32mI (131) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=1a264h (107108) map[0m
+[0;32mI (171) esp_image: segment 4: paddr=0003a28c vaddr=40082c08 size=0ae18h ( 44568) load[0m
+[0;32mI (196) boot: Loaded app from partition at offset 0x10000[0m
+[0;32mI (196) boot: Disabling RNG early entropy source...[0m
+[0;32mI (208) cpu_start: Multicore app[0m
+[0;32mI (216) cpu_start: Pro cpu start user code[0m
+[0;32mI (216) cpu_start: cpu freq: 160000000 Hz[0m
+[0;32mI (216) app_init: Application information:[0m
+[0;32mI (219) app_init: Project name:     esp32_node[0m
+[0;32mI (224) app_init: App version:      v5.3.1-dirty[0m
+[0;32mI (230) app_init: Compile time:     Mar 26 2026 11:45:00[0m
+[0;32mI (236) app_init: ELF file SHA256:  443baadbe...[0m
+[0;32mI (241) app_init: ESP-IDF:          v5.3.1-dirty[0m
+[0;32mI (246) efuse_init: Min chip rev:     v0.0[0m
+[0;32mI (251) efuse_init: Max chip rev:     v3.99 [0m
+[0;32mI (256) efuse_init: Chip rev:         v3.1[0m
+[0;32mI (261) heap_init: Initializing. RAM available for dynamic allocation:[0m
+[0;32mI (268) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM[0m
+[0;32mI (274) heap_init: At 3FFB2C40 len 0002D3C0 (180 KiB): DRAM[0m
+[0;32mI (280) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM[0m
+[0;32mI (287) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM[0m
+[0;32mI (293) heap_init: At 4008DA20 len 000125E0 (73 KiB): IRAM[0m
+[0;32mI (301) spi_flash: detected chip: generic[0m
+[0;32mI (304) spi_flash: flash io: dio[0m
+[0;33mW (308) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.[0m
+[0;32mI (322) main_task: Started on CPU0[0m
+[0;32mI (332) main_task: Calling app_main()[0m
+[0;32mI (332) MAIN_APP: Hệ thống đang khởi động...[0m
+[0;32mI (332) PI_UART: UART đã khởi tạo thành công.[0m
+[0;32mI (332) gpio: GPIO[21]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (342) gpio: GPIO[22]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (352) main_task: Returned from app_main()[0m
+[0;32mI (872) MAIN_APP: Đã gửi: SHELF_1: -454886.00
+[0m
+[0;32mI (1372) MAIN_APP: Đã gửi: SHELF_1: -454764.00
+[0m
+[0;32mI (1872) MAIN_APP: Đã gửi: SHELF_1: -454809.00
+[0m
+[0;32mI (2372) MAIN_APP: Đã gửi: SHELF_1: -454760.00
+[0m
+[0;32mI (2872) MAIN_APP: Đã gửi: SHELF_1: -454793.00
+[0m
+[0;32mI (3372) MAIN_APP: Đã gửi: SHELF_1: -454763.00
+[0m
+[0;32mI (3872) MAIN_APP: Đã gửi: SHELF_1: -454693.00
+[0m
+[0;32mI (4372) MAIN_APP: Đã gửi: SHELF_1: -454666.00
+[0m
+[0;32mI (4872) MAIN_APP: Đã gửi: SHELF_1: -454611.00
+[0m
+[0;32mI (5372) MAIN_APP: Đã gửi: SHELF_1: -454657.00
+[0m
+[0;32mI (5872) MAIN_APP: Đã gửi: SHELF_1: -454755.00
+[0m
+[0;32mI (6372) MAIN_APP: Đã gửi: SHELF_1: -454656.00
+[0m
+[0;32mI (6872) MAIN_APP: Đã gửi: SHELF_1: -454742.00
+[0m
+[0;32mI (7372) MAIN_APP: Đã gửi: SHELF_1: -454706.00
+[0m
+[0;32mI (7872) MAIN_APP: Đã gửi: SHELF_1: -454678.00
+[0m
+[0;32mI (8372) MAIN_APP: Đã gửi: SHELF_1: -454633.00
+[0m
+[0;32mI (8872) MAIN_APP: Đã gửi: SHELF_1: -454660.00
+[0m
+[0;32mI (9372) MAIN_APP: Đã gửi: SHELF_1: -454917.00
+[0m
+[0;32mI (9872) MAIN_APP: Đã gửi: SHELF_1: -426996.00
+[0m
+[0;32mI (10372) MAIN_APP: Đã gửi: SHELF_1: -429316.00
+[0m
+[0;32mI (10872) MAIN_APP: Đã gửi: SHELF_1: -430450.00
+[0m
+[0;32mI (11372) MAIN_APP: Đã gửi: SHELF_1: -454932.00
+[0m
+[0;32mI (11872) MAIN_APP: Đã gửi: SHELF_1: -455008.00
+[0m
+[0;32mI (12372) MAIN_APP: Đã gửi: SHELF_1: -454919.00
+[0m
+[0;32mI (12872) MAIN_APP: Đã gửi: SHELF_1: -454813.00
+[0m
+[0;32mI (13372) MAIN_APP: Đã gửi: SHELF_1: -454907.00
+[0m
+[0;32mI (13872) MAIN_APP: Đã gửi: SHELF_1: -455666.00
+[0m
+[0;32mI (14372) MAIN_APP: Đã gửi: SHELF_1: -455613.00
+[0m
+[0;32mI (14872) MAIN_APP: Đã gửi: SHELF_1: -451973.00
+[0m
+[0;32mI (15372) MAIN_APP: Đã gửi: SHELF_1: -436747.00
+[0m
+[0;32mI (15872) MAIN_APP: Đã gửi: SHELF_1: -434075.00
+[0m
+[0;32mI (16372) MAIN_APP: Đã gửi: SHELF_1: -434558.00
+[0m
+[0;32mI (16872) MAIN_APP: Đã gửi: SHELF_1: -434581.00
+[0m
+[0;32mI (17372) MAIN_APP: Đã gửi: SHELF_1: -434653.00
+[0m
+[0;32mI (17872) MAIN_APP: Đã gửi: SHELF_1: -434727.00
+[0m
+[0;32mI (18372) MAIN_APP: Đã gửi: SHELF_1: -434535.00
+[0m
+[0;32mI (18872) MAIN_APP: Đã gửi: SHELF_1: -434559.00
+[0m
+[0;32mI (19372) MAIN_APP: Đã gửi: SHELF_1: -434561.00
+[0m
+[0;32mI (19872) MAIN_APP: Đã gửi: SHELF_1: -434552.00
+[0m
+[0;32mI (20372) MAIN_APP: Đã gửi: SHELF_1: -434579.00
+[0m
+[0;32mI (20872) MAIN_APP: Đã gửi: SHELF_1: -434470.00
+[0m
+[0;32mI (21372) MAIN_APP: Đã gửi: SHELF_1: -434586.00
+[0m
+[0;32mI (21872) MAIN_APP: Đã gửi: SHELF_1: -434693.00
+[0m
+[0;32mI (22372) MAIN_APP: Đã gửi: SHELF_1: -434971.00
+[0m
+[0;32mI (22872) MAIN_APP: Đã gửi: SHELF_1: -434610.00
+[0m
+[0;32mI (23372) MAIN_APP: Đã gửi: SHELF_1: -435040.00
+[0m
+[0;32mI (23872) MAIN_APP: Đã gửi: SHELF_1: -434628.00
+[0m
+[0;32mI (24372) MAIN_APP: Đã gửi: SHELF_1: -434701.00
+[0m
+[0;32mI (24872) MAIN_APP: Đã gửi: SHELF_1: -434556.00
+[0m
+[0;32mI (25372) MAIN_APP: Đã gửi: SHELF_1: -434519.00
+[0m
+[0;32mI (25872) MAIN_APP: Đã gửi: SHELF_1: -434475.00
+[0m
+[0;32mI (26372) MAIN_APP: Đã gửi: SHELF_1: -434505.00
+[0m
+[0;32mI (26872) MAIN_APP: Đã gửi: SHELF_1: -434515.00
+[0m
+[0;32mI (27372) MAIN_APP: Đã gửi: SHELF_1: -434613.00
+[0m
+[0;32mI (27872) MAIN_APP: Đã gửi: SHELF_1: -434485.00
+[0m
+[0;32mI (28372) MAIN_APP: Đã gửi: SHELF_1: -435048.00
+[0m
+[0;32mI (28872) MAIN_APP: Đã gửi: SHELF_1: -434847.00
+[0m
+[0;32mI (29372) MAIN_APP: Đã gửi: SHELF_1: -434652.00
+[0m
+[0;32mI (29872) MAIN_APP: Đã gửi: SHELF_1: -434593.00
+[0m
+[0;32mI (30372) MAIN_APP: Đã gửi: SHELF_1: -434599.00
+[0m
+[0;32mI (30872) MAIN_APP: Đã gửi: SHELF_1: -434493.00
+[0m
+[0;32mI (31372) MAIN_APP: Đã gửi: SHELF_1: -434536.00
+[0m
+[0;32mI (31872) MAIN_APP: Đã gửi: SHELF_1: -434532.00
+[0m
+[0;32mI (32372) MAIN_APP: Đã gửi: SHELF_1: -434559.00
+[0m
+[0;32mI (32872) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (33372) MAIN_APP: Đã gửi: SHELF_1: -434891.00
+[0m
+[0;32mI (33872) MAIN_APP: Đã gửi: SHELF_1: -435156.00
+[0m
+[0;32mI (34372) MAIN_APP: Đã gửi: SHELF_1: -435529.00
+[0m
+[0;32mI (34872) MAIN_APP: Đã gửi: SHELF_1: -434693.00
+[0m
+[0;32mI (35372) MAIN_APP: Đã gửi: SHELF_1: -434772.00
+[0m
+[0;32mI (35872) MAIN_APP: Đã gửi: SHELF_1: -434841.00
+[0m
+[0;32mI (36372) MAIN_APP: Đã gửi: SHELF_1: -434762.00
+[0m
+[0;32mI (36872) MAIN_APP: Đã gửi: SHELF_1: -434684.00
+[0m
+[0;32mI (37372) MAIN_APP: Đã gửi: SHELF_1: -434581.00
+[0m
+[0;32mI (37872) MAIN_APP: Đã gửi: SHELF_1: -434681.00
+[0m
+[0;32mI (38372) MAIN_APP: Đã gửi: SHELF_1: -434763.00
+[0m
+[0;32mI (38872) MAIN_APP: Đã gửi: SHELF_1: -434772.00
+[0m
+[0;32mI (39372) MAIN_APP: Đã gửi: SHELF_1: -434665.00
+[0m
+[0;32mI (39872) MAIN_APP: Đã gửi: SHELF_1: -434549.00
+[0m
+[0;32mI (40372) MAIN_APP: Đã gửi: SHELF_1: -434853.00
+[0m
+[0;32mI (40872) MAIN_APP: Đã gửi: SHELF_1: -434727.00
+[0m
+[0;32mI (41372) MAIN_APP: Đã gửi: SHELF_1: -434663.00
+[0m
+[0;32mI (41872) MAIN_APP: Đã gửi: SHELF_1: -435036.00
+[0m
+[0;32mI (42372) MAIN_APP: Đã gửi: SHELF_1: -435138.00
+[0m
+[0;32mI (42872) MAIN_APP: Đã gửi: SHELF_1: -435027.00
+[0m
+[0;32mI (43372) MAIN_APP: Đã gửi: SHELF_1: -434959.00
+[0m
+[0;32mI (43872) MAIN_APP: Đã gửi: SHELF_1: -434734.00
+[0m
+[0;32mI (44372) MAIN_APP: Đã gửi: SHELF_1: -434819.00
+[0m
+[0;32mI (44872) MAIN_APP: Đã gửi: SHELF_1: -434876.00
+[0m
+[0;32mI (45372) MAIN_APP: Đã gửi: SHELF_1: -434842.00
+[0m
+[0;32mI (45872) MAIN_APP: Đã gửi: SHELF_1: -434747.00
+[0m
+[0;32mI (46372) MAIN_APP: Đã gửi: SHELF_1: -434604.00
+[0m
+[0;32mI (46872) MAIN_APP: Đã gửi: SHELF_1: -434679.00
+[0m
+[0;32mI (47372) MAIN_APP: Đã gửi: SHELF_1: -434600.00
+[0m
+[0;32mI (47872) MAIN_APP: Đã gửi: SHELF_1: -434579.00
+[0m
+[0;32mI (48372) MAIN_APP: Đã gửi: SHELF_1: -434601.00
+[0m
+[0;32mI (48872) MAIN_APP: Đã gửi: SHELF_1: -434582.00
+[0m
+[0;32mI (49372) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (49872) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (50372) MAIN_APP: Đã gửi: SHELF_1: -434616.00
+[0m
+[0;32mI (50872) MAIN_APP: Đã gửi: SHELF_1: -434646.00
+[0m
+[0;32mI (51372) MAIN_APP: Đã gửi: SHELF_1: -434610.00
+[0m
+[0;32mI (51872) MAIN_APP: Đã gửi: SHELF_1: -434812.00
+[0m
+[0;32mI (52372) MAIN_APP: Đã gửi: SHELF_1: -434602.00
+[0m
+[0;32mI (52872) MAIN_APP: Đã gửi: SHELF_1: -434817.00
+[0m
+[0;32mI (53372) MAIN_APP: Đã gửi: SHELF_1: -434553.00
+[0m
+[0;32mI (53872) MAIN_APP: Đã gửi: SHELF_1: -434918.00
+[0m
+[0;32mI (54372) MAIN_APP: Đã gửi: SHELF_1: -434968.00
+[0m
+[0;32mI (54872) MAIN_APP: Đã gửi: SHELF_1: -434804.00
+[0m
+[0;32mI (55372) MAIN_APP: Đã gửi: SHELF_1: -434866.00
+[0m
+[0;32mI (55872) MAIN_APP: Đã gửi: SHELF_1: -434657.00
+[0m
+[0;32mI (56372) MAIN_APP: Đã gửi: SHELF_1: -434644.00
+[0m
+[0;32mI (56872) MAIN_APP: Đã gửi: SHELF_1: -434772.00
+[0m
+[0;32mI (57372) MAIN_APP: Đã gửi: SHELF_1: -434856.00
+[0m
+[0;32mI (57872) MAIN_APP: Đã gửi: SHELF_1: -434714.00
+[0m
+[0;32mI (58372) MAIN_APP: Đã gửi: SHELF_1: -434576.00
+[0m
+[0;32mI (58872) MAIN_APP: Đã gửi: SHELF_1: -434592.00
+[0m
+[0;32mI (59372) MAIN_APP: Đã gửi: SHELF_1: -434544.00
+[0m
+[0;32mI (59872) MAIN_APP: Đã gửi: SHELF_1: -434540.00
+[0m
+[0;32mI (60372) MAIN_APP: Đã gửi: SHELF_1: -434524.00
+[0m
+[0;32mI (60872) MAIN_APP: Đã gửi: SHELF_1: -434772.00
+[0m
+[0;32mI (61372) MAIN_APP: Đã gửi: SHELF_1: -434610.00
+[0m
+[0;32mI (61872) MAIN_APP: Đã gửi: SHELF_1: -434870.00
+[0m
+[0;32mI (62372) MAIN_APP: Đã gửi: SHELF_1: -434706.00
+[0m
+[0;32mI (62872) MAIN_APP: Đã gửi: SHELF_1: -434963.00
+[0m
+[0;32mI (63372) MAIN_APP: Đã gửi: SHELF_1: -434907.00
+[0m
+[0;32mI (63872) MAIN_APP: Đã gửi: SHELF_1: -434726.00
+[0m
+[0;32mI (64372) MAIN_APP: Đã gửi: SHELF_1: -434634.00
+[0m
+[0;32mI (64872) MAIN_APP: Đã gửi: SHELF_1: -435018.00
+[0m
+[0;32mI (65372) MAIN_APP: Đã gửi: SHELF_1: -435058.00
+[0m
+[0;32mI (65872) MAIN_APP: Đã gửi: SHELF_1: -434924.00
+[0m
+[0;32mI (66372) MAIN_APP: Đã gửi: SHELF_1: -434901.00
+[0m
+[0;32mI (66872) MAIN_APP: Đã gửi: SHELF_1: -434828.00
+[0m
+[0;32mI (67372) MAIN_APP: Đã gửi: SHELF_1: -434655.00
+[0m
+[0;32mI (67872) MAIN_APP: Đã gửi: SHELF_1: -434651.00
+[0m
+[0;32mI (68372) MAIN_APP: Đã gửi: SHELF_1: -434658.00
+[0m
+[0;32mI (68872) MAIN_APP: Đã gửi: SHELF_1: -435041.00
+[0m
+[0;32mI (69372) MAIN_APP: Đã gửi: SHELF_1: -434701.00
+[0m
+[0;32mI (69872) MAIN_APP: Đã gửi: SHELF_1: -434689.00
+[0m
+[0;32mI (70372) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (70872) MAIN_APP: Đã gửi: SHELF_1: -434550.00
+[0m
+[0;32mI (71372) MAIN_APP: Đã gửi: SHELF_1: -434531.00
+[0m
+[0;32mI (71872) MAIN_APP: Đã gửi: SHELF_1: -434473.00
+[0m
+[0;32mI (72372) MAIN_APP: Đã gửi: SHELF_1: -434538.00
+[0m
+[0;32mI (72872) MAIN_APP: Đã gửi: SHELF_1: -434538.00
+[0m
+[0;32mI (73372) MAIN_APP: Đã gửi: SHELF_1: -434523.00
+[0m
+[0;32mI (73872) MAIN_APP: Đã gửi: SHELF_1: -434510.00
+[0m
+[0;32mI (74372) MAIN_APP: Đã gửi: SHELF_1: -434472.00
+[0m
+[0;32mI (74872) MAIN_APP: Đã gửi: SHELF_1: -434532.00
+[0m
+[0;32mI (75372) MAIN_APP: Đã gửi: SHELF_1: -434367.00
+[0m
+[0;32mI (75872) MAIN_APP: Đã gửi: SHELF_1: -434521.00
+[0m
+[0;32mI (76372) MAIN_APP: Đã gửi: SHELF_1: -434607.00
+[0m
+[0;32mI (76872) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (77372) MAIN_APP: Đã gửi: SHELF_1: -434434.00
+[0m
+[0;32mI (77872) MAIN_APP: Đã gửi: SHELF_1: -434424.00
+[0m
+[0;32mI (78372) MAIN_APP: Đã gửi: SHELF_1: -434657.00
+[0m
+[0;32mI (78872) MAIN_APP: Đã gửi: SHELF_1: -434514.00
+[0m
+[0;32mI (79372) MAIN_APP: Đã gửi: SHELF_1: -434533.00
+[0m
+[0;32mI (79872) MAIN_APP: Đã gửi: SHELF_1: -434472.00
+[0m
+[0;32mI (80372) MAIN_APP: Đã gửi: SHELF_1: -434466.00
+[0m
+[0;32mI (80872) MAIN_APP: Đã gửi: SHELF_1: -434471.00
+[0m
+[0;32mI (81372) MAIN_APP: Đã gửi: SHELF_1: -434689.00
+[0m
+[0;32mI (81872) MAIN_APP: Đã gửi: SHELF_1: -434609.00
+[0m
+[0;32mI (82372) MAIN_APP: Đã gửi: SHELF_1: -434704.00
+[0m
+[0;32mI (82872) MAIN_APP: Đã gửi: SHELF_1: -434426.00
+[0m
+[0;32mI (83372) MAIN_APP: Đã gửi: SHELF_1: -434976.00
+[0m
+[0;32mI (83872) MAIN_APP: Đã gửi: SHELF_1: -434947.00
+[0m
+[0;32mI (84372) MAIN_APP: Đã gửi: SHELF_1: -434977.00
+[0m
+[0;32mI (84872) MAIN_APP: Đã gửi: SHELF_1: -434945.00
+[0m
+[0;32mI (85372) MAIN_APP: Đã gửi: SHELF_1: -434849.00
+[0m
+[0;32mI (85872) MAIN_APP: Đã gửi: SHELF_1: -434599.00
+[0m
+[0;32mI (86372) MAIN_APP: Đã gửi: SHELF_1: -434648.00
+[0m
+[0;32mI (86872) MAIN_APP: Đã gửi: SHELF_1: -434621.00
+[0m
+[0;32mI (87372) MAIN_APP: Đã gửi: SHELF_1: -434825.00
+[0m
+[0;32mI (87872) MAIN_APP: Đã gửi: SHELF_1: -434854.00
+[0m
+[0;32mI (88372) MAIN_APP: Đã gửi: SHELF_1: -434828.00
+[0m
+[0;32mI (88872) MAIN_APP: Đã gửi: SHELF_1: -434904.00
+[0m
+[0;32mI (89372) MAIN_APP: Đã gửi: SHELF_1: -434602.00
+[0m
+[0;32mI (89872) MAIN_APP: Đã gửi: SHELF_1: -434490.00
+[0m
+[0;32mI (90372) MAIN_APP: Đã gửi: SHELF_1: -434948.00
+[0m
+[0;32mI (90872) MAIN_APP: Đã gửi: SHELF_1: -434954.00
+[0m
+[0;32mI (91372) MAIN_APP: Đã gửi: SHELF_1: -434955.00
+[0m
+[0;32mI (91872) MAIN_APP: Đã gửi: SHELF_1: -434539.00
+[0m
+[0;32mI (92372) MAIN_APP: Đã gửi: SHELF_1: -434538.00
+[0m
+[0;32mI (92872) MAIN_APP: Đã gửi: SHELF_1: -434979.00
+[0m
+[0;32mI (93372) MAIN_APP: Đã gửi: SHELF_1: -434606.00
+[0m
+[0;32mI (93872) MAIN_APP: Đã gửi: SHELF_1: -434954.00
+[0m
+[0;32mI (94372) MAIN_APP: Đã gửi: SHELF_1: -434730.00
+[0m
+[0;32mI (94872) MAIN_APP: Đã gửi: SHELF_1: -434504.00
+[0m
+[0;32mI (95372) MAIN_APP: Đã gửi: SHELF_1: -434536.00
+[0m
+[0;32mI (95872) MAIN_APP: Đã gửi: SHELF_1: -435030.00
+[0m
+[0;32mI (96372) MAIN_APP: Đã gửi: SHELF_1: -434607.00
+[0m
+[0;32mI (96872) MAIN_APP: Đã gửi: SHELF_1: -434541.00
+[0m
+[0;32mI (97372) MAIN_APP: Đã gửi: SHELF_1: -434525.00
+[0m
+[0;32mI (97872) MAIN_APP: Đã gửi: SHELF_1: -434715.00
+[0m
+[0;32mI (98372) MAIN_APP: Đã gửi: SHELF_1: -434517.00
+[0m
+[0;32mI (98872) MAIN_APP: Đã gửi: SHELF_1: -434596.00
+[0m
+[0;32mI (99372) MAIN_APP: Đã gửi: SHELF_1: -434665.00
+[0m
+[0;32mI (99872) MAIN_APP: Đã gửi: SHELF_1: -434557.00
+[0m
+[0;32mI (100372) MAIN_APP: Đã gửi: SHELF_1: -434558.00
+[0m
+[0;32mI (100872) MAIN_APP: Đã gửi: SHELF_1: -434477.00
+[0m
+[0;32mI (101372) MAIN_APP: Đã gửi: SHELF_1: -434543.00
+[0m
+[0;32mI (101872) MAIN_APP: Đã gửi: SHELF_1: -434821.00
+[0m
+[0;32mI (102372) MAIN_APP: Đã gửi: SHELF_1: -434623.00
+[0m
+[0;32mI (102872) MAIN_APP: Đã gửi: SHELF_1: -434473.00
+[0m
+[0;32mI (103372) MAIN_APP: Đã gửi: SHELF_1: -434488.00
+[0m
+[0;32mI (103872) MAIN_APP: Đã gửi: SHELF_1: -434454.00
+[0m
+[0;32mI (104372) MAIN_APP: Đã gửi: SHELF_1: -434591.00
+[0m
+[0;32mI (104872) MAIN_APP: Đã gửi: SHELF_1: -434389.00
+[0m
+[0;32mI (105372) MAIN_APP: Đã gửi: SHELF_1: -434553.00
+[0m
+[0;32mI (105872) MAIN_APP: Đã gửi: SHELF_1: -434850.00
+[0m
+[0;32mI (106372) MAIN_APP: Đã gửi: SHELF_1: -434551.00
+[0m
+[0;32mI (106872) MAIN_APP: Đã gửi: SHELF_1: -434570.00
+[0m
+[0;32mI (107372) MAIN_APP: Đã gửi: SHELF_1: -434785.00
+[0m
+[0;32mI (107872) MAIN_APP: Đã gửi: SHELF_1: -434627.00
+[0m
+[0;32mI (108372) MAIN_APP: Đã gửi: SHELF_1: -434494.00
+[0m
+[0;32mI (108872) MAIN_APP: Đã gửi: SHELF_1: -434554.00
+[0m
+[0;32mI (109372) MAIN_APP: Đã gửi: SHELF_1: -434639.00
+[0m
+[0;32mI (109872) MAIN_APP: Đã gửi: SHELF_1: -434532.00
+[0m
+[0;32mI (110372) MAIN_APP: Đã gửi: SHELF_1: -434530.00
+[0m
+[0;32mI (110872) MAIN_APP: Đã gửi: SHELF_1: -434549.00
+[0m
+[0;32mI (111372) MAIN_APP: Đã gửi: SHELF_1: -434459.00
+[0m
+[0;32mI (111872) MAIN_APP: Đã gửi: SHELF_1: -434475.00
+[0m
+[0;32mI (112372) MAIN_APP: Đã gửi: SHELF_1: -434481.00
+[0m
+[0;32mI (112872) MAIN_APP: Đã gửi: SHELF_1: -434423.00
+[0m
+[0;32mI (113372) MAIN_APP: Đã gửi: SHELF_1: -434458.00
+[0m
+[0;32mI (113872) MAIN_APP: Đã gửi: SHELF_1: -434607.00
+[0m
+[0;32mI (114372) MAIN_APP: Đã gửi: SHELF_1: -434435.00
+[0m
+[0;32mI (114872) MAIN_APP: Đã gửi: SHELF_1: -434591.00
+[0m
+[0;32mI (115372) MAIN_APP: Đã gửi: SHELF_1: -434728.00
+[0m
+[0;32mI (115872) MAIN_APP: Đã gửi: SHELF_1: -434477.00
+[0m
+[0;32mI (116372) MAIN_APP: Đã gửi: SHELF_1: -434584.00
+[0m
+[0;32mI (116872) MAIN_APP: Đã gửi: SHELF_1: -434434.00
+[0m
+[0;32mI (117372) MAIN_APP: Đã gửi: SHELF_1: -434827.00
+[0m
+[0;32mI (117872) MAIN_APP: Đã gửi: SHELF_1: -434567.00
+[0m
+[0;32mI (118372) MAIN_APP: Đã gửi: SHELF_1: -434633.00
+[0m
+[0;32mI (118872) MAIN_APP: Đã gửi: SHELF_1: -434610.00
+[0m
+[0;32mI (119372) MAIN_APP: Đã gửi: SHELF_1: -434691.00
+[0m
+[0;32mI (119872) MAIN_APP: Đã gửi: SHELF_1: -434628.00
+[0m
+[0;32mI (120372) MAIN_APP: Đã gửi: SHELF_1: -434541.00
+[0m
+[0;32mI (120872) MAIN_APP: Đã gửi: SHELF_1: -434574.00
+[0m
+[0;32mI (121372) MAIN_APP: Đã gửi: SHELF_1: -434621.00
+[0m
+[0;32mI (121872) MAIN_APP: Đã gửi: SHELF_1: -434461.00
+[0m
+[0;32mI (122372) MAIN_APP: Đã gửi: SHELF_1: -434409.00
+[0m
+[0;32mI (122872) MAIN_APP: Đã gửi: SHELF_1: -434554.00
+[0m
+[0;32mI (123372) MAIN_APP: Đã gửi: SHELF_1: -434482.00
+[0m
+[0;32mI (123872) MAIN_APP: Đã gửi: SHELF_1: -434488.00
+[0m
+[0;32mI (124372) MAIN_APP: Đã gửi: SHELF_1: -434467.00
+[0m
+[0;32mI (124872) MAIN_APP: Đã gửi: SHELF_1: -434460.00
+[0m
+[0;32mI (125372) MAIN_APP: Đã gửi: SHELF_1: -434471.00
+[0m
+[0;32mI (125872) MAIN_APP: Đã gửi: SHELF_1: -434496.00
+[0m
+[0;32mI (126372) MAIN_APP: Đã gửi: SHELF_1: -434430.00
+[0m
+[0;32mI (126872) MAIN_APP: Đã gửi: SHELF_1: -434542.00
+[0m
+[0;32mI (127372) MAIN_APP: Đã gửi: SHELF_1: -434470.00
+[0m
+[0;32mI (127872) MAIN_APP: Đã gửi: SHELF_1: -434493.00
+[0m
+[0;32mI (128372) MAIN_APP: Đã gửi: SHELF_1: -434472.00
+[0m
+[0;32mI (128872) MAIN_APP: Đã gửi: SHELF_1: -434685.00
+[0m
+[0;32mI (129372) MAIN_APP: Đã gửi: SHELF_1: -434552.00
+[0m
+[0;32mI (129872) MAIN_APP: Đã gửi: SHELF_1: -434607.00
+[0m
+[0;32mI (130372) MAIN_APP: Đã gửi: SHELF_1: -434573.00
+[0m
+[0;32mI (130872) MAIN_APP: Đã gửi: SHELF_1: -434670.00
+[0m
+[0;32mI (131372) MAIN_APP: Đã gửi: SHELF_1: -434530.00
+[0m
+[0;32mI (131872) MAIN_APP: Đã gửi: SHELF_1: -434580.00
+[0m
+[0;32mI (132372) MAIN_APP: Đã gửi: SHELF_1: -434557.00
+[0m
+[0;32mI (132872) MAIN_APP: Đã gửi: SHELF_1: -434476.00
+[0m
+[0;32mI (133372) MAIN_APP: Đã gửi: SHELF_1: -434478.00
+[0m
+[0;32mI (133872) MAIN_APP: Đã gửi: SHELF_1: -434480.00
+[0m
+[0;32mI (134372) MAIN_APP: Đã gửi: SHELF_1: -434456.00
+[0m
+[0;32mI (134872) MAIN_APP: Đã gửi: SHELF_1: -434544.00
+[0m
+[0;32mI (135372) MAIN_APP: Đã gửi: SHELF_1: -434647.00
+[0m
+[0;32mI (135872) MAIN_APP: Đã gửi: SHELF_1: -434447.00
+[0m
+[0;32mI (136372) MAIN_APP: Đã gửi: SHELF_1: -434506.00
+[0m
+[0;32mI (136872) MAIN_APP: Đã gửi: SHELF_1: -434537.00
+[0m
+[0;32mI (137372) MAIN_APP: Đã gửi: SHELF_1: -434533.00
+[0m
+[0;32mI (137872) MAIN_APP: Đã gửi: SHELF_1: -434550.00
+[0m
+[0;32mI (138372) MAIN_APP: Đã gửi: SHELF_1: -434562.00
+[0m
+[0;32mI (138872) MAIN_APP: Đã gửi: SHELF_1: -434758.00
+[0m
+[0;32mI (139372) MAIN_APP: Đã gửi: SHELF_1: -434520.00
+[0m
+[0;32mI (139872) MAIN_APP: Đã gửi: SHELF_1: -434837.00
+[0m
+[0;32mI (140372) MAIN_APP: Đã gửi: SHELF_1: -434848.00
+[0m
+[0;32mI (140872) MAIN_APP: Đã gửi: SHELF_1: -434451.00
+[0m
+[0;32mI (141372) MAIN_APP: Đã gửi: SHELF_1: -434757.00
+[0m
+[0;32mI (141872) MAIN_APP: Đã gửi: SHELF_1: -434561.00
+[0m
+[0;32mI (142372) MAIN_APP: Đã gửi: SHELF_1: -434642.00
+[0m
+[0;32mI (142872) MAIN_APP: Đã gửi: SHELF_1: -434523.00
+[0m
+[0;32mI (143372) MAIN_APP: Đã gửi: SHELF_1: -434602.00
+[0m
+[0;32mI (143872) MAIN_APP: Đã gửi: SHELF_1: -434627.00
+[0m
+[0;32mI (144372) MAIN_APP: Đã gửi: SHELF_1: -434877.00
+[0m
+[0;32mI (144872) MAIN_APP: Đã gửi: SHELF_1: -434611.00
+[0m
+[0;32mI (145372) MAIN_APP: Đã gửi: SHELF_1: -434640.00
+[0m
+[0;32mI (145872) MAIN_APP: Đã gửi: SHELF_1: -434432.00
+[0m
+[0;32mI (146372) MAIN_APP: Đã gửi: SHELF_1: -434655.00
+[0m
+[0;32mI (146872) MAIN_APP: Đã gửi: SHELF_1: -434443.00
+[0m
+[0;32mI (147372) MAIN_APP: Đã gửi: SHELF_1: -434475.00
+[0m
+[0;32mI (147872) MAIN_APP: Đã gửi: SHELF_1: -434336.00
+[0m
+[0;32mI (148372) MAIN_APP: Đã gửi: SHELF_1: -434339.00
+[0m
+[0;32mI (148872) MAIN_APP: Đã gửi: SHELF_1: -434417.00
+[0m
+[0;32mI (149372) MAIN_APP: Đã gửi: SHELF_1: -434382.00
+[0m
+[0;32mI (149872) MAIN_APP: Đã gửi: SHELF_1: -434496.00
+[0m
+[0;32mI (150372) MAIN_APP: Đã gửi: SHELF_1: -434376.00
+[0m
+[0;32mI (150872) MAIN_APP: Đã gửi: SHELF_1: -434495.00
+[0m
+[0;32mI (151372) MAIN_APP: Đã gửi: SHELF_1: -434598.00
+[0m
+[0;32mI (151872) MAIN_APP: Đã gửi: SHELF_1: -434666.00
+[0m
+[0;32mI (152372) MAIN_APP: Đã gửi: SHELF_1: -434525.00
+[0m
+[0;32mI (152872) MAIN_APP: Đã gửi: SHELF_1: -434392.00
+[0m
+[0;32mI (153372) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (153872) MAIN_APP: Đã gửi: SHELF_1: -434484.00
+[0m
+[0;32mI (154372) MAIN_APP: Đã gửi: SHELF_1: -434482.00
+[0m
+[0;32mI (154872) MAIN_APP: Đã gửi: SHELF_1: -434423.00
+[0m
+[0;32mI (155372) MAIN_APP: Đã gửi: SHELF_1: -434379.00
+[0m
+[0;32mI (155872) MAIN_APP: Đã gửi: SHELF_1: -434368.00
+[0m
+[0;32mI (156372) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (156872) MAIN_APP: Đã gửi: SHELF_1: -434339.00
+[0m
+[0;32mI (157372) MAIN_APP: Đã gửi: SHELF_1: -434369.00
+[0m
+[0;32mI (157872) MAIN_APP: Đã gửi: SHELF_1: -434344.00
+[0m
+[0;32mI (158372) MAIN_APP: Đã gửi: SHELF_1: -434417.00
+[0m
+[0;32mI (158872) MAIN_APP: Đã gửi: SHELF_1: -434413.00
+[0m
+[0;32mI (159372) MAIN_APP: Đã gửi: SHELF_1: -434323.00
+[0m
+[0;32mI (159872) MAIN_APP: Đã gửi: SHELF_1: -434355.00
+[0m
+[0;32mI (160372) MAIN_APP: Đã gửi: SHELF_1: -434446.00
+[0m
+[0;32mI (160872) MAIN_APP: Đã gửi: SHELF_1: -434544.00
+[0m
+[0;32mI (161372) MAIN_APP: Đã gửi: SHELF_1: -434687.00
+[0m
+[0;32mI (161872) MAIN_APP: Đã gửi: SHELF_1: -434525.00
+[0m
+[0;32mI (162372) MAIN_APP: Đã gửi: SHELF_1: -434453.00
+[0m
+[0;32mI (162872) MAIN_APP: Đã gửi: SHELF_1: -434419.00
+[0m
+[0;32mI (163372) MAIN_APP: Đã gửi: SHELF_1: -434424.00
+[0m
+[0;32mI (163872) MAIN_APP: Đã gửi: SHELF_1: -434608.00
+[0m
+[0;32mI (164372) MAIN_APP: Đã gửi: SHELF_1: -434561.00
+[0m
+[0;32mI (164872) MAIN_APP: Đã gửi: SHELF_1: -434525.00
+[0m
+[0;32mI (165372) MAIN_APP: Đã gửi: SHELF_1: -434674.00
+[0m
+[0;32mI (165872) MAIN_APP: Đã gửi: SHELF_1: -434836.00
+[0m
+[0;32mI (166372) MAIN_APP: Đã gửi: SHELF_1: -434540.00
+[0m
+[0;32mI (166872) MAIN_APP: Đã gửi: SHELF_1: -434457.00
+[0m
+[0;32mI (167372) MAIN_APP: Đã gửi: SHELF_1: -434549.00
+[0m
+[0;32mI (167872) MAIN_APP: Đã gửi: SHELF_1: -434652.00
+[0m
+[0;32mI (168372) MAIN_APP: Đã gửi: SHELF_1: -434620.00
+[0m
+[0;32mI (168872) MAIN_APP: Đã gửi: SHELF_1: -434619.00
+[0m
+[0;32mI (169372) MAIN_APP: Đã gửi: SHELF_1: -434545.00
+[0m
+[0;32mI (169872) MAIN_APP: Đã gửi: SHELF_1: -434562.00
+[0m
+[0;32mI (170372) MAIN_APP: Đã gửi: SHELF_1: -434530.00
+[0m
+[0;32mI (170872) MAIN_APP: Đã gửi: SHELF_1: -434622.00
+[0m
+[0;32mI (171372) MAIN_APP: Đã gửi: SHELF_1: -434632.00
+[0m
+[0;32mI (171872) MAIN_APP: Đã gửi: SHELF_1: -434513.00
+[0m
+[0;32mI (172372) MAIN_APP: Đã gửi: SHELF_1: -434459.00
+[0m
+[0;32mI (172872) MAIN_APP: Đã gửi: SHELF_1: -434724.00
+[0m
+[0;32mI (173372) MAIN_APP: Đã gửi: SHELF_1: -434736.00
+[0m
+[0;32mI (173872) MAIN_APP: Đã gửi: SHELF_1: -434575.00
+[0m
+[0;32mI (174372) MAIN_APP: Đã gửi: SHELF_1: -435050.00
+[0m
+[0;32mI (174872) MAIN_APP: Đã gửi: SHELF_1: -434868.00
+[0m
+[0;32mI (175372) MAIN_APP: Đã gửi: SHELF_1: -434849.00
+[0m
+[0;32mI (175872) MAIN_APP: Đã gửi: SHELF_1: -434809.00
+[0m
+[0;32mI (176372) MAIN_APP: Đã gửi: SHELF_1: -434550.00
+[0m
+[0;32mI (176872) MAIN_APP: Đã gửi: SHELF_1: -434581.00
+[0m
+[0;32mI (177372) MAIN_APP: Đã gửi: SHELF_1: -434437.00
+[0m
+[0;32mI (177872) MAIN_APP: Đã gửi: SHELF_1: -434537.00
+[0m
+[0;32mI (178372) MAIN_APP: Đã gửi: SHELF_1: -434405.00
+[0m
+[0;32mI (178872) MAIN_APP: Đã gửi: SHELF_1: -434559.00
+[0m
+[0;32mI (179372) MAIN_APP: Đã gửi: SHELF_1: -434475.00
+[0m
+[0;32mI (179872) MAIN_APP: Đã gửi: SHELF_1: -434560.00
+[0m
+[0;32mI (180372) MAIN_APP: Đã gửi: SHELF_1: -434698.00
+[0m
+[0;32mI (180872) MAIN_APP: Đã gửi: SHELF_1: -434476.00
+[0m
+[0;32mI (181372) MAIN_APP: Đã gửi: SHELF_1: -434461.00
+[0m
+[0;32mI (181872) MAIN_APP: Đã gửi: SHELF_1: -434490.00
+[0m
+[0;32mI (182372) MAIN_APP: Đã gửi: SHELF_1: -434426.00
+[0m
+[0;32mI (182872) MAIN_APP: Đã gửi: SHELF_1: -434459.00
+[0m
+[0;32mI (183372) MAIN_APP: Đã gửi: SHELF_1: -434549.00
+[0m
+[0;32mI (183872) MAIN_APP: Đã gửi: SHELF_1: -434418.00
+[0m
+[0;32mI (184372) MAIN_APP: Đã gửi: SHELF_1: -434533.00
+[0m
+[0;32mI (184872) MAIN_APP: Đã gửi: SHELF_1: -434499.00
+[0m
+[0;32mI (185372) MAIN_APP: Đã gửi: SHELF_1: -434754.00
+[0m
+[0;32mI (185872) MAIN_APP: Đã gửi: SHELF_1: -434693.00
+[0m
+[0;32mI (186372) MAIN_APP: Đã gửi: SHELF_1: -434887.00
+[0m
+[0;32mI (186872) MAIN_APP: Đã gửi: SHELF_1: -434890.00
+[0m
+[0;32mI (187372) MAIN_APP: Đã gửi: SHELF_1: -434752.00
+[0m
+[0;32mI (187872) MAIN_APP: Đã gửi: SHELF_1: -434651.00
+[0m
+[0;32mI (188372) MAIN_APP: Đã gửi: SHELF_1: -434549.00
+[0m
+[0;32mI (188872) MAIN_APP: Đã gửi: SHELF_1: -434593.00
+[0m
+[0;32mI (189372) MAIN_APP: Đã gửi: SHELF_1: -434615.00
+[0m
+[0;32mI (189872) MAIN_APP: Đã gửi: SHELF_1: -434584.00
+[0m
+[0;32mI (190372) MAIN_APP: Đã gửi: SHELF_1: -434574.00
+[0m
+[0;32mI (190872) MAIN_APP: Đã gửi: SHELF_1: -434579.00
+[0m
+[0;32mI (191372) MAIN_APP: Đã gửi: SHELF_1: -434432.00
+[0m
+[0;32mI (191872) MAIN_APP: Đã gửi: SHELF_1: -434418.00
+[0m
+[0;32mI (192372) MAIN_APP: Đã gửi: SHELF_1: -434393.00
+[0m
+[0;32mI (192872) MAIN_APP: Đã gửi: SHELF_1: -434472.00
+[0m
+[0;32mI (193372) MAIN_APP: Đã gửi: SHELF_1: -434459.00
+[0m
+[0;32mI (193872) MAIN_APP: Đã gửi: SHELF_1: -434869.00
+[0m
+[0;32mI (194372) MAIN_APP: Đã gửi: SHELF_1: -434906.00
+[0m
+[0;32mI (194872) MAIN_APP: Đã gửi: SHELF_1: -434931.00
+[0m
+[0;32mI (195372) MAIN_APP: Đã gửi: SHELF_1: -434694.00
+[0m
+[0;32mI (195872) MAIN_APP: Đã gửi: SHELF_1: -434752.00
+[0m
+[0;32mI (196372) MAIN_APP: Đã gửi: SHELF_1: -434562.00
+[0m
+[0;32mI (196872) MAIN_APP: Đã gửi: SHELF_1: -434556.00
+[0m
+[0;32mI (197372) MAIN_APP: Đã gửi: SHELF_1: -434519.00
+[0m
+[0;32mI (197872) MAIN_APP: Đã gửi: SHELF_1: -434428.00
+[0m
+[0;32mI (198372) MAIN_APP: Đã gửi: SHELF_1: -434665.00
+[0m
+[0;32mI (198872) MAIN_APP: Đã gửi: SHELF_1: -434691.00
+[0m
+[0;32mI (199372) MAIN_APP: Đã gửi: SHELF_1: -434731.00
+[0m
+[0;32mI (199872) MAIN_APP: Đã gửi: SHELF_1: -434683.00
+[0m
+[0;32mI (200372) MAIN_APP: Đã gửi: SHELF_1: -434692.00
+[0m
+[0;32mI (200872) MAIN_APP: Đã gửi: SHELF_1: -434437.00
+[0m
+[0;32mI (201372) MAIN_APP: Đã gửi: SHELF_1: -434815.00
+[0m
+[0;32mI (201872) MAIN_APP: Đã gửi: SHELF_1: -434471.00
+[0m
+[0;32mI (202372) MAIN_APP: Đã gửi: SHELF_1: -434641.00
+[0m
+[0;32mI (202872) MAIN_APP: Đã gửi: SHELF_1: -434694.00
+[0m
+[0;32mI (203372) MAIN_APP: Đã gửi: SHELF_1: -434766.00
+[0m
+[0;32mI (203872) MAIN_APP: Đã gửi: SHELF_1: -434916.00
+[0m
+[0;32mI (204372) MAIN_APP: Đã gửi: SHELF_1: -434828.00
+[0m
+[0;32mI (204872) MAIN_APP: Đã gửi: SHELF_1: -434656.00
+[0m
+[0;32mI (205372) MAIN_APP: Đã gửi: SHELF_1: -434710.00
+[0m
+[0;32mI (205872) MAIN_APP: Đã gửi: SHELF_1: -434548.00
+[0m
+[0;32mI (206372) MAIN_APP: Đã gửi: SHELF_1: -434460.00
+[0m
+[0;32mI (206872) MAIN_APP: Đã gửi: SHELF_1: -434388.00
+[0m
+[0;32mI (207372) MAIN_APP: Đã gửi: SHELF_1: -434352.00
+[0m
+[0;32mI (207872) MAIN_APP: Đã gửi: SHELF_1: -434334.00
+[0m
+[0;32mI (208372) MAIN_APP: Đã gửi: SHELF_1: -434365.00
+[0m
+[0;32mI (208872) MAIN_APP: Đã gửi: SHELF_1: -434408.00
+[0m
+[0;32mI (209372) MAIN_APP: Đã gửi: SHELF_1: -434375.00
+[0m
+[0;32mI (209872) MAIN_APP: Đã gửi: SHELF_1: -434523.00
+[0m
+[0;32mI (210372) MAIN_APP: Đã gửi: SHELF_1: -434489.00
+[0m
+[0;32mI (210872) MAIN_APP: Đã gửi: SHELF_1: -434486.00
+[0m
+[0;32mI (211372) MAIN_APP: Đã gửi: SHELF_1: -434651.00
+[0m
+[0;32mI (211872) MAIN_APP: Đã gửi: SHELF_1: -434597.00
+[0m
+[0;32mI (212372) MAIN_APP: Đã gửi: SHELF_1: -434749.00
+[0m
+[0;32mI (212872) MAIN_APP: Đã gửi: SHELF_1: -434526.00
+[0m
+[0;32mI (213372) MAIN_APP: Đã gửi: SHELF_1: -434424.00
+[0m
+[0;32mI (213872) MAIN_APP: Đã gửi: SHELF_1: -434415.00
+[0m
+[0;32mI (214372) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (214872) MAIN_APP: Đã gửi: SHELF_1: -434410.00
+[0m
+[0;32mI (215372) MAIN_APP: Đã gửi: SHELF_1: -434452.00
+[0m
+[0;32mI (215872) MAIN_APP: Đã gửi: SHELF_1: -434450.00
+[0m
+[0;32mI (216372) MAIN_APP: Đã gửi: SHELF_1: -434456.00
+[0m
+[0;32mI (216872) MAIN_APP: Đã gửi: SHELF_1: -434304.00
+[0m
+[0;32mI (217372) MAIN_APP: Đã gửi: SHELF_1: -434400.00
+[0m
+[0;32mI (217872) MAIN_APP: Đã gửi: SHELF_1: -434328.00
+[0m
+[0;32mI (218372) MAIN_APP: Đã gửi: SHELF_1: -434673.00
+[0m
+[0;32mI (218872) MAIN_APP: Đã gửi: SHELF_1: -434483.00
+[0m
+[0;32mI (219372) MAIN_APP: Đã gửi: SHELF_1: -434720.00
+[0m
+[0;32mI (219872) MAIN_APP: Đã gửi: SHELF_1: -434479.00
+[0m
+[0;32mI (220372) MAIN_APP: Đã gửi: SHELF_1: -434451.00
+[0m
+[0;32mI (220872) MAIN_APP: Đã gửi: SHELF_1: -434670.00
+[0m
+[0;32mI (221372) MAIN_APP: Đã gửi: SHELF_1: -434525.00
+[0m
+[0;32mI (221872) MAIN_APP: Đã gửi: SHELF_1: -434719.00
+[0m
+[0;32mI (222372) MAIN_APP: Đã gửi: SHELF_1: -434586.00
+[0m
+[0;32mI (222872) MAIN_APP: Đã gửi: SHELF_1: -434764.00
+[0m
+[0;32mI (223372) MAIN_APP: Đã gửi: SHELF_1: -435093.00
+[0m
+[0;32mI (223872) MAIN_APP: Đã gửi: SHELF_1: -434813.00
+[0m
+[0;32mI (224372) MAIN_APP: Đã gửi: SHELF_1: -434657.00
+[0m
+[0;32mI (224872) MAIN_APP: Đã gửi: SHELF_1: -434535.00
+[0m
+[0;32mI (225372) MAIN_APP: Đã gửi: SHELF_1: -434614.00
+[0m
+[0;32mI (225872) MAIN_APP: Đã gửi: SHELF_1: -434539.00
+[0m
+[0;32mI (226372) MAIN_APP: Đã gửi: SHELF_1: -434661.00
+[0m
+[0;32mI (226872) MAIN_APP: Đã gửi: SHELF_1: -434512.00
+[0m
+[0;32mI (227372) MAIN_APP: Đã gửi: SHELF_1: -434513.00
+[0m
+[0;32mI (227872) MAIN_APP: Đã gửi: SHELF_1: -434595.00
+[0m
+[0;32mI (228372) MAIN_APP: Đã gửi: SHELF_1: -434840.00
+[0m
+[0;32mI (228872) MAIN_APP: Đã gửi: SHELF_1: -434597.00
+[0m
+[0;32mI (229372) MAIN_APP: Đã gửi: SHELF_1: -434924.00
+[0m
+[0;32mI (229872) MAIN_APP: Đã gửi: SHELF_1: -434894.00
+[0m
+[0;32mI (230372) MAIN_APP: Đã gửi: SHELF_1: -434705.00
+[0m
+[0;32mI (230872) MAIN_APP: Đã gửi: SHELF_1: -434786.00
+[0m
+[0;32mI (231372) MAIN_APP: Đã gửi: SHELF_1: -434626.00
+[0m
+[0;32mI (231872) MAIN_APP: Đã gửi: SHELF_1: -434448.00
+[0m
+[0;32mI (232372) MAIN_APP: Đã gửi: SHELF_1: -434405.00
+[0m
+[0;32mI (232872) MAIN_APP: Đã gửi: SHELF_1: -434389.00
+[0m
+[0;32mI (233372) MAIN_APP: Đã gửi: SHELF_1: -434387.00
+[0m
+[0;32mI (233872) MAIN_APP: Đã gửi: SHELF_1: -434577.00
+[0m
+[0;32mI (234372) MAIN_APP: Đã gửi: SHELF_1: -434609.00
+[0m
+[0;32mI (234872) MAIN_APP: Đã gửi: SHELF_1: -434825.00
+[0m
+[0;32mI (235372) MAIN_APP: Đã gửi: SHELF_1: -434542.00
+[0m
+[0;32mI (235872) MAIN_APP: Đã gửi: SHELF_1: -434533.00
+[0m
+[0;32mI (236372) MAIN_APP: Đã gửi: SHELF_1: -434531.00
+[0m
+[0;32mI (236872) MAIN_APP: Đã gửi: SHELF_1: -434540.00
+[0m
+[0;32mI (237372) MAIN_APP: Đã gửi: SHELF_1: -434591.00
+[0m
+[0;32mI (237872) MAIN_APP: Đã gửi: SHELF_1: -434530.00
+[0m
+[0;32mI (238372) MAIN_APP: Đã gửi: SHELF_1: -434576.00
+[0m
+[0;32mI (238872) MAIN_APP: Đã gửi: SHELF_1: -434781.00
+[0m
+[0;32mI (239372) MAIN_APP: Đã gửi: SHELF_1: -434894.00
+[0m
+[0;32mI (239872) MAIN_APP: Đã gửi: SHELF_1: -434680.00
+[0m
+[0;32mI (240372) MAIN_APP: Đã gửi: SHELF_1: -434485.00
+[0m
+[0;32mI (240872) MAIN_APP: Đã gửi: SHELF_1: -434512.00
+[0m
+[0;32mI (241372) MAIN_APP: Đã gửi: SHELF_1: -434548.00
+[0m
+[0;32mI (241872) MAIN_APP: Đã gửi: SHELF_1: -434617.00
+[0m
+[0;32mI (242372) MAIN_APP: Đã gửi: SHELF_1: -434807.00
+[0m
+[0;32mI (242872) MAIN_APP: Đã gửi: SHELF_1: -434736.00
+[0m
+[0;32mI (243372) MAIN_APP: Đã gửi: SHELF_1: -434862.00
+[0m
+[0;32mI (243872) MAIN_APP: Đã gửi: SHELF_1: -434458.00
+[0m
+[0;32mI (244372) MAIN_APP: Đã gửi: SHELF_1: -434474.00
+[0m
+[0;32mI (244872) MAIN_APP: Đã gửi: SHELF_1: -434384.00
+[0m
+[0;32mI (245372) MAIN_APP: Đã gửi: SHELF_1: -434418.00
+[0m
+[0;32mI (245872) MAIN_APP: Đã gửi: SHELF_1: -434554.00
+[0m
+[0;32mI (246372) MAIN_APP: Đã gửi: SHELF_1: -434448.00
+[0m
+[0;32mI (246872) MAIN_APP: Đã gửi: SHELF_1: -434458.00
+[0m
+[0;32mI (247372) MAIN_APP: Đã gửi: SHELF_1: -434568.00
+[0m
+[0;32mI (247872) MAIN_APP: Đã gửi: SHELF_1: -434769.00
+[0m
+[0;32mI (248372) MAIN_APP: Đã gửi: SHELF_1: -434966.00
+[0m
+[0;32mI (248872) MAIN_APP: Đã gửi: SHELF_1: -434495.00
+[0m
+[0;32mI (249372) MAIN_APP: Đã gửi: SHELF_1: -434660.00
+[0m
+[0;32mI (249872) MAIN_APP: Đã gửi: SHELF_1: -434879.00
+[0m
+[0;32mI (250372) MAIN_APP: Đã gửi: SHELF_1: -434728.00
+[0m
+[0;32mI (250872) MAIN_APP: Đã gửi: SHELF_1: -434576.00
+[0m
+[0;32mI (251372) MAIN_APP: Đã gửi: SHELF_1: -434799.00
+[0m
+[0;32mI (251872) MAIN_APP: Đã gửi: SHELF_1: -434726.00
+[0m
+[0;32mI (252372) MAIN_APP: Đã gửi: SHELF_1: -434778.00
+[0m
+[0;32mI (252872) MAIN_APP: Đã gửi: SHELF_1: -434826.00
+[0m
+[0;32mI (253372) MAIN_APP: Đã gửi: SHELF_1: -434554.00
+[0m
+[0;32mI (253872) MAIN_APP: Đã gửi: SHELF_1: -434558.00
+[0m
+[0;32mI (254372) MAIN_APP: Đã gửi: SHELF_1: -434487.00
+[0m
+[0;32mI (254872) MAIN_APP: Đã gửi: SHELF_1: -434838.00
+[0m
+[0;32mI (255372) MAIN_APP: Đã gửi: SHELF_1: -434505.00
+[0m
+[0;32mI (255872) MAIN_APP: Đã gửi: SHELF_1: -434567.00
+[0m
+[0;32mI (256372) MAIN_APP: Đã gửi: SHELF_1: -434432.00
+[0m
+[0;32mI (256872) MAIN_APP: Đã gửi: SHELF_1: -434530.00
+[0m
+[0;32mI (257372) MAIN_APP: Đã gửi: SHELF_1: -434627.00
+[0m
+[0;32mI (257872) MAIN_APP: Đã gửi: SHELF_1: -434912.00
+[0m
+[0;32mI (258372) MAIN_APP: Đã gửi: SHELF_1: -434597.00
+[0m
+[0;32mI (258872) MAIN_APP: Đã gửi: SHELF_1: -434600.00
+[0m
+[0;32mI (259372) MAIN_APP: Đã gửi: SHELF_1: -434767.00
+[0m
+[0;32mI (259872) MAIN_APP: Đã gửi: SHELF_1: -434710.00
+[0m
+[0;32mI (260372) MAIN_APP: Đã gửi: SHELF_1: -434766.00
+[0m
+[0;32mI (260872) MAIN_APP: Đã gửi: SHELF_1: -434785.00
+[0m
+[0;32mI (261372) MAIN_APP: Đã gửi: SHELF_1: -434678.00
+[0m
+[0;32mI (261872) MAIN_APP: Đã gửi: SHELF_1: -434800.00
+[0m
+[0;32mI (262372) MAIN_APP: Đã gửi: SHELF_1: -434708.00
+[0m
+[0;32mI (262872) MAIN_APP: Đã gửi: SHELF_1: -434621.00
+[0m
+[0;32mI (263372) MAIN_APP: Đã gửi: SHELF_1: -435042.00
+[0m
+[0;32mI (263872) MAIN_APP: Đã gửi: SHELF_1: -435017.00
+[0m
+[0;32mI (264372) MAIN_APP: Đã gửi: SHELF_1: -434975.00
+[0m
+[0;32mI (264872) MAIN_APP: Đã gửi: SHELF_1: -435065.00
+[0m
+[0;32mI (265372) MAIN_APP: Đã gửi: SHELF_1: -434898.00
+[0m
+[0;32mI (265872) MAIN_APP: Đã gửi: SHELF_1: -434911.00
+[0m
+[0;32mI (266372) MAIN_APP: Đã gửi: SHELF_1: -434891.00
+[0m
+[0;32mI (266872) MAIN_APP: Đã gửi: SHELF_1: -434535.00
+[0m
+[0;32mI (267372) MAIN_APP: Đã gửi: SHELF_1: -434471.00
+[0m
+[0;32mI (267872) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (268372) MAIN_APP: Đã gửi: SHELF_1: -434685.00
+[0m
+[0;32mI (268872) MAIN_APP: Đã gửi: SHELF_1: -434699.00
+[0m
+[0;32mI (269372) MAIN_APP: Đã gửi: SHELF_1: -434862.00
+[0m
+[0;32mI (269872) MAIN_APP: Đã gửi: SHELF_1: -434729.00
+[0m
+[0;32mI (270372) MAIN_APP: Đã gửi: SHELF_1: -434570.00
+[0m
+[0;32mI (270872) MAIN_APP: Đã gửi: SHELF_1: -434569.00
+[0m
+[0;32mI (271372) MAIN_APP: Đã gửi: SHELF_1: -434642.00
+[0m
+[0;32mI (271872) MAIN_APP: Đã gửi: SHELF_1: -434388.00
+[0m
+[0;32mI (272372) MAIN_APP: Đã gửi: SHELF_1: -434436.00
+[0m
+[0;32mI (272872) MAIN_APP: Đã gửi: SHELF_1: -434471.00
+[0m
+[0;32mI (273372) MAIN_APP: Đã gửi: SHELF_1: -434493.00
+[0m
+[0;32mI (273872) MAIN_APP: Đã gửi: SHELF_1: -434446.00
+[0m
+[0;32mI (274372) MAIN_APP: Đã gửi: SHELF_1: -434386.00
+[0m
+[0;32mI (274872) MAIN_APP: Đã gửi: SHELF_1: -434329.00
+[0m
+[0;32mI (275372) MAIN_APP: Đã gửi: SHELF_1: -434479.00
+[0m
+[0;32mI (275872) MAIN_APP: Đã gửi: SHELF_1: -434418.00
+[0m
+[0;32mI (276372) MAIN_APP: Đã gửi: SHELF_1: -434458.00
+[0m
+[0;32mI (276872) MAIN_APP: Đã gửi: SHELF_1: -434814.00
+[0m
+[0;32mI (277372) MAIN_APP: Đã gửi: SHELF_1: -434651.00
+[0m
+[0;32mI (277872) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (278372) MAIN_APP: Đã gửi: SHELF_1: -434618.00
+[0m
+[0;32mI (278872) MAIN_APP: Đã gửi: SHELF_1: -434484.00
+[0m
+[0;32mI (279372) MAIN_APP: Đã gửi: SHELF_1: -434588.00
+[0m
+[0;32mI (279872) MAIN_APP: Đã gửi: SHELF_1: -434716.00
+[0m
+[0;32mI (280372) MAIN_APP: Đã gửi: SHELF_1: -434925.00
+[0m
+[0;32mI (280872) MAIN_APP: Đã gửi: SHELF_1: -434731.00
+[0m
+[0;32mI (281372) MAIN_APP: Đã gửi: SHELF_1: -434722.00
+[0m
+[0;32mI (281872) MAIN_APP: Đã gửi: SHELF_1: -434606.00
+[0m
+[0;32mI (282372) MAIN_APP: Đã gửi: SHELF_1: -434564.00
+[0m
+[0;32mI (282872) MAIN_APP: Đã gửi: SHELF_1: -434741.00
+[0m
+[0;32mI (283372) MAIN_APP: Đã gửi: SHELF_1: -434478.00
+[0m
+[0;32mI (283872) MAIN_APP: Đã gửi: SHELF_1: -434836.00
+[0m
+[0;32mI (284372) MAIN_APP: Đã gửi: SHELF_1: -434576.00
+[0m
+[0;32mI (284872) MAIN_APP: Đã gửi: SHELF_1: -434568.00
+[0m
+[0;32mI (285372) MAIN_APP: Đã gửi: SHELF_1: -434578.00
+[0m
+[0;32mI (285872) MAIN_APP: Đã gửi: SHELF_1: -434822.00
+[0m
+[0;32mI (286372) MAIN_APP: Đã gửi: SHELF_1: -434966.00
+[0m
+[0;32mI (286872) MAIN_APP: Đã gửi: SHELF_1: -434653.00
+[0m
+[0;32mI (287372) MAIN_APP: Đã gửi: SHELF_1: -434728.00
+[0m
+[0;32mI (287872) MAIN_APP: Đã gửi: SHELF_1: -434556.00
+[0m
+[0;32mI (288372) MAIN_APP: Đã gửi: SHELF_1: -434576.00
+[0m
+[0;32mI (288872) MAIN_APP: Đã gửi: SHELF_1: -434992.00
+[0m
+[0;32mI (289372) MAIN_APP: Đã gửi: SHELF_1: -434529.00
+[0m
+[0;32mI (289872) MAIN_APP: Đã gửi: SHELF_1: -434365.00
+[0m
+[0;32mI (290372) MAIN_APP: Đã gửi: SHELF_1: -434434.00
+[0m
+[0;32mI (290872) MAIN_APP: Đã gửi: SHELF_1: -434324.00
+[0m
+[0;32mI (291372) MAIN_APP: Đã gửi: SHELF_1: -434497.00
+[0m
+[0;32mI (291872) MAIN_APP: Đã gửi: SHELF_1: -434528.00
+[0m
+[0;32mI (292372) MAIN_APP: Đã gửi: SHELF_1: -434737.00
+[0m
+[0;32mI (292872) MAIN_APP: Đã gửi: SHELF_1: -434648.00
+[0m
+[0;32mI (293372) MAIN_APP: Đã gửi: SHELF_1: -434670.00
+[0m
+[0;32mI (293872) MAIN_APP: Đã gửi: SHELF_1: -434496.00
+[0m
+[0;32mI (294372) MAIN_APP: Đã gửi: SHELF_1: -434410.00
+[0m
+[0;32mI (294872) MAIN_APP: Đã gửi: SHELF_1: -434540.00
+[0m
+[0;32mI (295372) MAIN_APP: Đã gửi: SHELF_1: -434377.00
+[0m
+[0;32mI (295872) MAIN_APP: Đã gửi: SHELF_1: -434290.00
+[0m
+[0;32mI (296372) MAIN_APP: Đã gửi: SHELF_1: -434448.00
+[0m
+[0;32mI (296872) MAIN_APP: Đã gửi: SHELF_1: -434344.00
+[0m
+[0;32mI (297372) MAIN_APP: Đã gửi: SHELF_1: -434400.00
+[0m
+[0;32mI (297872) MAIN_APP: Đã gửi: SHELF_1: -434403.00
+[0m
+[0;32mI (298372) MAIN_APP: Đã gửi: SHELF_1: -434562.00
+[0m
+[0;32mI (298872) MAIN_APP: Đã gửi: SHELF_1: -434388.00
+[0m
+[0;32mI (299372) MAIN_APP: Đã gửi: SHELF_1: -434507.00
+[0m
+[0;32mI (299872) MAIN_APP: Đã gửi: SHELF_1: -434571.00
+[0m
+[0;32mI (300372) MAIN_APP: Đã gửi: SHELF_1: -434568.00
+[0m
+[0;32mI (300872) MAIN_APP: Đã gửi: SHELF_1: -434528.00
+[0m
+[0;32mI (301372) MAIN_APP: Đã gửi: SHELF_1: -434697.00
+[0m
+[0;32mI (301872) MAIN_APP: Đã gửi: SHELF_1: -434565.00
+[0m
+[0;32mI (302372) MAIN_APP: Đã gửi: SHELF_1: -434845.00
+[0m
+[0;32mI (302872) MAIN_APP: Đã gửi: SHELF_1: -434498.00
+[0m
+[0;32mI (303372) MAIN_APP: Đã gửi: SHELF_1: -434801.00
+[0m
+[0;32mI (303872) MAIN_APP: Đã gửi: SHELF_1: -434708.00
+[0m
+[0;32mI (304372) MAIN_APP: Đã gửi: SHELF_1: -434666.00
+[0m
+[0;32mI (304872) MAIN_APP: Đã gửi: SHELF_1: -434780.00
+[0m
+[0;32mI (305372) MAIN_APP: Đã gửi: SHELF_1: -434796.00
+[0m
+[0;32mI (305872) MAIN_APP: Đã gửi: SHELF_1: -434620.00
+[0m
+[0;32mI (306372) MAIN_APP: Đã gửi: SHELF_1: -434358.00
+[0m
+[0;32mI (306872) MAIN_APP: Đã gửi: SHELF_1: -434493.00
+[0m
+[0;32mI (307372) MAIN_APP: Đã gửi: SHELF_1: -434578.00
+[0m
+[0;32mI (307872) MAIN_APP: Đã gửi: SHELF_1: -434539.00
+[0m
+[0;32mI (308372) MAIN_APP: Đã gửi: SHELF_1: -434371.00
+[0m
+[0;32mI (308872) MAIN_APP: Đã gửi: SHELF_1: -434732.00
+[0m
+[0;32mI (309372) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (309872) MAIN_APP: Đã gửi: SHELF_1: -434461.00
+[0m
+[0;32mI (310372) MAIN_APP: Đã gửi: SHELF_1: -434623.00
+[0m
+[0;32mI (310872) MAIN_APP: Đã gửi: SHELF_1: -434354.00
+[0m
+[0;32mI (311372) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (311872) MAIN_APP: Đã gửi: SHELF_1: -434424.00
+[0m
+[0;32mI (312372) MAIN_APP: Đã gửi: SHELF_1: -434331.00
+[0m
+[0;32mI (312872) MAIN_APP: Đã gửi: SHELF_1: -434298.00
+[0m
+[0;32mI (313372) MAIN_APP: Đã gửi: SHELF_1: -434550.00
+[0m
+[0;32mI (313872) MAIN_APP: Đã gửi: SHELF_1: -434832.00
+[0m
+[0;32mI (314372) MAIN_APP: Đã gửi: SHELF_1: -434804.00
+[0m
+[0;32mI (314872) MAIN_APP: Đã gửi: SHELF_1: -434790.00
+[0m
+[0;32mI (315372) MAIN_APP: Đã gửi: SHELF_1: -434647.00
+[0m
+[0;32mI (315872) MAIN_APP: Đã gửi: SHELF_1: -434506.00
+[0m
+[0;32mI (316372) MAIN_APP: Đã gửi: SHELF_1: -434744.00
+[0m
+[0;32mI (316872) MAIN_APP: Đã gửi: SHELF_1: -434817.00
+[0m
+[0;32mI (317372) MAIN_APP: Đã gửi: SHELF_1: -434684.00
+[0m
+[0;32mI (317872) MAIN_APP: Đã gửi: SHELF_1: -434729.00
+[0m
+[0;32mI (318372) MAIN_APP: Đã gửi: SHELF_1: -434672.00
+[0m
+[0;32mI (318872) MAIN_APP: Đã gửi: SHELF_1: -434636.00
+[0m
+[0;32mI (319372) MAIN_APP: Đã gửi: SHELF_1: -434835.00
+[0m
+[0;32mI (319872) MAIN_APP: Đã gửi: SHELF_1: -434615.00
+[0m
+[0;32mI (320372) MAIN_APP: Đã gửi: SHELF_1: -434518.00
+[0m
+[0;32mI (320872) MAIN_APP: Đã gửi: SHELF_1: -434527.00
+[0m
+[0;32mI (321372) MAIN_APP: Đã gửi: SHELF_1: -434657.00
+[0m
+[0;32mI (321872) MAIN_APP: Đã gửi: SHELF_1: -434523.00
+[0m
+[0;32mI (322372) MAIN_APP: Đã gửi: SHELF_1: -434694.00
+[0m
+[0;32mI (322872) MAIN_APP: Đã gửi: SHELF_1: -434591.00
+[0m
+[0;32mI (323372) MAIN_APP: Đã gửi: SHELF_1: -434493.00
+[0m
+[0;32mI (323872) MAIN_APP: Đã gửi: SHELF_1: -434476.00
+[0m
+[0;32mI (324372) MAIN_APP: Đã gửi: SHELF_1: -434481.00
+[0m
+[0;32mI (324872) MAIN_APP: Đã gửi: SHELF_1: -434601.00
+[0m
+[0;32mI (325372) MAIN_APP: Đã gửi: SHELF_1: -434479.00
+[0m
+[0;32mI (325872) MAIN_APP: Đã gửi: SHELF_1: -434485.00
+[0m
+[0;32mI (326372) MAIN_APP: Đã gửi: SHELF_1: -434520.00
+[0m
+[0;32mI (326872) MAIN_APP: Đã gửi: SHELF_1: -434473.00
+[0m
+[0;32mI (327372) MAIN_APP: Đã gửi: SHELF_1: -434857.00
+[0m
+[0;32mI (327872) MAIN_APP: Đã gửi: SHELF_1: -434510.00
+[0m
+[0;32mI (328372) MAIN_APP: Đã gửi: SHELF_1: -434446.00
+[0m
+[0;32mI (328872) MAIN_APP: Đã gửi: SHELF_1: -434578.00
+[0m
+[0;32mI (329372) MAIN_APP: Đã gửi: SHELF_1: -434498.00
+[0m
+[0;32mI (329872) MAIN_APP: Đã gửi: SHELF_1: -434308.00
+[0m
+[0;32mI (330372) MAIN_APP: Đã gửi: SHELF_1: -434318.00
+[0m
+[0;32mI (330872) MAIN_APP: Đã gửi: SHELF_1: -434566.00
+[0m
+[0;32mI (331372) MAIN_APP: Đã gửi: SHELF_1: -434878.00
+[0m
+[0;32mI (331872) MAIN_APP: Đã gửi: SHELF_1: -434625.00
+[0m
+[0;32mI (332372) MAIN_APP: Đã gửi: SHELF_1: -434575.00
+[0m
+[0;32mI (332872) MAIN_APP: Đã gửi: SHELF_1: -434715.00
+[0m
+[0;32mI (333372) MAIN_APP: Đã gửi: SHELF_1: -434839.00
+[0m
+[0;32mI (333872) MAIN_APP: Đã gửi: SHELF_1: -434554.00
+[0m
+[0;32mI (334372) MAIN_APP: Đã gửi: SHELF_1: -434653.00
+[0m
+[0;32mI (334872) MAIN_APP: Đã gửi: SHELF_1: -434709.00
+[0m
+[0;32mI (335372) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (335872) MAIN_APP: Đã gửi: SHELF_1: -434378.00
+[0m
+[0;32mI (336372) MAIN_APP: Đã gửi: SHELF_1: -434357.00
+[0m
+[0;32mI (336872) MAIN_APP: Đã gửi: SHELF_1: -434462.00
+[0m
+[0;32mI (337372) MAIN_APP: Đã gửi: SHELF_1: -434467.00
+[0m
+[0;32mI (337872) MAIN_APP: Đã gửi: SHELF_1: -434469.00
+[0m
+[0;32mI (338372) MAIN_APP: Đã gửi: SHELF_1: -434666.00
+[0m
+[0;32mI (338872) MAIN_APP: Đã gửi: SHELF_1: -434776.00
+[0m
+[0;32mI (339372) MAIN_APP: Đã gửi: SHELF_1: -434646.00
+[0m
+[0;32mI (339872) MAIN_APP: Đã gửi: SHELF_1: -434713.00
+[0m
+[0;32mI (340372) MAIN_APP: Đã gửi: SHELF_1: -434978.00
+[0m
+[0;32mI (340872) MAIN_APP: Đã gửi: SHELF_1: -434748.00
+[0m
+[0;32mI (341372) MAIN_APP: Đã gửi: SHELF_1: -434573.00
+[0m
+[0;32mI (341872) MAIN_APP: Đã gửi: SHELF_1: -434650.00
+[0m
+[0;32mI (342372) MAIN_APP: Đã gửi: SHELF_1: -434377.00
+[0m
+[0;32mI (342872) MAIN_APP: Đã gửi: SHELF_1: -434356.00
+[0m
+[0;32mI (343372) MAIN_APP: Đã gửi: SHELF_1: -434519.00
+[0m
+[0;32mI (343872) MAIN_APP: Đã gửi: SHELF_1: -434411.00
+[0m
+[0;32mI (344372) MAIN_APP: Đã gửi: SHELF_1: -434410.00
+[0m
+[0;32mI (344872) MAIN_APP: Đã gửi: SHELF_1: -434373.00
+[0m
+[0;32mI (345372) MAIN_APP: Đã gửi: SHELF_1: -434327.00
+[0m
+[0;32mI (345872) MAIN_APP: Đã gửi: SHELF_1: -434377.00
+[0m
+[0;32mI (346372) MAIN_APP: Đã gửi: SHELF_1: -434291.00
+[0m
+[0;32mI (346872) MAIN_APP: Đã gửi: SHELF_1: -434309.00
+[0m
+[0;32mI (347372) MAIN_APP: Đã gửi: SHELF_1: -434309.00
+[0m
+[0;32mI (347872) MAIN_APP: Đã gửi: SHELF_1: -434331.00
+[0m
+[0;32mI (348372) MAIN_APP: Đã gửi: SHELF_1: -434387.00
+[0m
+[0;32mI (348872) MAIN_APP: Đã gửi: SHELF_1: -434312.00
+[0m
+[0;32mI (349372) MAIN_APP: Đã gửi: SHELF_1: -434702.00
+[0m
+[0;32mI (349872) MAIN_APP: Đã gửi: SHELF_1: -434363.00
+[0m
+[0;32mI (350372) MAIN_APP: Đã gửi: SHELF_1: -434428.00
+[0m
+[0;32mI (350872) MAIN_APP: Đã gửi: SHELF_1: -434507.00
+[0m
+[0;32mI (351372) MAIN_APP: Đã gửi: SHELF_1: -434362.00
+[0m
+[0;32mI (351872) MAIN_APP: Đã gửi: SHELF_1: -434581.00
+[0m
+[0;32mI (352372) MAIN_APP: Đã gửi: SHELF_1: -434522.00
+[0m
+[0;32mI (352872) MAIN_APP: Đã gửi: SHELF_1: -434511.00
+[0m
+[0;32mI (353372) MAIN_APP: Đã gửi: SHELF_1: -434497.00
+[0m
+[0;32mI (353872) MAIN_APP: Đã gửi: SHELF_1: -434382.00
+[0m
+[0;32mI (354372) MAIN_APP: Đã gửi: SHELF_1: -434427.00
+[0m
+[0;32mI (354872) MAIN_APP: Đã gửi: SHELF_1: -434541.00
+[0m
+[0;32mI (355372) MAIN_APP: Đã gửi: SHELF_1: -434466.00
+[0m
+[0;32mI (355872) MAIN_APP: Đã gửi: SHELF_1: -434370.00
+[0m
+[0;32mI (356372) MAIN_APP: Đã gửi: SHELF_1: -434339.00
+[0m
+[0;32mI (356872) MAIN_APP: Đã gửi: SHELF_1: -434314.00
+[0m
+[0;32mI (357372) MAIN_APP: Đã gửi: SHELF_1: -434385.00
+[0m
+[0;32mI (357872) MAIN_APP: Đã gửi: SHELF_1: -434402.00
+[0m
+[0;32mI (358372) MAIN_APP: Đã gửi: SHELF_1: -434345.00
+[0m
+[0;32mI (358872) MAIN_APP: Đã gửi: SHELF_1: -434413.00
+[0m
+[0;32mI (359372) MAIN_APP: Đã gửi: SHELF_1: -434342.00
+[0m
+[0;32mI (359872) MAIN_APP: Đã gửi: SHELF_1: -434330.00
+[0m
+[0;32mI (360372) MAIN_APP: Đã gửi: SHELF_1: -434414.00
+[0m
+[0;32mI (360872) MAIN_APP: Đã gửi: SHELF_1: -434468.00
+[0m
+[0;32mI (361372) MAIN_APP: Đã gửi: SHELF_1: -434550.00
+[0m
+[0;32mI (361872) MAIN_APP: Đã gửi: SHELF_1: -434417.00
+[0m
+[0;32mI (362372) MAIN_APP: Đã gửi: SHELF_1: -434446.00
+[0m
+[0;32mI (362872) MAIN_APP: Đã gửi: SHELF_1: -434374.00
+[0m
+[0;32mI (363372) MAIN_APP: Đã gửi: SHELF_1: -434427.00
+[0m
+[0;32mI (363872) MAIN_APP: Đã gửi: SHELF_1: -434457.00
+[0m
+[0;32mI (364372) MAIN_APP: Đã gửi: SHELF_1: -434495.00
+[0m
+[0;32mI (364872) MAIN_APP: Đã gửi: SHELF_1: -434409.00
+[0m
+[0;32mI (365372) MAIN_APP: Đã gửi: SHELF_1: -434494.00
+[0m
+[0;32mI (365872) MAIN_APP: Đã gửi: SHELF_1: -434348.00
+[0m
+[0;32mI (366372) MAIN_APP: Đã gửi: SHELF_1: -434446.00
+[0m
+[0;32mI (366872) MAIN_APP: Đã gửi: SHELF_1: -434454.00
+[0m
+[0;32mI (367372) MAIN_APP: Đã gửi: SHELF_1: -434499.00
+[0m
+[0;32mI (367872) MAIN_APP: Đã gửi: SHELF_1: -434451.00
+[0m
+[0;32mI (368372) MAIN_APP: Đã gửi: SHELF_1: -434570.00
+[0m
+[0;32mI (368872) MAIN_APP: Đã gửi: SHELF_1: -434516.00
+[0m
+[0;32mI (369372) MAIN_APP: Đã gửi: SHELF_1: -434552.00
+[0m
+[0;32mI (369872) MAIN_APP: Đã gửi: SHELF_1: -434460.00
+[0m
+[0;32mI (370372) MAIN_APP: Đã gửi: SHELF_1: -434368.00
+[0m
+[0;32mI (370872) MAIN_APP: Đã gửi: SHELF_1: -434514.00
+[0m
+[0;32mI (371372) MAIN_APP: Đã gửi: SHELF_1: -434587.00
+[0m
+[0;32mI (371872) MAIN_APP: Đã gửi: SHELF_1: -434553.00
+[0m
+[0;32mI (372372) MAIN_APP: Đã gửi: SHELF_1: -434436.00
+[0m
+[0;32mI (372872) MAIN_APP: Đã gửi: SHELF_1: -434338.00
+[0m
+[0;32mI (373372) MAIN_APP: Đã gửi: SHELF_1: -434348.00
+[0m
+[0;32mI (373872) MAIN_APP: Đã gửi: SHELF_1: -434405.00
+[0m
+[0;32mI (374372) MAIN_APP: Đã gửi: SHELF_1: -434577.00
+[0m
+[0;32mI (374872) MAIN_APP: Đã gửi: SHELF_1: -434484.00
+[0m
+[0;32mI (375372) MAIN_APP: Đã gửi: SHELF_1: -434604.00
+[0m
+[0;32mI (375872) MAIN_APP: Đã gửi: SHELF_1: -434648.00
+[0m
+[0;32mI (376372) MAIN_APP: Đã gửi: SHELF_1: -434672.00
+[0m
+[0;32mI (376872) MAIN_APP: Đã gửi: SHELF_1: -434597.00
+[0m
+[0;32mI (377372) MAIN_APP: Đã gửi: SHELF_1: -434431.00
+[0m
+[0;32mI (377872) MAIN_APP: Đã gửi: SHELF_1: -434485.00
+[0m
+[0;32mI (378372) MAIN_APP: Đã gửi: SHELF_1: -434456.00
+[0m
+[0;32mI (378872) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (379372) MAIN_APP: Đã gửi: SHELF_1: -434617.00
+[0m
+[0;32mI (379872) MAIN_APP: Đã gửi: SHELF_1: -434454.00
+[0m
+[0;32mI (380372) MAIN_APP: Đã gửi: SHELF_1: -434606.00
+[0m
+[0;32mI (380872) MAIN_APP: Đã gửi: SHELF_1: -434657.00
+[0m
+[0;32mI (381372) MAIN_APP: Đã gửi: SHELF_1: -434719.00
+[0m
+[0;32mI (381872) MAIN_APP: Đã gửi: SHELF_1: -434481.00
+[0m
+[0;32mI (382372) MAIN_APP: Đã gửi: SHELF_1: -434711.00
+[0m
+[0;32mI (382872) MAIN_APP: Đã gửi: SHELF_1: -434565.00
+[0m
+[0;32mI (383372) MAIN_APP: Đã gửi: SHELF_1: -434568.00
+[0m
+[0;32mI (383872) MAIN_APP: Đã gửi: SHELF_1: -434486.00
+[0m
+[0;32mI (384372) MAIN_APP: Đã gửi: SHELF_1: -434435.00
+[0m
+[0;32mI (384872) MAIN_APP: Đã gửi: SHELF_1: -434695.00
+[0m
+[0;32mI (385372) MAIN_APP: Đã gửi: SHELF_1: -434541.00
+[0m
+[0;32mI (385872) MAIN_APP: Đã gửi: SHELF_1: -434776.00
+[0m
+[0;32mI (386372) MAIN_APP: Đã gửi: SHELF_1: -434891.00
+[0m
+[0;32mI (386872) MAIN_APP: Đã gửi: SHELF_1: -434494.00
+[0m
+[0;32mI (387372) MAIN_APP: Đã gửi: SHELF_1: -434726.00
+[0m
+[0;32mI (387872) MAIN_APP: Đã gửi: SHELF_1: -434320.00
+[0m
+[0;32mI (388372) MAIN_APP: Đã gửi: SHELF_1: -434379.00
+[0m
+[0;32mI (388872) MAIN_APP: Đã gửi: SHELF_1: -434388.00
+[0m
+[0;32mI (389372) MAIN_APP: Đã gửi: SHELF_1: -434342.00
+[0m
+[0;32mI (389872) MAIN_APP: Đã gửi: SHELF_1: -434360.00
+[0m
+[0;32mI (390372) MAIN_APP: Đã gửi: SHELF_1: -434394.00
+[0m
+[0;32mI (390872) MAIN_APP: Đã gửi: SHELF_1: -434371.00
+[0m
+[0;32mI (391372) MAIN_APP: Đã gửi: SHELF_1: -434508.00
+[0m
+[0;32mI (391872) MAIN_APP: Đã gửi: SHELF_1: -434623.00
+[0m
+[0;32mI (392372) MAIN_APP: Đã gửi: SHELF_1: -434709.00
+[0m
+[0;32mI (392872) MAIN_APP: Đã gửi: SHELF_1: -435216.00
+[0m
+[0;32mI (393372) MAIN_APP: Đã gửi: SHELF_1: -434655.00
+[0m
+[0;32mI (393872) MAIN_APP: Đã gửi: SHELF_1: -434975.00
+[0m
+[0;32mI (394372) MAIN_APP: Đã gửi: SHELF_1: -434665.00
+[0m
+[0;32mI (394872) MAIN_APP: Đã gửi: SHELF_1: -434874.00
+[0m
+[0;32mI (395372) MAIN_APP: Đã gửi: SHELF_1: -434643.00
+[0m
+[0;32mI (395872) MAIN_APP: Đã gửi: SHELF_1: -434507.00
+[0m
+[0;32mI (396372) MAIN_APP: Đã gửi: SHELF_1: -434485.00
+[0m
+[0;32mI (396872) MAIN_APP: Đã gửi: SHELF_1: -435128.00
+[0m
+[0;32mI (397372) MAIN_APP: Đã gửi: SHELF_1: -434577.00
+[0m
+[0;32mI (397872) MAIN_APP: Đã gửi: SHELF_1: -434513.00
+[0m
+[0;32mI (398372) MAIN_APP: Đã gửi: SHELF_1: -434673.00
+[0m
+[0;32mI (398872) MAIN_APP: Đã gửi: SHELF_1: -434724.00
+[0m
+[0;32mI (399372) MAIN_APP: Đã gửi: SHELF_1: -434461.00
+[0m
+[0;32mI (399872) MAIN_APP: Đã gửi: SHELF_1: -434567.00
+[0m
+[0;32mI (400372) MAIN_APP: Đã gửi: SHELF_1: -434457.00
+[0m
+[0;32mI (400872) MAIN_APP: Đã gửi: SHELF_1: -434393.00
+[0m
+[0;32mI (401372) MAIN_APP: Đã gửi: SHELF_1: -434454.00
+[0m
+[0;32mI (401872) MAIN_APP: Đã gửi: SHELF_1: -434388.00
+[0m
+[0;32mI (402372) MAIN_APP: Đã gửi: SHELF_1: -434510.00
+[0m
+[0;32mI (402872) MAIN_APP: Đã gửi: SHELF_1: -434409.00
+[0m
+[0;32mI (403372) MAIN_APP: Đã gửi: SHELF_1: -434561.00
+[0m
+[0;32mI (403872) MAIN_APP: Đã gửi: SHELF_1: -434483.00
+[0m
+[0;32mI (404372) MAIN_APP: Đã gửi: SHELF_1: -434499.00
+[0m
+[0;32mI (404872) MAIN_APP: Đã gửi: SHELF_1: -434709.00
+[0m
+[0;32mI (405372) MAIN_APP: Đã gửi: SHELF_1: -434448.00
+[0m
+[0;32mI (405872) MAIN_APP: Đã gửi: SHELF_1: -434641.00
+[0m
+[0;32mI (406372) MAIN_APP: Đã gửi: SHELF_1: -434464.00
+[0m
+[0;32mI (406872) MAIN_APP: Đã gửi: SHELF_1: -434506.00
+[0m
+[0;32mI (407372) MAIN_APP: Đã gửi: SHELF_1: -434506.00
+[0m
+[0;32mI (407872) MAIN_APP: Đã gửi: SHELF_1: -434640.00
+[0m
+[0;32mI (408372) MAIN_APP: Đã gửi: SHELF_1: -434489.00
+[0m
+[0;32mI (408872) MAIN_APP: Đã gửi: SHELF_1: -434483.00
+[0m
+[0;32mI (409372) MAIN_APP: Đã gửi: SHELF_1: -434393.00
+[0m
+[0;32mI (409872) MAIN_APP: Đã gửi: SHELF_1: -434499.00
+[0m
+[0;32mI (410372) MAIN_APP: Đã gửi: SHELF_1: -434692.00
+[0m
+[0;32mI (410872) MAIN_APP: Đã gửi: SHELF_1: -434292.00
+[0m
+[0;32mI (411372) MAIN_APP: Đã gửi: SHELF_1: -434518.00
+[0m
+[0;32mI (411872) MAIN_APP: Đã gửi: SHELF_1: -434434.00
+[0m
+[0;32mI (412372) MAIN_APP: Đã gửi: SHELF_1: -434788.00
+[0m
+[0;32mI (412872) MAIN_APP: Đã gửi: SHELF_1: -434684.00
+[0m
+[0;32mI (413372) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (413872) MAIN_APP: Đã gửi: SHELF_1: -434422.00
+[0m
+[0;32mI (414372) MAIN_APP: Đã gửi: SHELF_1: -434458.00
+[0m
+[0;32mI (414872) MAIN_APP: Đã gửi: SHELF_1: -434507.00
+[0m
+[0;32mI (415372) MAIN_APP: Đã gửi: SHELF_1: -434347.00
+[0m
+[0;32mI (415872) MAIN_APP: Đã gửi: SHELF_1: -434479.00
+[0m
+[0;32mI (416372) MAIN_APP: Đã gửi: SHELF_1: -434549.00
+[0m
+[0;32mI (416872) MAIN_APP: Đã gửi: SHELF_1: -434459.00
+[0m
+[0;32mI (417372) MAIN_APP: Đã gửi: SHELF_1: -434547.00
+[0m
+[0;32mI (417872) MAIN_APP: Đã gửi: SHELF_1: -434414.00
+[0m
+[0;32mI (418372) MAIN_APP: Đã gửi: SHELF_1: -434504.00
+[0m
+[0;32mI (418872) MAIN_APP: Đã gửi: SHELF_1: -434499.00
+[0m
+[0;32mI (419372) MAIN_APP: Đã gửi: SHELF_1: -434512.00
+[0m
+[0;32mI (419872) MAIN_APP: Đã gửi: SHELF_1: -434657.00
+[0m
+[0;32mI (420372) MAIN_APP: Đã gửi: SHELF_1: -434690.00
+[0m
+[0;32mI (420872) MAIN_APP: Đã gửi: SHELF_1: -434743.00
+[0m
+[0;32mI (421372) MAIN_APP: Đã gửi: SHELF_1: -434723.00
+[0m
+[0;32mI (421872) MAIN_APP: Đã gửi: SHELF_1: -434486.00
+[0m
+[0;32mI (422372) MAIN_APP: Đã gửi: SHELF_1: -434556.00
+[0m
+[0;32mI (422872) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (423372) MAIN_APP: Đã gửi: SHELF_1: -434649.00
+[0m
+[0;32mI (423872) MAIN_APP: Đã gửi: SHELF_1: -434522.00
+[0m
+[0;32mI (424372) MAIN_APP: Đã gửi: SHELF_1: -434646.00
+[0m
+[0;32mI (424872) MAIN_APP: Đã gửi: SHELF_1: -434505.00
+[0m
+[0;32mI (425372) MAIN_APP: Đã gửi: SHELF_1: -434557.00
+[0m
+[0;32mI (425872) MAIN_APP: Đã gửi: SHELF_1: -434647.00
+[0m
+[0;32mI (426372) MAIN_APP: Đã gửi: SHELF_1: -434406.00
+[0m
+[0;32mI (426872) MAIN_APP: Đã gửi: SHELF_1: -434296.00
+[0m
+[0;32mI (427372) MAIN_APP: Đã gửi: SHELF_1: -434406.00
+[0m
+[0;32mI (427872) MAIN_APP: Đã gửi: SHELF_1: -434407.00
+[0m
+[0;32mI (428372) MAIN_APP: Đã gửi: SHELF_1: -434314.00
+[0m
+[0;32mI (428872) MAIN_APP: Đã gửi: SHELF_1: -434502.00
+[0m
+[0;32mI (429372) MAIN_APP: Đã gửi: SHELF_1: -434577.00
+[0m
+[0;32mI (429872) MAIN_APP: Đã gửi: SHELF_1: -434530.00
+[0m
+[0;32mI (430372) MAIN_APP: Đã gửi: SHELF_1: -434505.00
+[0m
+[0;32mI (430872) MAIN_APP: Đã gửi: SHELF_1: -434678.00
+[0m
+[0;32mI (431372) MAIN_APP: Đã gửi: SHELF_1: -434688.00
+[0m
+[0;32mI (431872) MAIN_APP: Đã gửi: SHELF_1: -434693.00
+[0m
+[0;32mI (432372) MAIN_APP: Đã gửi: SHELF_1: -434854.00
+[0m
+[0;32mI (432872) MAIN_APP: Đã gửi: SHELF_1: -434825.00
+[0m
+[0;32mI (433372) MAIN_APP: Đã gửi: SHELF_1: -434580.00
+[0m
+[0;32mI (433872) MAIN_APP: Đã gửi: SHELF_1: -434719.00
+[0m
+[0;32mI (434372) MAIN_APP: Đã gửi: SHELF_1: -434653.00
+[0m
+[0;32mI (434872) MAIN_APP: Đã gửi: SHELF_1: -434780.00
+[0m
+[0;32mI (435372) MAIN_APP: Đã gửi: SHELF_1: -434847.00
+[0m
+[0;32mI (435872) MAIN_APP: Đã gửi: SHELF_1: -434906.00
+[0m
+[0;32mI (436372) MAIN_APP: Đã gửi: SHELF_1: -434923.00
+[0m
+[0;32mI (436872) MAIN_APP: Đã gửi: SHELF_1: -434664.00
+[0m
+[0;32mI (437372) MAIN_APP: Đã gửi: SHELF_1: -434712.00
+[0m
+[0;32mI (437872) MAIN_APP: Đã gửi: SHELF_1: -434572.00
+[0m
+[0;32mI (438372) MAIN_APP: Đã gửi: SHELF_1: -434716.00
+[0m
+[0;32mI (438872) MAIN_APP: Đã gửi: SHELF_1: -434569.00
+[0m
+[0;32mI (439372) MAIN_APP: Đã gửi: SHELF_1: -434537.00
+[0m
+[0;32mI (439872) MAIN_APP: Đã gửi: SHELF_1: -434692.00
+[0m
+[0;32mI (440372) MAIN_APP: Đã gửi: SHELF_1: -434549.00
+[0m
+[0;32mI (440872) MAIN_APP: Đã gửi: SHELF_1: -434555.00
+[0m
+[0;32mI (441372) MAIN_APP: Đã gửi: SHELF_1: -434436.00
+[0m
+[0;32mI (441872) MAIN_APP: Đã gửi: SHELF_1: -434375.00
+[0m
+[0;32mI (442372) MAIN_APP: Đã gửi: SHELF_1: -434356.00
+[0m
+[0;32mI (442872) MAIN_APP: Đã gửi: SHELF_1: -434356.00
+[0m
+[0;32mI (443372) MAIN_APP: Đã gửi: SHELF_1: -434660.00
+[0m
+[0;32mI (443872) MAIN_APP: Đã gửi: SHELF_1: -434342.00
+[0m
+[0;32mI (444372) MAIN_APP: Đã gửi: SHELF_1: -434591.00
+[0m
+[0;32mI (444872) MAIN_APP: Đã gửi: SHELF_1: -434457.00
+[0m
+[0;32mI (445372) MAIN_APP: Đã gửi: SHELF_1: -434629.00
+[0m
+[0;32mI (445872) MAIN_APP: Đã gửi: SHELF_1: -434405.00
+[0m
+[0;32mI (446372) MAIN_APP: Đã gửi: SHELF_1: -434558.00
+[0m
+[0;32mI (446872) MAIN_APP: Đã gửi: SHELF_1: -434436.00
+[0m
+[0;32mI (447372) MAIN_APP: Đã gửi: SHELF_1: -434593.00
+[0m
+[0;32mI (447872) MAIN_APP: Đã gửi: SHELF_1: -434587.00
+[0m
+[0;32mI (448372) MAIN_APP: Đã gửi: SHELF_1: -434530.00
+[0m
+[0;32mI (448872) MAIN_APP: Đã gửi: SHELF_1: -434345.00
+[0m
+[0;32mI (449372) MAIN_APP: Đã gửi: SHELF_1: -434312.00
+[0m
+[0;32mI (449872) MAIN_APP: Đã gửi: SHELF_1: -434363.00
+[0m
+[0;32mI (450372) MAIN_APP: Đã gửi: SHELF_1: -434282.00
+[0m
+[0;32mI (450872) MAIN_APP: Đã gửi: SHELF_1: -434602.00
+[0m
+[0;32mI (451372) MAIN_APP: Đã gửi: SHELF_1: -434397.00
+[0m
+[0;32mI (451872) MAIN_APP: Đã gửi: SHELF_1: -434349.00
+[0m
+[0;32mI (452372) MAIN_APP: Đã gửi: SHELF_1: -434409.00
+[0m
+[0;32mI (452872) MAIN_APP: Đã gửi: SHELF_1: -434344.00
+[0m
+[0;32mI (453372) MAIN_APP: Đã gửi: SHELF_1: -434359.00
+[0m
+[0;32mI (453872) MAIN_APP: Đã gửi: SHELF_1: -434395.00
+[0m
+[0;32mI (454372) MAIN_APP: Đã gửi: SHELF_1: -434310.00
+[0m
+[0;32mI (454872) MAIN_APP: Đã gửi: SHELF_1: -434352.00
+[0m
+[0;32mI (455372) MAIN_APP: Đã gửi: SHELF_1: -434340.00
+[0m
+[0;32mI (455872) MAIN_APP: Đã gửi: SHELF_1: -434360.00
+[0m
+[0;32mI (456372) MAIN_APP: Đã gửi: SHELF_1: -434430.00
+[0m
+[0;32mI (456872) MAIN_APP: Đã gửi: SHELF_1: -434287.00
+[0m
+[0;32mI (457372) MAIN_APP: Đã gửi: SHELF_1: -434357.00
+[0m
+[0;32mI (457872) MAIN_APP: Đã gửi: SHELF_1: -434563.00
+[0m
+[0;32mI (458372) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (458872) MAIN_APP: Đã gửi: SHELF_1: -434347.00
+[0m
+[0;32mI (459372) MAIN_APP: Đã gửi: SHELF_1: -434322.00
+[0m
+[0;32mI (459872) MAIN_APP: Đã gửi: SHELF_1: -434406.00
+[0m
+[0;32mI (460372) MAIN_APP: Đã gửi: SHELF_1: -434226.00
+[0m
+[0;32mI (460872) MAIN_APP: Đã gửi: SHELF_1: -434340.00
+[0m
+[0;32mI (461372) MAIN_APP: Đã gửi: SHELF_1: -434416.00
+[0m
+[0;32mI (461872) MAIN_APP: Đã gửi: SHELF_1: -434364.00
+[0m
+[0;32mI (462372) MAIN_APP: Đã gửi: SHELF_1: -434340.00
+[0m
+[0;32mI (462872) MAIN_APP: Đã gửi: SHELF_1: -434388.00
+[0m
+[0;32mI (463372) MAIN_APP: Đã gửi: SHELF_1: -434371.00
+[0m
+[0;32mI (463872) MAIN_APP: Đã gửi: SHELF_1: -434361.00
+[0m
+[0;32mI (464372) MAIN_APP: Đã gửi: SHELF_1: -434340.00
+[0m
+[0;32mI (464872) MAIN_APP: Đã gửi: SHELF_1: -434359.00
+[0m
+[0;32mI (465372) MAIN_APP: Đã gửi: SHELF_1: -434331.00
+[0m
+[0;32mI (465872) MAIN_APP: Đã gửi: SHELF_1: -434230.00
+[0m
+[0;32mI (466372) MAIN_APP: Đã gửi: SHELF_1: -434290.00
+[0m
+[0;32mI (466872) MAIN_APP: Đã gửi: SHELF_1: -434333.00
+[0m
+[0;32mI (467372) MAIN_APP: Đã gửi: SHELF_1: -434301.00
+[0m
+[0;32mI (467872) MAIN_APP: Đã gửi: SHELF_1: -434400.00
+[0m
+[0;32mI (468372) MAIN_APP: Đã gửi: SHELF_1: -434359.00
+[0m
+[0;32mI (468872) MAIN_APP: Đã gửi: SHELF_1: -434600.00
+[0m
+[0;32mI (469372) MAIN_APP: Đã gửi: SHELF_1: -434356.00
+[0m
+[0;32mI (469872) MAIN_APP: Đã gửi: SHELF_1: -434530.00
+[0m
+[0;32mI (470372) MAIN_APP: Đã gửi: SHELF_1: -434350.00
+[0m
+[0;32mI (470872) MAIN_APP: Đã gửi: SHELF_1: -434454.00
+[0m
+[0;32mI (471372) MAIN_APP: Đã gửi: SHELF_1: -434368.00
+[0m
+[0;32mI (471872) MAIN_APP: Đã gửi: SHELF_1: -434597.00
+[0m
+[0;32mI (472372) MAIN_APP: Đã gửi: SHELF_1: -434617.00
+[0m
+[0;32mI (472872) MAIN_APP: Đã gửi: SHELF_1: -434424.00
+[0m
+[0;32mI (473372) MAIN_APP: Đã gửi: SHELF_1: -434345.00
+[0m
+[0;32mI (473872) MAIN_APP: Đã gửi: SHELF_1: -434307.00
+[0m
+[0;32mI (474372) MAIN_APP: Đã gửi: SHELF_1: -434298.00
+[0m
+[0;32mI (474872) MAIN_APP: Đã gửi: SHELF_1: -434327.00
+[0m
+[0;32mI (475372) MAIN_APP: Đã gửi: SHELF_1: -434382.00
+[0m
+[0;32mI (475872) MAIN_APP: Đã gửi: SHELF_1: -434461.00
+[0m
+[0;32mI (476372) MAIN_APP: Đã gửi: SHELF_1: -434378.00
+[0m
+[0;32mI (476872) MAIN_APP: Đã gửi: SHELF_1: -434430.00
+[0m
+[0;32mI (477372) MAIN_APP: Đã gửi: SHELF_1: -434346.00
+[0m
+[0;32mI (477872) MAIN_APP: Đã gửi: SHELF_1: -434570.00
+[0m
+[0;32mI (478372) MAIN_APP: Đã gửi: SHELF_1: -434742.00
+[0m
+[0;32mI (478872) MAIN_APP: Đã gửi: SHELF_1: -434581.00
+[0m
+[0;32mI (479372) MAIN_APP: Đã gửi: SHELF_1: -434605.00
+[0m
+[0;32mI (479872) MAIN_APP: Đã gửi: SHELF_1: -434481.00
+[0m
+[0;32mI (480372) MAIN_APP: Đã gửi: SHELF_1: -434437.00
+[0m
+[0;32mI (480872) MAIN_APP: Đã gửi: SHELF_1: -434405.00
+[0m
+[0;32mI (481372) MAIN_APP: Đã gửi: SHELF_1: -434464.00
+[0m
+[0;32mI (481872) MAIN_APP: Đã gửi: SHELF_1: -434454.00
+[0m
+[0;32mI (482372) MAIN_APP: Đã gửi: SHELF_1: -434324.00
+[0m
+[0;32mI (482872) MAIN_APP: Đã gửi: SHELF_1: -434405.00
+[0m
+[0;32mI (483372) MAIN_APP: Đã gửi: SHELF_1: -434356.00
+[0m
+[0;32mI (483872) MAIN_APP: Đã gửi: SHELF_1: -434349.00
+[0m
+[0;32mI (484372) MAIN_APP: Đã gửi: SHELF_1: -434397.00
+[0m
+[0;32mI (484872) MAIN_APP: Đã gửi: SHELF_1: -434403.00
+[0m
+[0;32mI (485372) MAIN_APP: Đã gửi: SHELF_1: -434558.00
+[0m
+[0;32mI (485872) MAIN_APP: Đã gửi: SHELF_1: -434546.00
+[0m
+[0;32mI (486372) MAIN_APP: Đã gửi: SHELF_1: -434478.00
+[0m
+[0;32mI (486872) MAIN_APP: Đã gửi: SHELF_1: -434521.00
+[0m
+[0;32mI (487372) MAIN_APP: Đã gửi: SHELF_1: -434404.00
+[0m
+[0;32mI (487872) MAIN_APP: Đã gửi: SHELF_1: -434398.00
+[0m
+[0;32mI (488372) MAIN_APP: Đã gửi: SHELF_1: -434572.00
+[0m
+[0;32mI (488872) MAIN_APP: Đã gửi: SHELF_1: -434600.00
+[0m
+[0;32mI (489372) MAIN_APP: Đã gửi: SHELF_1: -434481.00
+[0m
+[0;32mI (489872) MAIN_APP: Đã gửi: SHELF_1: -434425.00
+[0m
+[0;32mI (490372) MAIN_APP: Đã gửi: SHELF_1: -434404.00
+[0m
+[0;32mI (490872) MAIN_APP: Đã gửi: SHELF_1: -434337.00
+[0m
+[0;32mI (491372) MAIN_APP: Đã gửi: SHELF_1: -434342.00
+[0m
+[0;32mI (491872) MAIN_APP: Đã gửi: SHELF_1: -434304.00
+[0m
+[0;32mI (492372) MAIN_APP: Đã gửi: SHELF_1: -434347.00
+[0m
+[0;32mI (492872) MAIN_APP: Đã gửi: SHELF_1: -434471.00
+[0m
+[0;32mI (493372) MAIN_APP: Đã gửi: SHELF_1: -434522.00
+[0m
+[0;32mI (493872) MAIN_APP: Đã gửi: SHELF_1: -434362.00
+[0m
+[0;32mI (494372) MAIN_APP: Đã gửi: SHELF_1: -434475.00
+[0m
+[0;32mI (494872) MAIN_APP: Đã gửi: SHELF_1: -434408.00
+[0m
+[0;32mI (495372) MAIN_APP: Đã gửi: SHELF_1: -434419.00
+[0m
+[0;32mI (495872) MAIN_APP: Đã gửi: SHELF_1: -434377.00
+[0m
+[0;32mI (496372) MAIN_APP: Đã gửi: SHELF_1: -434373.00
+[0m
+[0;32mI (496872) MAIN_APP: Đã gửi: SHELF_1: -434333.00
+[0m
+[0;32mI (497372) MAIN_APP: Đã gửi: SHELF_1: -434342.00
+[0m
+[0;32mI (497872) MAIN_APP: Đã gửi: SHELF_1: -434473.00
+[0m
+[0;32mI (498372) MAIN_APP: Đã gửi: SHELF_1: -434333.00
+[0m
+[0;32mI (498872) MAIN_APP: Đã gửi: SHELF_1: -434558.00
+[0m
+[0;32mI (499372) MAIN_APP: Đã gửi: SHELF_1: -434592.00
+[0m
+[0;32mI (499872) MAIN_APP: Đã gửi: SHELF_1: -434661.00
+[0m
+[0;32mI (500372) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (500872) MAIN_APP: Đã gửi: SHELF_1: -434614.00
+[0m
+[0;32mI (501372) MAIN_APP: Đã gửi: SHELF_1: -434531.00
+[0m
+[0;32mI (501872) MAIN_APP: Đã gửi: SHELF_1: -434942.00
+[0m
+[0;32mI (502372) MAIN_APP: Đã gửi: SHELF_1: -434624.00
+[0m
+[0;32mI (502872) MAIN_APP: Đã gửi: SHELF_1: -434701.00
+[0m
+[0;32mI (503372) MAIN_APP: Đã gửi: SHELF_1: -434522.00
+[0m
+[0;32mI (503872) MAIN_APP: Đã gửi: SHELF_1: -434369.00
+[0m
+[0;32mI (504372) MAIN_APP: Đã gửi: SHELF_1: -434415.00
+[0m
+[0;32mI (504872) MAIN_APP: Đã gửi: SHELF_1: -434621.00
+[0m
+[0;32mI (505372) MAIN_APP: Đã gửi: SHELF_1: -434502.00
+[0m
+[0;32mI (505872) MAIN_APP: Đã gửi: SHELF_1: -434407.00
+[0m
+[0;32mI (506372) MAIN_APP: Đã gửi: SHELF_1: -434423.00
+[0m
+[0;32mI (506872) MAIN_APP: Đã gửi: SHELF_1: -434382.00
+[0m
+[0;32mI (507372) MAIN_APP: Đã gửi: SHELF_1: -434352.00
+[0m
+[0;32mI (507872) MAIN_APP: Đã gửi: SHELF_1: -434373.00
+[0m
+[0;32mI (508372) MAIN_APP: Đã gửi: SHELF_1: -434484.00
+[0m
+[0;32mI (508872) MAIN_APP: Đã gửi: SHELF_1: -434374.00
+[0m
+[0;32mI (509372) MAIN_APP: Đã gửi: SHELF_1: -434550.00
+[0m
+[0;32mI (509872) MAIN_APP: Đã gửi: SHELF_1: -434356.00
+[0m
+[0;32mI (510372) MAIN_APP: Đã gửi: SHELF_1: -434418.00
+[0m
+[0;32mI (510872) MAIN_APP: Đã gửi: SHELF_1: -434383.00
+[0m
+[0;32mI (511372) MAIN_APP: Đã gửi: SHELF_1: -434315.00
+[0m
+[0;32mI (511872) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (512372) MAIN_APP: Đã gửi: SHELF_1: -434351.00
+[0m
+[0;32mI (512872) MAIN_APP: Đã gửi: SHELF_1: -434411.00
+[0m
+[0;32mI (513372) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (513872) MAIN_APP: Đã gửi: SHELF_1: -434400.00
+[0m
+[0;32mI (514372) MAIN_APP: Đã gửi: SHELF_1: -434335.00
+[0m
+[0;32mI (514872) MAIN_APP: Đã gửi: SHELF_1: -434699.00
+[0m
+[0;32mI (515372) MAIN_APP: Đã gửi: SHELF_1: -434428.00
+[0m
+[0;32mI (515872) MAIN_APP: Đã gửi: SHELF_1: -434397.00
+[0m
+[0;32mI (516372) MAIN_APP: Đã gửi: SHELF_1: -434323.00
+[0m
+[0;32mI (516872) MAIN_APP: Đã gửi: SHELF_1: -434486.00
+[0m
+[0;32mI (517372) MAIN_APP: Đã gửi: SHELF_1: -434345.00
+[0m
+[0;32mI (517872) MAIN_APP: Đã gửi: SHELF_1: -434379.00
+[0m
+[0;32mI (518372) MAIN_APP: Đã gửi: SHELF_1: -434348.00
+[0m
+[0;32mI (518872) MAIN_APP: Đã gửi: SHELF_1: -434312.00
+[0m
+[0;32mI (519372) MAIN_APP: Đã gửi: SHELF_1: -434330.00
+[0m
+[0;32mI (519872) MAIN_APP: Đã gửi: SHELF_1: -434308.00
+[0m
+[0;32mI (520372) MAIN_APP: Đã gửi: SHELF_1: -434436.00
+[0m
+[0;32mI (520872) MAIN_APP: Đã gửi: SHELF_1: -434329.00
+[0m
+[0;32mI (521372) MAIN_APP: Đã gửi: SHELF_1: -434341.00
+[0m
+[0;32mI (521872) MAIN_APP: Đã gửi: SHELF_1: -434372.00
+[0m
+[0;32mI (522372) MAIN_APP: Đã gửi: SHELF_1: -434335.00
+[0m
+[0;32mI (522872) MAIN_APP: Đã gửi: SHELF_1: -434333.00
+[0m
+[0;32mI (523372) MAIN_APP: Đã gửi: SHELF_1: -434296.00
+[0m
+[0;32mI (523872) MAIN_APP: Đã gửi: SHELF_1: -434315.00
+[0m
+[0;32mI (524372) MAIN_APP: Đã gửi: SHELF_1: -434345.00
+[0m
+[0;32mI (524872) MAIN_APP: Đã gửi: SHELF_1: -434285.00
+[0m
+[0;32mI (525372) MAIN_APP: Đã gửi: SHELF_1: -434411.00
+[0m
+[0;32mI (525872) MAIN_APP: Đã gửi: SHELF_1: -434298.00
+[0m
+[0;32mI (526372) MAIN_APP: Đã gửi: SHELF_1: -434344.00
+[0m
+[0;32mI (526872) MAIN_APP: Đã gửi: SHELF_1: -434465.00
+[0m
+[0;32mI (527372) MAIN_APP: Đã gửi: SHELF_1: -434354.00
+[0m
+[0;32mI (527872) MAIN_APP: Đã gửi: SHELF_1: -434609.00
+[0m
+[0;32mI (528372) MAIN_APP: Đã gửi: SHELF_1: -434510.00
+[0m
+[0;32mI (528872) MAIN_APP: Đã gửi: SHELF_1: -434439.00
+[0m
+[0;32mI (529372) MAIN_APP: Đã gửi: SHELF_1: -434446.00
+[0m
+[0;32mI (529872) MAIN_APP: Đã gửi: SHELF_1: -434676.00
+[0m
+[0;32mI (530372) MAIN_APP: Đã gửi: SHELF_1: -434766.00
+[0m
+[0;32mI (530872) MAIN_APP: Đã gửi: SHELF_1: -434789.00
+[0m
+[0;32mI (531372) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (531872) MAIN_APP: Đã gửi: SHELF_1: -434528.00
+[0m
+[0;32mI (532372) MAIN_APP: Đã gửi: SHELF_1: -434450.00
+[0m
+[0;32mI (532872) MAIN_APP: Đã gửi: SHELF_1: -434405.00
+[0m
+[0;32mI (533372) MAIN_APP: Đã gửi: SHELF_1: -434444.00
+[0m
+[0;32mI (533872) MAIN_APP: Đã gửi: SHELF_1: -434534.00
+[0m
+[0;32mI (534372) MAIN_APP: Đã gửi: SHELF_1: -434411.00
+[0m
+[0;32mI (534872) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (535372) MAIN_APP: Đã gửi: SHELF_1: -434354.00
+[0m
+[0;32mI (535872) MAIN_APP: Đã gửi: SHELF_1: -434355.00
+[0m
+[0;32mI (536372) MAIN_APP: Đã gửi: SHELF_1: -434373.00
+[0m
+[0;32mI (536872) MAIN_APP: Đã gửi: SHELF_1: -434380.00
+[0m
+[0;32mI (537372) MAIN_APP: Đã gửi: SHELF_1: -434637.00
+[0m
+[0;32mI (537872) MAIN_APP: Đã gửi: SHELF_1: -434571.00
+[0m
+[0;32mI (538372) MAIN_APP: Đã gửi: SHELF_1: -434433.00
+[0m
+[0;32mI (538872) MAIN_APP: Đã gửi: SHELF_1: -434634.00
+[0m
+[0;32mI (539372) MAIN_APP: Đã gửi: SHELF_1: -434529.00
+[0m
+[0;32mI (539872) MAIN_APP: Đã gửi: SHELF_1: -434516.00
+[0m
+[0;32mI (540372) MAIN_APP: Đã gửi: SHELF_1: -434797.00
+[0m
+[0;32mI (540872) MAIN_APP: Đã gửi: SHELF_1: -434449.00
+[0m
+[0;32mI (541372) MAIN_APP: Đã gửi: SHELF_1: -434431.00
+[0m
+[0;32mI (541872) MAIN_APP: Đã gửi: SHELF_1: -434557.00
+[0m
+[0;32mI (542372) MAIN_APP: Đã gửi: SHELF_1: -434377.00
+[0m
+[0;32mI (542872) MAIN_APP: Đã gửi: SHELF_1: -434443.00
+[0m
+[0;32mI (543372) MAIN_APP: Đã gửi: SHELF_1: -434361.00
+[0m
+[0;32mI (543872) MAIN_APP: Đã gửi: SHELF_1: -434407.00
+[0m
+[0;32mI (544372) MAIN_APP: Đã gửi: SHELF_1: -434476.00
+[0m
+[0;32mI (544872) MAIN_APP: Đã gửi: SHELF_1: -434505.00
+[0m
+[0;32mI (545372) MAIN_APP: Đã gửi: SHELF_1: -434438.00
+[0m
+[0;32mI (545872) MAIN_APP: Đã gửi: SHELF_1: -434556.00
+[0m
+[0;32mI (546372) MAIN_APP: Đã gửi: SHELF_1: -434411.00
+[0m
+[0;32mI (546872) MAIN_APP: Đã gửi: SHELF_1: -434362.00
+[0m
+[0;32mI (547372) MAIN_APP: Đã gửi: SHELF_1: -434464.00
+[0m
+[0;32mI (547872) MAIN_APP: Đã gửi: SHELF_1: -434421.00
+[0m
+[0;32mI (548372) MAIN_APP: Đã gửi: SHELF_1: -434497.00
+[0m
+[0;32mI (548872) MAIN_APP: Đã gửi: SHELF_1: -434317.00
+[0m
+[0;32mI (549372) MAIN_APP: Đã gửi: SHELF_1: -434693.00
+[0m
+[0;32mI (549872) MAIN_APP: Đã gửi: SHELF_1: -434600.00
+[0m
+[0;32mI (550372) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (550872) MAIN_APP: Đã gửi: SHELF_1: -434802.00
+[0m
+[0;32mI (551372) MAIN_APP: Đã gửi: SHELF_1: -434692.00
+[0m
+[0;32mI (551872) MAIN_APP: Đã gửi: SHELF_1: -434482.00
+[0m
+[0;32mI (552372) MAIN_APP: Đã gửi: SHELF_1: -434538.00
+[0m
+[0;32mI (552872) MAIN_APP: Đã gửi: SHELF_1: -434544.00
+[0m
+[0;32mI (553372) MAIN_APP: Đã gửi: SHELF_1: -434649.00
+[0m
+[0;32mI (553872) MAIN_APP: Đã gửi: SHELF_1: -434713.00
+[0m
+[0;32mI (554372) MAIN_APP: Đã gửi: SHELF_1: -434493.00
+[0m
+[0;32mI (554872) MAIN_APP: Đã gửi: SHELF_1: -434433.00
+[0m
+[0;32mI (555372) MAIN_APP: Đã gửi: SHELF_1: -434400.00
+[0m
+[0;32mI (555872) MAIN_APP: Đã gửi: SHELF_1: -434454.00
+[0m
+[0;32mI (556372) MAIN_APP: Đã gửi: SHELF_1: -434470.00
+[0m
+[0;32mI (556872) MAIN_APP: Đã gửi: SHELF_1: -434470.00
+[0m
+[0;32mI (557372) MAIN_APP: Đã gửi: SHELF_1: -434487.00
+[0m
+[0;32mI (557872) MAIN_APP: Đã gửi: SHELF_1: -434588.00
+[0m
+[0;32mI (558372) MAIN_APP: Đã gửi: SHELF_1: -434490.00
+[0m
+[0;32mI (558872) MAIN_APP: Đã gửi: SHELF_1: -434365.00
+[0m
+[0;32mI (559372) MAIN_APP: Đã gửi: SHELF_1: -434395.00
+[0m
+[0;32mI (559872) MAIN_APP: Đã gửi: SHELF_1: -434318.00
+[0m
+[0;32mI (560372) MAIN_APP: Đã gửi: SHELF_1: -434523.00
+[0m
+[0;32mI (560872) MAIN_APP: Đã gửi: SHELF_1: -434446.00
+[0m
+[0;32mI (561372) MAIN_APP: Đã gửi: SHELF_1: -434381.00
+[0m
+[0;32mI (561872) MAIN_APP: Đã gửi: SHELF_1: -434329.00
+[0m
+[0;32mI (562372) MAIN_APP: Đã gửi: SHELF_1: -434383.00
+[0m
+[0;32mI (562872) MAIN_APP: Đã gửi: SHELF_1: -434845.00
+[0m
+[0;32mI (563372) MAIN_APP: Đã gửi: SHELF_1: -434899.00
+[0m
+[0;32mI (563872) MAIN_APP: Đã gửi: SHELF_1: -434894.00
+[0m
+[0;32mI (564372) MAIN_APP: Đã gửi: SHELF_1: -434558.00
+[0m
+[0;32mI (564872) MAIN_APP: Đã gửi: SHELF_1: -434841.00
+[0m
+[0;32mI (565372) MAIN_APP: Đã gửi: SHELF_1: -434717.00
+[0m
+[0;32mI (565872) MAIN_APP: Đã gửi: SHELF_1: -434886.00
+[0m
+[0;32mI (566372) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (566872) MAIN_APP: Đã gửi: SHELF_1: -435011.00
+[0m
+[0;32mI (567372) MAIN_APP: Đã gửi: SHELF_1: -434804.00
+[0m
+[0;32mI (567872) MAIN_APP: Đã gửi: SHELF_1: -434603.00
+[0m
+[0;32mI (568372) MAIN_APP: Đã gửi: SHELF_1: -434478.00
+[0m
+[0;32mI (568872) MAIN_APP: Đã gửi: SHELF_1: -434594.00
+[0m
+[0;32mI (569372) MAIN_APP: Đã gửi: SHELF_1: -434433.00
+[0m
+[0;32mI (569872) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (570372) MAIN_APP: Đã gửi: SHELF_1: -434513.00
+[0m
+[0;32mI (570872) MAIN_APP: Đã gửi: SHELF_1: -434668.00
+[0m
+[0;32mI (571372) MAIN_APP: Đã gửi: SHELF_1: -434451.00
+[0m
+[0;32mI (571872) MAIN_APP: Đã gửi: SHELF_1: -434333.00
+[0m
+[0;32mI (572372) MAIN_APP: Đã gửi: SHELF_1: -434359.00
+[0m
+[0;32mI (572872) MAIN_APP: Đã gửi: SHELF_1: -434403.00
+[0m
+[0;32mI (573372) MAIN_APP: Đã gửi: SHELF_1: -434337.00
+[0m
+[0;32mI (573872) MAIN_APP: Đã gửi: SHELF_1: -434397.00
+[0m
+[0;32mI (574372) MAIN_APP: Đã gửi: SHELF_1: -434359.00
+[0m
+[0;32mI (574872) MAIN_APP: Đã gửi: SHELF_1: -434422.00
+[0m
+[0;32mI (575372) MAIN_APP: Đã gửi: SHELF_1: -434448.00
+[0m
+[0;32mI (575872) MAIN_APP: Đã gửi: SHELF_1: -434598.00
+[0m
+[0;32mI (576372) MAIN_APP: Đã gửi: SHELF_1: -434484.00
+[0m
+[0;32mI (576872) MAIN_APP: Đã gửi: SHELF_1: -434429.00
+[0m
+[0;32mI (577372) MAIN_APP: Đã gửi: SHELF_1: -434419.00
+[0m
+[0;32mI (577872) MAIN_APP: Đã gửi: SHELF_1: -434379.00
+[0m
+[0;32mI (578372) MAIN_APP: Đã gửi: SHELF_1: -434334.00
+[0m
+[0;32mI (578872) MAIN_APP: Đã gửi: SHELF_1: -434299.00
+[0m
+[0;32mI (579372) MAIN_APP: Đã gửi: SHELF_1: -434232.00
+[0m
+[0;32mI (579872) MAIN_APP: Đã gửi: SHELF_1: -434150.00
+[0m
+[0;32mI (580372) MAIN_APP: Đã gửi: SHELF_1: -434318.00
+[0m
+[0;32mI (580872) MAIN_APP: Đã gửi: SHELF_1: -434442.00
+[0m
+[0;32mI (581372) MAIN_APP: Đã gửi: SHELF_1: -434437.00
+[0m
+[0;32mI (581872) MAIN_APP: Đã gửi: SHELF_1: -434406.00
+[0m
+[0;32mI (582372) MAIN_APP: Đã gửi: SHELF_1: -434352.00
+[0m
+[0;32mI (582872) MAIN_APP: Đã gửi: SHELF_1: -434465.00
+[0m
+[0;32mI (583372) MAIN_APP: Đã gửi: SHELF_1: -434446.00
+[0m
+[0;32mI (583872) MAIN_APP: Đã gửi: SHELF_1: -434677.00
+[0m
+[0;32mI (584372) MAIN_APP: Đã gửi: SHELF_1: -434430.00
+[0m
+[0;32mI (584872) MAIN_APP: Đã gửi: SHELF_1: -434375.00
+[0m
+[0;32mI (585372) MAIN_APP: Đã gửi: SHELF_1: -434352.00
+[0m
+[0;32mI (585872) MAIN_APP: Đã gửi: SHELF_1: -434405.00
+[0m
+[0;32mI (586372) MAIN_APP: Đã gửi: SHELF_1: -434511.00
+[0m
+[0;32mI (586872) MAIN_APP: Đã gửi: SHELF_1: -434698.00
+[0m
+[0;32mI (587372) MAIN_APP: Đã gửi: SHELF_1: -434865.00
+[0m
+[0;32mI (587872) MAIN_APP: Đã gửi: SHELF_1: -434400.00
+[0m
+[0;32mI (588372) MAIN_APP: Đã gửi: SHELF_1: -434414.00
+[0m
+[0;32mI (588872) MAIN_APP: Đã gửi: SHELF_1: -434532.00
+[0m
+[0;32mI (589372) MAIN_APP: Đã gửi: SHELF_1: -434713.00
+[0m
+[0;32mI (589872) MAIN_APP: Đã gửi: SHELF_1: -434576.00
+[0m
+[0;32mI (590372) MAIN_APP: Đã gửi: SHELF_1: -434724.00
+[0m
+[0;32mI (590872) MAIN_APP: Đã gửi: SHELF_1: -434670.00
+[0m
+[0;32mI (591372) MAIN_APP: Đã gửi: SHELF_1: -434686.00
+[0m
+[0;32mI (591872) MAIN_APP: Đã gửi: SHELF_1: -434498.00
+[0m
+[0;32mI (592372) MAIN_APP: Đã gửi: SHELF_1: -434546.00
+[0m
+[0;32mI (592872) MAIN_APP: Đã gửi: SHELF_1: -434262.00
+[0m
+[0;32mI (593372) MAIN_APP: Đã gửi: SHELF_1: -434349.00
+[0m
+[0;32mI (593872) MAIN_APP: Đã gửi: SHELF_1: -434422.00
+[0m
+[0;32mI (594372) MAIN_APP: Đã gửi: SHELF_1: -434252.00
+[0m
+[0;32mI (594872) MAIN_APP: Đã gửi: SHELF_1: -434254.00
+[0m
+[0;32mI (595372) MAIN_APP: Đã gửi: SHELF_1: -434361.00
+[0m
+[0;32mI (595872) MAIN_APP: Đã gửi: SHELF_1: -434439.00
+[0m
+[0;32mI (596372) MAIN_APP: Đã gửi: SHELF_1: -434438.00
+[0m
+[0;32mI (596872) MAIN_APP: Đã gửi: SHELF_1: -434475.00
+[0m
+[0;32mI (597372) MAIN_APP: Đã gửi: SHELF_1: -434557.00
+[0m
+[0;32mI (597872) MAIN_APP: Đã gửi: SHELF_1: -434327.00
+[0m
+[0;32mI (598372) MAIN_APP: Đã gửi: SHELF_1: -434403.00
+[0m
+[0;32mI (598872) MAIN_APP: Đã gửi: SHELF_1: -434437.00
+[0m
+[0;32mI (599372) MAIN_APP: Đã gửi: SHELF_1: -434387.00
+[0m
+[0;32mI (599872) MAIN_APP: Đã gửi: SHELF_1: -434464.00
+[0m
+[0;32mI (600372) MAIN_APP: Đã gửi: SHELF_1: -434248.00
+[0m
+[0;32mI (600872) MAIN_APP: Đã gửi: SHELF_1: -434220.00
+[0m
+[0;32mI (601372) MAIN_APP: Đã gửi: SHELF_1: -434331.00
+[0m
+[0;32mI (601872) MAIN_APP: Đã gửi: SHELF_1: -434499.00
+[0m
+[0;32mI (602372) MAIN_APP: Đã gửi: SHELF_1: -434325.00
+[0m
+[0;32mI (602872) MAIN_APP: Đã gửi: SHELF_1: -434385.00
+[0m
+[0;32mI (603372) MAIN_APP: Đã gửi: SHELF_1: -434375.00
+[0m
+[0;32mI (603872) MAIN_APP: Đã gửi: SHELF_1: -434324.00
+[0m
+[0;32mI (604372) MAIN_APP: Đã gửi: SHELF_1: -434395.00
+[0m
+[0;32mI (604872) MAIN_APP: Đã gửi: SHELF_1: -434470.00
+[0m
+[0;32mI (605372) MAIN_APP: Đã gửi: SHELF_1: -434350.00
+[0m
+[0;32mI (605872) MAIN_APP: Đã gửi: SHELF_1: -434403.00
+[0m
+[0;32mI (606372) MAIN_APP: Đã gửi: SHELF_1: -434379.00
+[0m
+[0;32mI (606872) MAIN_APP: Đã gửi: SHELF_1: -434251.00
+[0m
+[0;32mI (607372) MAIN_APP: Đã gửi: SHELF_1: -434581.00
+[0m
+[0;32mI (607872) MAIN_APP: Đã gửi: SHELF_1: -434430.00
+[0m
+[0;32mI (608372) MAIN_APP: Đã gửi: SHELF_1: -434583.00
+[0m
+[0;32mI (608872) MAIN_APP: Đã gửi: SHELF_1: -434370.00
+[0m
+[0;32mI (609372) MAIN_APP: Đã gửi: SHELF_1: -434363.00
+[0m
+[0;32mI (609872) MAIN_APP: Đã gửi: SHELF_1: -434511.00
+[0m
+[0;32mI (610372) MAIN_APP: Đã gửi: SHELF_1: -434338.00
+[0m
+[0;32mI (610872) MAIN_APP: Đã gửi: SHELF_1: -434275.00
+[0m
+[0;32mI (611372) MAIN_APP: Đã gửi: SHELF_1: -434239.00
+[0m
+[0;32mI (611872) MAIN_APP: Đã gửi: SHELF_1: -434387.00
+[0m
+[0;32mI (612372) MAIN_APP: Đã gửi: SHELF_1: -434559.00
+[0m
+[0;32mI (612872) MAIN_APP: Đã gửi: SHELF_1: -434563.00
+[0m
+[0;32mI (613372) MAIN_APP: Đã gửi: SHELF_1: -434464.00
+[0m
+[0;32mI (613872) MAIN_APP: Đã gửi: SHELF_1: -434890.00
+[0m
+[0;32mI (614372) MAIN_APP: Đã gửi: SHELF_1: -434621.00
+[0m
+[0;32mI (614872) MAIN_APP: Đã gửi: SHELF_1: -434920.00
+[0m
+[0;32mI (615372) MAIN_APP: Đã gửi: SHELF_1: -434767.00
+[0m
+[0;32mI (615872) MAIN_APP: Đã gửi: SHELF_1: -434756.00
+[0m
+[0;32mI (616372) MAIN_APP: Đã gửi: SHELF_1: -434756.00
+[0m
+[0;32mI (616872) MAIN_APP: Đã gửi: SHELF_1: -434623.00
+[0m
+[0;32mI (617372) MAIN_APP: Đã gửi: SHELF_1: -434427.00
+[0m
+[0;32mI (617872) MAIN_APP: Đã gửi: SHELF_1: -434438.00
+[0m
+[0;32mI (618372) MAIN_APP: Đã gửi: SHELF_1: -434614.00
+[0m
+[0;32mI (618872) MAIN_APP: Đã gửi: SHELF_1: -434452.00
+[0m
+[0;32mI (619372) MAIN_APP: Đã gửi: SHELF_1: -434544.00
+[0m
+[0;32mI (619872) MAIN_APP: Đã gửi: SHELF_1: -434915.00
+[0m
+[0;32mI (620372) MAIN_APP: Đã gửi: SHELF_1: -434454.00
+[0m
+[0;32mI (620872) MAIN_APP: Đã gửi: SHELF_1: -434827.00
+[0m
+[0;32mI (621372) MAIN_APP: Đã gửi: SHELF_1: -435025.00
+[0m
+[0;32mI (621872) MAIN_APP: Đã gửi: SHELF_1: -434640.00
+[0m
+[0;32mI (622372) MAIN_APP: Đã gửi: SHELF_1: -434553.00
+[0m
+[0;32mI (622872) MAIN_APP: Đã gửi: SHELF_1: -434495.00
+[0m
+[0;32mI (623372) MAIN_APP: Đã gửi: SHELF_1: -434605.00
+[0m
+[0;32mI (623872) MAIN_APP: Đã gửi: SHELF_1: -434593.00
+[0m
+[0;32mI (624372) MAIN_APP: Đã gửi: SHELF_1: -434777.00
+[0m
+[0;32mI (624872) MAIN_APP: Đã gửi: SHELF_1: -434745.00
+[0m
+[0;32mI (625372) MAIN_APP: Đã gửi: SHELF_1: -434905.00
+[0m
+[0;32mI (625872) MAIN_APP: Đã gửi: SHELF_1: -435036.00
+[0m
+[0;32mI (626382) MAIN_APP: Đã gửi: SHELF_1: -434722.00
+[0m
+[0;32mI (626882) MAIN_APP: Đã gửi: SHELF_1: -434796.00
+[0m
+[0;32mI (627382) MAIN_APP: Đã gửi: SHELF_1: -434708.00
+[0m
+[0;32mI (627882) MAIN_APP: Đã gửi: SHELF_1: -434585.00
+[0m
+[0;32mI (628382) MAIN_APP: Đã gửi: SHELF_1: -434485.00
+[0m
+[0;32mI (628882) MAIN_APP: Đã gửi: SHELF_1: -434842.00
+[0m
+[0;32mI (629382) MAIN_APP: Đã gửi: SHELF_1: -434615.00
+[0m
+[0;32mI (629882) MAIN_APP: Đã gửi: SHELF_1: -434348.00
+[0m
+[0;32mI (630382) MAIN_APP: Đã gửi: SHELF_1: -434758.00
+[0m
+[0;32mI (630882) MAIN_APP: Đã gửi: SHELF_1: -434631.00
+[0m
+[0;32mI (631382) MAIN_APP: Đã gửi: SHELF_1: -434585.00
+[0m
+[0;32mI (631882) MAIN_APP: Đã gửi: SHELF_1: -434569.00
+[0m
+[0;32mI (632382) MAIN_APP: Đã gửi: SHELF_1: -434712.00
+[0m
+[0;32mI (632882) MAIN_APP: Đã gửi: SHELF_1: -434827.00
+[0m
+[0;32mI (633382) MAIN_APP: Đã gửi: SHELF_1: -434331.00
+[0m
+[0;32mI (633882) MAIN_APP: Đã gửi: SHELF_1: -434368.00
+[0m
+[0;32mI (634382) MAIN_APP: Đã gửi: SHELF_1: -434409.00
+[0m
+[0;32mI (634882) MAIN_APP: Đã gửi: SHELF_1: -434270.00
+[0m
+[0;32mI (635382) MAIN_APP: Đã gửi: SHELF_1: -434408.00
+[0m
+[0;32mI (635882) MAIN_APP: Đã gửi: SHELF_1: -434486.00
+[0m
+[0;32mI (636382) MAIN_APP: Đã gửi: SHELF_1: -434316.00
+[0m
+[0;32mI (636882) MAIN_APP: Đã gửi: SHELF_1: -434274.00
+[0m
+[0;32mI (637382) MAIN_APP: Đã gửi: SHELF_1: -434324.00
+[0m
+[0;32mI (637882) MAIN_APP: Đã gửi: SHELF_1: -434318.00
+[0m
+[0;32mI (638382) MAIN_APP: Đã gửi: SHELF_1: -434410.00
+[0m
+[0;32mI (638882) MAIN_APP: Đã gửi: SHELF_1: -434702.00
+[0m
+[0;32mI (639382) MAIN_APP: Đã gửi: SHELF_1: -434362.00
+[0m
+[0;32mI (639882) MAIN_APP: Đã gửi: SHELF_1: -434593.00
+[0m
+[0;32mI (640382) MAIN_APP: Đã gửi: SHELF_1: -434516.00
+[0m
+[0;32mI (640882) MAIN_APP: Đã gửi: SHELF_1: -434926.00
+[0m
+[0;32mI (641382) MAIN_APP: Đã gửi: SHELF_1: -434663.00
+[0m
+[0;32mI (641882) MAIN_APP: Đã gửi: SHELF_1: -434695.00
+[0m
+[0;32mI (642382) MAIN_APP: Đã gửi: SHELF_1: -434424.00
+[0m
+[0;32mI (642882) MAIN_APP: Đã gửi: SHELF_1: -434508.00
+[0m
+[0;32mI (643382) MAIN_APP: Đã gửi: SHELF_1: -434666.00
+[0m
+[0;32mI (643882) MAIN_APP: Đã gửi: SHELF_1: -434362.00
+[0m
+[0;32mI (644382) MAIN_APP: Đã gửi: SHELF_1: -434312.00
+[0m
+[0;32mI (644882) MAIN_APP: Đã gửi: SHELF_1: -434323.00
+[0m
+[0;32mI (645382) MAIN_APP: Đã gửi: SHELF_1: -434331.00
+[0m
+[0;32mI (645882) MAIN_APP: Đã gửi: SHELF_1: -434663.00
+[0m
+[0;32mI (646382) MAIN_APP: Đã gửi: SHELF_1: -434504.00
+[0m
+[0;32mI (646882) MAIN_APP: Đã gửi: SHELF_1: -434551.00
+[0m
+[0;32mI (647382) MAIN_APP: Đã gửi: SHELF_1: -434377.00
+[0m
+[0;32mI (647882) MAIN_APP: Đã gửi: SHELF_1: -434410.00
+[0m
+[0;32mI (648382) MAIN_APP: Đã gửi: SHELF_1: -434622.00
+[0m
+[0;32mI (648882) MAIN_APP: Đã gửi: SHELF_1: -434483.00
+[0m
+[0;32mI (649382) MAIN_APP: Đã gửi: SHELF_1: -434352.00
+[0m
+[0;32mI (649882) MAIN_APP: Đã gửi: SHELF_1: -434361.00
+[0m
+[0;32mI (650382) MAIN_APP: Đã gửi: SHELF_1: -434339.00
+[0m
+[0;32mI (650882) MAIN_APP: Đã gửi: SHELF_1: -434390.00
+[0m
+[0;32mI (651382) MAIN_APP: Đã gửi: SHELF_1: -434469.00
+[0m
+[0;32mI (651882) MAIN_APP: Đã gửi: SHELF_1: -434445.00
+[0m
+[0;32mI (652382) MAIN_APP: Đã gửi: SHELF_1: -434587.00
+[0m
+[0;32mI (652882) MAIN_APP: Đã gửi: SHELF_1: -434376.00
+[0m
+[0;32mI (653382) MAIN_APP: Đã gửi: SHELF_1: -434332.00
+[0m
+[0;32mI (653882) MAIN_APP: Đã gửi: SHELF_1: -434248.00
+[0m
+[0;32mI (654382) MAIN_APP: Đã gửi: SHELF_1: -434293.00
+[0m
+[0;32mI (654882) MAIN_APP: Đã gửi: SHELF_1: -434434.00
+[0m
+[0;32mI (655382) MAIN_APP: Đã gửi: SHELF_1: -434331.00
+[0m
+[0;32mI (655882) MAIN_APP: Đã gửi: SHELF_1: -434303.00
+[0m
+[0;32mI (656382) MAIN_APP: Đã gửi: SHELF_1: -434258.00
+[0m
+[0;32mI (656882) MAIN_APP: Đã gửi: SHELF_1: -434345.00
+[0m
+[0;32mI (657382) MAIN_APP: Đã gửi: SHELF_1: -434395.00
+[0m
+[0;32mI (657882) MAIN_APP: Đã gửi: SHELF_1: -434430.00
+[0m
+[0;32mI (658382) MAIN_APP: Đã gửi: SHELF_1: -434288.00
+[0m
+[0;32mI (658882) MAIN_APP: Đã gửi: SHELF_1: -434251.00
+[0m
+[0;32mI (659382) MAIN_APP: Đã gửi: SHELF_1: -434240.00
+[0m
+[0;32mI (659882) MAIN_APP: Đã gửi: SHELF_1: -434240.00
+[0m
+[0;32mI (660382) MAIN_APP: Đã gửi: SHELF_1: -434384.00
+[0m
+[0;32mI (660882) MAIN_APP: Đã gửi: SHELF_1: -434242.00
+[0m
+[0;32mI (661382) MAIN_APP: Đã gửi: SHELF_1: -434347.00
+[0m
+[0;32mI (661882) MAIN_APP: Đã gửi: SHELF_1: -434544.00
+[0m
+[0;32mI (662382) MAIN_APP: Đã gửi: SHELF_1: -434430.00
+[0m
+[0;32mI (662882) MAIN_APP: Đã gửi: SHELF_1: -434265.00
+[0m
+[0;32mI (663382) MAIN_APP: Đã gửi: SHELF_1: -434422.00
+[0m
+[0;32mI (663882) MAIN_APP: Đã gửi: SHELF_1: -434274.00
+[0m
+[0;32mI (664382) MAIN_APP: Đã gửi: SHELF_1: -434332.00
+[0m
+[0;32mI (664882) MAIN_APP: Đã gửi: SHELF_1: -434313.00
+[0m
+[0;32mI (665382) MAIN_APP: Đã gửi: SHELF_1: -434453.00
+[0m
+[0;32mI (665882) MAIN_APP: Đã gửi: SHELF_1: -434374.00
+[0m
+[0;32mI (666382) MAIN_APP: Đã gửi: SHELF_1: -434272.00
+[0m
+[0;32mI (666882) MAIN_APP: Đã gửi: SHELF_1: -434424.00
+[0m
+[0;32mI (667382) MAIN_APP: Đã gửi: SHELF_1: -434408.00
+[0m
+[0;32mI (667882) MAIN_APP: Đã gửi: SHELF_1: -434276.00
+[0m
+[0;32mI (668382) MAIN_APP: Đã gửi: SHELF_1: -434438.00
+[0m
+[0;32mI (668882) MAIN_APP: Đã gửi: SHELF_1: -434537.00
+[0m
+[0;32mI (669382) MAIN_APP: Đã gửi: SHELF_1: -434445.00
+[0m
+[0;32mI (669882) MAIN_APP: Đã gửi: SHELF_1: -434487.00
+[0m
+[0;32mI (670382) MAIN_APP: Đã gửi: SHELF_1: -434394.00
+[0m
+[0;32mI (670882) MAIN_APP: Đã gửi: SHELF_1: -434620.00
+[0m
+[0;32mI (671382) MAIN_APP: Đã gửi: SHELF_1: -434494.00
+[0m
+[0;32mI (671882) MAIN_APP: Đã gửi: SHELF_1: -434569.00
+[0m
+[0;32mI (672382) MAIN_APP: Đã gửi: SHELF_1: -434576.00
+[0m
+[0;32mI (672882) MAIN_APP: Đã gửi: SHELF_1: -434468.00
+[0m
+[0;32mI (673382) MAIN_APP: Đã gửi: SHELF_1: -434482.00
+[0m
+[0;32mI (673882) MAIN_APP: Đã gửi: SHELF_1: -434428.00
+[0m
+[0;32mI (674382) MAIN_APP: Đã gửi: SHELF_1: -434456.00
+[0m
+[0;32mI (674882) MAIN_APP: Đã gửi: SHELF_1: -434678.00
+[0m
+[0;32mI (675382) MAIN_APP: Đã gửi: SHELF_1: -434397.00
+[0m
+[0;32mI (675882) MAIN_APP: Đã gửi: SHELF_1: -434324.00
+[0m
+[0;32mI (676382) MAIN_APP: Đã gửi: SHELF_1: -434521.00
+[0m
+[0;32mI (676882) MAIN_APP: Đã gửi: SHELF_1: -434519.00
+[0m
+[0;32mI (677382) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (677882) MAIN_APP: Đã gửi: SHELF_1: -434717.00
+[0m
+[0;32mI (678382) MAIN_APP: Đã gửi: SHELF_1: -434495.00
+[0m
+[0;32mI (678882) MAIN_APP: Đã gửi: SHELF_1: -434312.00
+[0m
+[0;32mI (679382) MAIN_APP: Đã gửi: SHELF_1: -434363.00
+[0m
+[0;32mI (679882) MAIN_APP: Đã gửi: SHELF_1: -434325.00
+[0m
+[0;32mI (680382) MAIN_APP: Đã gửi: SHELF_1: -434272.00
+[0m
+[0;32mI (680882) MAIN_APP: Đã gửi: SHELF_1: -434249.00
+[0m
+[0;32mI (681382) MAIN_APP: Đã gửi: SHELF_1: -434298.00
+[0m
+[0;32mI (681882) MAIN_APP: Đã gửi: SHELF_1: -434281.00
+[0m
+[0;32mI (682382) MAIN_APP: Đã gửi: SHELF_1: -434572.00
+[0m
+[0;32mI (682882) MAIN_APP: Đã gửi: SHELF_1: -434461.00
+[0m
+[0;32mI (683382) MAIN_APP: Đã gửi: SHELF_1: -434346.00
+[0m
+[0;32mI (683882) MAIN_APP: Đã gửi: SHELF_1: -434358.00
+[0m
+[0;32mI (684382) MAIN_APP: Đã gửi: SHELF_1: -434343.00
+[0m
+[0;32mI (684882) MAIN_APP: Đã gửi: SHELF_1: -434303.00
+[0m
+[0;32mI (685382) MAIN_APP: Đã gửi: SHELF_1: -434355.00
+[0m
+[0;32mI (685882) MAIN_APP: Đã gửi: SHELF_1: -434264.00
+[0m
+[0;32mI (686382) MAIN_APP: Đã gửi: SHELF_1: -434340.00
+[0m
+[0;32mI (686882) MAIN_APP: Đã gửi: SHELF_1: -434256.00
+[0m
+[0;32mI (687382) MAIN_APP: Đã gửi: SHELF_1: -434427.00
+[0m
+[0;32mI (687882) MAIN_APP: Đã gửi: SHELF_1: -434410.00
+[0m
+[0;32mI (688382) MAIN_APP: Đã gửi: SHELF_1: -434410.00
+[0m
+[0;32mI (688882) MAIN_APP: Đã gửi: SHELF_1: -434268.00
+[0m
+[0;32mI (689382) MAIN_APP: Đã gửi: SHELF_1: -434399.00
+[0m
+[0;32mI (689882) MAIN_APP: Đã gửi: SHELF_1: -434348.00
+[0m
+[0;32mI (690382) MAIN_APP: Đã gửi: SHELF_1: -434625.00
+[0m
+[0;32mI (690882) MAIN_APP: Đã gửi: SHELF_1: -434361.00
+[0m
+[0;32mI (691382) MAIN_APP: Đã gửi: SHELF_1: -434418.00
+[0m
+[0;32mI (691882) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (692382) MAIN_APP: Đã gửi: SHELF_1: -434383.00
+[0m
+[0;32mI (692882) MAIN_APP: Đã gửi: SHELF_1: -434275.00
+[0m
+[0;32mI (693382) MAIN_APP: Đã gửi: SHELF_1: -434251.00
+[0m
+[0;32mI (693882) MAIN_APP: Đã gửi: SHELF_1: -434332.00
+[0m
+[0;32mI (694382) MAIN_APP: Đã gửi: SHELF_1: -434291.00
+[0m
+[0;32mI (694882) MAIN_APP: Đã gửi: SHELF_1: -434269.00
+[0m
+[0;32mI (695382) MAIN_APP: Đã gửi: SHELF_1: -434246.00
+[0m
+[0;32mI (695882) MAIN_APP: Đã gửi: SHELF_1: -434252.00
+[0m
+[0;32mI (696382) MAIN_APP: Đã gửi: SHELF_1: -434295.00
+[0m
+[0;32mI (696882) MAIN_APP: Đã gửi: SHELF_1: -434338.00
+[0m
+[0;32mI (697382) MAIN_APP: Đã gửi: SHELF_1: -434489.00
+[0m
+[0;32mI (697882) MAIN_APP: Đã gửi: SHELF_1: -434518.00
+[0m
+[0;32mI (698382) MAIN_APP: Đã gửi: SHELF_1: -434393.00
+[0m
+[0;32mI (698882) MAIN_APP: Đã gửi: SHELF_1: -434538.00
+[0m
+[0;32mI (699382) MAIN_APP: Đã gửi: SHELF_1: -434397.00
+[0m
+[0;32mI (699882) MAIN_APP: Đã gửi: SHELF_1: -434526.00
+[0m
+[0;32mI (700382) MAIN_APP: Đã gửi: SHELF_1: -434384.00
+[0m
+[0;32mI (700882) MAIN_APP: Đã gửi: SHELF_1: -434355.00
+[0m
+[0;32mI (701382) MAIN_APP: Đã gửi: SHELF_1: -434536.00
+[0m
+[0;32mI (701882) MAIN_APP: Đã gửi: SHELF_1: -434354.00
+[0m
+[0;32mI (702382) MAIN_APP: Đã gửi: SHELF_1: -434705.00
+[0m
+[0;32mI (702882) MAIN_APP: Đã gửi: SHELF_1: -434311.00
+[0m
+[0;32mI (703382) MAIN_APP: Đã gửi: SHELF_1: -434863.00
+[0m
+[0;32mI (703882) MAIN_APP: Đã gửi: SHELF_1: -434551.00
+[0m
+[0;32mI (704382) MAIN_APP: Đã gửi: SHELF_1: -434505.00
+[0m
+[0;32mI (704882) MAIN_APP: Đã gửi: SHELF_1: -434351.00
+[0m
+[0;32mI (705382) MAIN_APP: Đã gửi: SHELF_1: -434405.00
+[0m
+[0;32mI (705882) MAIN_APP: Đã gửi: SHELF_1: -434274.00
+[0m
+[0;32mI (706382) MAIN_APP: Đã gửi: SHELF_1: -434577.00
+[0m
+[0;32mI (706882) MAIN_APP: Đã gửi: SHELF_1: -434292.00
+[0m
+[0;32mI (707382) MAIN_APP: Đã gửi: SHELF_1: -434260.00
+[0m
+[0;32mI (707882) MAIN_APP: Đã gửi: SHELF_1: -434290.00
+[0m
+[0;32mI (708382) MAIN_APP: Đã gửi: SHELF_1: -434201.00
+[0m
+[0;32mI (708882) MAIN_APP: Đã gửi: SHELF_1: -434351.00
+[0m
+[0;32mI (709382) MAIN_APP: Đã gửi: SHELF_1: -434472.00
+[0m
+[0;32mI (709882) MAIN_APP: Đã gửi: SHELF_1: -434303.00
+[0m
+[0;32mI (710382) MAIN_APP: Đã gửi: SHELF_1: -434276.00
+[0m
+[0;32mI (710882) MAIN_APP: Đã gửi: SHELF_1: -434380.00
+[0m
+[0;32mI (711382) MAIN_APP: Đã gửi: SHELF_1: -434328.00
+[0m
+[0;32mI (711882) MAIN_APP: Đã gửi: SHELF_1: -434347.00
+[0m
+[0;32mI (712382) MAIN_APP: Đã gửi: SHELF_1: -434250.00
+[0m
+[0;32mI (712882) MAIN_APP: Đã gửi: SHELF_1: -434240.00
+[0m
+[0;32mI (713382) MAIN_APP: Đã gửi: SHELF_1: -434272.00
+[0m
+[0;32mI (713882) MAIN_APP: Đã gửi: SHELF_1: -434236.00
+[0m
+[0;32mI (714382) MAIN_APP: Đã gửi: SHELF_1: -434269.00
+[0m
+[0;32mI (714882) MAIN_APP: Đã gửi: SHELF_1: -434348.00
+[0m
+[0;32mI (715382) MAIN_APP: Đã gửi: SHELF_1: -434245.00
+[0m
+[0;32mI (715882) MAIN_APP: Đã gửi: SHELF_1: -434304.00
+[0m
+[0;32mI (716382) MAIN_APP: Đã gửi: SHELF_1: -434350.00
+[0m
+[0;32mI (716882) MAIN_APP: Đã gửi: SHELF_1: -434258.00
+[0m
+[0;32mI (717382) MAIN_APP: Đã gửi: SHELF_1: -434477.00
+[0m
+[0;32mI (717882) MAIN_APP: Đã gửi: SHELF_1: -434392.00
+[0m
+[0;32mI (718382) MAIN_APP: Đã gửi: SHELF_1: -434424.00
+[0m
+[0;32mI (718882) MAIN_APP: Đã gửi: SHELF_1: -434374.00
+[0m
+[0;32mI (719382) MAIN_APP: Đã gửi: SHELF_1: -434433.00
+[0m
+[0;32mI (719892) MAIN_APP: Đã gửi: SHELF_1: -434375.00
+[0m
+[0;32mI (720392) MAIN_APP: Đã gửi: SHELF_1: -434643.00
+[0m
+[0;32mI (720892) MAIN_APP: Đã gửi: SHELF_1: -434462.00
+[0m
+[0;32mI (721392) MAIN_APP: Đã gửi: SHELF_1: -434334.00
+[0m
+[0;32mI (721892) MAIN_APP: Đã gửi: SHELF_1: -434274.00
+[0m
+[0;32mI (722392) MAIN_APP: Đã gửi: SHELF_1: -434139.00
+[0m
+[0;32mI (722892) MAIN_APP: Đã gửi: SHELF_1: -434262.00
+[0m
+[0;32mI (723392) MAIN_APP: Đã gửi: SHELF_1: -434290.00
+[0m
+[0;32mI (723892) MAIN_APP: Đã gửi: SHELF_1: -434258.00
+[0m
+[0;32mI (724392) MAIN_APP: Đã gửi: SHELF_1: -434261.00
+[0m
+[0;32mI (724892) MAIN_APP: Đã gửi: SHELF_1: -434231.00
+[0m
+[0;32mI (725392) MAIN_APP: Đã gửi: SHELF_1: -434275.00
+[0m
+[0;32mI (725892) MAIN_APP: Đã gửi: SHELF_1: -434500.00
+[0m
+[0;32mI (726392) MAIN_APP: Đã gửi: SHELF_1: -434306.00
+[0m
+[0;32mI (726892) MAIN_APP: Đã gửi: SHELF_1: -434242.00
+[0m
+[0;32mI (727392) MAIN_APP: Đã gửi: SHELF_1: -434400.00
+[0m
+[0;32mI (727892) MAIN_APP: Đã gửi: SHELF_1: -434357.00
+[0m
+[0;32mI (728392) MAIN_APP: Đã gửi: SHELF_1: -434359.00
+[0m
+[0;32mI (728892) MAIN_APP: Đã gửi: SHELF_1: -434574.00
+[0m
+[0;32mI (729392) MAIN_APP: Đã gửi: SHELF_1: -434359.00
+[0m
+[0;32mI (729892) MAIN_APP: Đã gửi: SHELF_1: -434307.00
+[0m
+[0;32mI (730392) MAIN_APP: Đã gửi: SHELF_1: -434348.00
+[0m
+[0;32mI (730892) MAIN_APP: Đã gửi: SHELF_1: -434336.00
+[0m
+[0;32mI (731392) MAIN_APP: Đã gửi: SHELF_1: -434249.00
+[0m
+[0;32mI (731892) MAIN_APP: Đã gửi: SHELF_1: -434373.00
+[0m
+[0;32mI (732392) MAIN_APP: Đã gửi: SHELF_1: -434402.00
+[0m
+[0;32mI (732892) MAIN_APP: Đã gửi: SHELF_1: -434328.00
+[0m
+[0;32mI (733392) MAIN_APP: Đã gửi: SHELF_1: -434508.00
+[0m
+[0;32mI (733892) MAIN_APP: Đã gửi: SHELF_1: -434402.00
+[0m
+[0;32mI (734392) MAIN_APP: Đã gửi: SHELF_1: -434508.00
+[0m
+[0;32mI (734892) MAIN_APP: Đã gửi: SHELF_1: -434349.00
+[0m
+[0;32mI (735392) MAIN_APP: Đã gửi: SHELF_1: -434428.00
+[0m
+[0;32mI (735892) MAIN_APP: Đã gửi: SHELF_1: -434385.00
+[0m
+[0;32mI (736392) MAIN_APP: Đã gửi: SHELF_1: -434588.00
+[0m
+[0;32mI (736892) MAIN_APP: Đã gửi: SHELF_1: -434468.00
+[0m
+[0;32mI (737392) MAIN_APP: Đã gửi: SHELF_1: -434324.00
+[0m
+[0;32mI (737892) MAIN_APP: Đã gửi: SHELF_1: -434389.00
+[0m
+[0;32mI (738392) MAIN_APP: Đã gửi: SHELF_1: -434374.00
+[0m
+[0;32mI (738892) MAIN_APP: Đã gửi: SHELF_1: -434374.00
+[0m
+[0;32mI (739392) MAIN_APP: Đã gửi: SHELF_1: -434386.00
+[0m
+[0;32mI (739892) MAIN_APP: Đã gửi: SHELF_1: -434471.00
+[0m
+[0;32mI (740392) MAIN_APP: Đã gửi: SHELF_1: -434370.00
+[0m
+[0;32mI (740892) MAIN_APP: Đã gửi: SHELF_1: -434673.00
+[0m
+[0;32mI (741392) MAIN_APP: Đã gửi: SHELF_1: -434589.00
+[0m
+[0;32mI (741892) MAIN_APP: Đã gửi: SHELF_1: -434395.00
+[0m
+[0;32mI (742392) MAIN_APP: Đã gửi: SHELF_1: -434484.00
+[0m
+[0;32mI (742892) MAIN_APP: Đã gửi: SHELF_1: -434468.00
+[0m
+[0;32mI (743392) MAIN_APP: Đã gửi: SHELF_1: -434544.00
+[0m
+[0;32mI (743892) MAIN_APP: Đã gửi: SHELF_1: -434639.00
+[0m
+[0;32mI (744392) MAIN_APP: Đã gửi: SHELF_1: -434549.00
+[0m
+[0;32mI (744892) MAIN_APP: Đã gửi: SHELF_1: -434641.00
+[0m
+[0;32mI (745392) MAIN_APP: Đã gửi: SHELF_1: -434380.00
+[0m
+[0;32mI (745892) MAIN_APP: Đã gửi: SHELF_1: -434362.00
+[0m
+[0;32mI (746392) MAIN_APP: Đã gửi: SHELF_1: -434593.00
+[0m
+[0;32mI (746892) MAIN_APP: Đã gửi: SHELF_1: -434766.00
+[0m
+[0;32mI (747392) MAIN_APP: Đã gửi: SHELF_1: -434748.00
+[0m
+[0;32mI (747892) MAIN_APP: Đã gửi: SHELF_1: -434535.00
+[0m
+[0;32mI (748392) MAIN_APP: Đã gửi: SHELF_1: -434668.00
+[0m
+[0;32mI (748892) MAIN_APP: Đã gửi: SHELF_1: -434529.00
+[0m
+[0;32mI (749392) MAIN_APP: Đã gửi: SHELF_1: -5.00
+[0m
+[0;32mI (749892) MAIN_APP: Đã gửi: SHELF_1: -434554.00
+[0m
+[0;32mI (750392) MAIN_APP: Đã gửi: SHELF_1: -434545.00
+[0m
+[0;32mI (750892) MAIN_APP: Đã gửi: SHELF_1: -434400.00
+[0m
+[0;32mI (751392) MAIN_APP: Đã gửi: SHELF_1: -434295.00
+[0m
+[0;32mI (751892) MAIN_APP: Đã gửi: SHELF_1: -434469.00
+[0m
+[0;32mI (752392) MAIN_APP: Đã gửi: SHELF_1: -434579.00
+[0m
+[0;32mI (752892) MAIN_APP: Đã gửi: SHELF_1: -434559.00
+[0m
+[0;32mI (753392) MAIN_APP: Đã gửi: SHELF_1: -434620.00
+[0m
+[0;32mI (753892) MAIN_APP: Đã gửi: SHELF_1: -434703.00
+[0m
+[0;32mI (754392) MAIN_APP: Đã gửi: SHELF_1: -434581.00
+[0m
+[0;32mI (754892) MAIN_APP: Đã gửi: SHELF_1: -434385.00
+[0m
+[0;32mI (755392) MAIN_APP: Đã gửi: SHELF_1: -434349.00
+[0m
+[0;32mI (755892) MAIN_APP: Đã gửi: SHELF_1: -434377.00
+[0m
+[0;32mI (756392) MAIN_APP: Đã gửi: SHELF_1: -434360.00
+[0m
+[0;32mI (756892) MAIN_APP: Đã gửi: SHELF_1: -434510.00
+[0m
+[0;32mI (757392) MAIN_APP: Đã gửi: SHELF_1: -434286.00
+[0m
+[0;32mI (757892) MAIN_APP: Đã gửi: SHELF_1: -434453.00
+[0m
+[0;32mI (758392) MAIN_APP: Đã gửi: SHELF_1: -434457.00
+[0m
+[0;32mI (758892) MAIN_APP: Đã gửi: SHELF_1: -434467.00
+[0m
+[0;32mI (759392) MAIN_APP: Đã gửi: SHELF_1: -434628.00
+[0m
+[0;32mI (759892) MAIN_APP: Đã gửi: SHELF_1: -434552.00
+[0m
+[0;32mI (760392) MAIN_APP: Đã gửi: SHELF_1: -434416.00
+[0m
+[0;32mI (760892) MAIN_APP: Đã gửi: SHELF_1: -434487.00
+[0m
+[0;32mI (761392) MAIN_APP: Đã gửi: SHELF_1: -434375.00
+[0m
+[0;32mI (761892) MAIN_APP: Đã gửi: SHELF_1: -434341.00
+[0m
+[0;32mI (762392) MAIN_APP: Đã gửi: SHELF_1: -434320.00
+[0m
+[0;32mI (762892) MAIN_APP: Đã gửi: SHELF_1: -434368.00
+[0m
+[0;32mI (763392) MAIN_APP: Đã gửi: SHELF_1: -434448.00
+[0m
+[0;32mI (763892) MAIN_APP: Đã gửi: SHELF_1: -434447.00
+[0m
+[0;32mI (764392) MAIN_APP: Đã gửi: SHELF_1: -434617.00
+[0m
+[0;32mI (764892) MAIN_APP: Đã gửi: SHELF_1: -434324.00
+[0m
+[0;32mI (765392) MAIN_APP: Đã gửi: SHELF_1: -434408.00
+[0m
+[0;32mI (765892) MAIN_APP: Đã gửi: SHELF_1: -434302.00
+[0m
+[0;32mI (766392) MAIN_APP: Đã gửi: SHELF_1: -434429.00
+[0m
+[0;32mI (766892) MAIN_APP: Đã gửi: SHELF_1: -434462.00
+[0m
+[0;32mI (767392) MAIN_APP: Đã gửi: SHELF_1: -434449.00
+[0m
+[0;32mI (767892) MAIN_APP: Đã gửi: SHELF_1: -434429.00
+[0m
+[0;32mI (768392) MAIN_APP: Đã gửi: SHELF_1: -434352.00
+[0m
+[0;32mI (768892) MAIN_APP: Đã gửi: SHELF_1: -434355.00
+[0m
+[0;32mI (769392) MAIN_APP: Đã gửi: SHELF_1: -434368.00
+[0m
+[0;32mI (769892) MAIN_APP: Đã gửi: SHELF_1: -434356.00
+[0m
+[0;32mI (770392) MAIN_APP: Đã gửi: SHELF_1: -434311.00
+[0m
+[0;32mI (770892) MAIN_APP: Đã gửi: SHELF_1: -434430.00
+[0m
+[0;32mI (771392) MAIN_APP: Đã gửi: SHELF_1: -434339.00
+[0m
+[0;32mI (771892) MAIN_APP: Đã gửi: SHELF_1: -434356.00
+[0m
+[0;32mI (772392) MAIN_APP: Đã gửi: SHELF_1: -434321.00
+[0m
+[0;32mI (772892) MAIN_APP: Đã gửi: SHELF_1: -434397.00
+[0m
+[0;32mI (773392) MAIN_APP: Đã gửi: SHELF_1: -434684.00
+[0m
+[0;32mI (773892) MAIN_APP: Đã gửi: SHELF_1: -434772.00
+[0m
+[0;32mI (774392) MAIN_APP: Đã gửi: SHELF_1: -434569.00
+[0m
+[0;32mI (774892) MAIN_APP: Đã gửi: SHELF_1: -434639.00
+[0m
+[0;32mI (775392) MAIN_APP: Đã gửi: SHELF_1: -434722.00
+[0m
+[0;32mI (775892) MAIN_APP: Đã gửi: SHELF_1: -434635.00
+[0m
+[0;32mI (776392) MAIN_APP: Đã gửi: SHELF_1: -434611.00
+[0m
+[0;32mI (776892) MAIN_APP: Đã gửi: SHELF_1: -434674.00
+[0m
+[0;32mI (777392) MAIN_APP: Đã gửi: SHELF_1: -434684.00
+[0m
+[0;32mI (777892) MAIN_APP: Đã gửi: SHELF_1: -434523.00
+[0m
+[0;32mI (778392) MAIN_APP: Đã gửi: SHELF_1: -434458.00
+[0m
+[0;32mI (778892) MAIN_APP: Đã gửi: SHELF_1: -434413.00
+[0m
+[0;32mI (779392) MAIN_APP: Đã gửi: SHELF_1: -434372.00
+[0m
+[0;32mI (779892) MAIN_APP: Đã gửi: SHELF_1: -434317.00
+[0m
+[0;32mI (780392) MAIN_APP: Đã gửi: SHELF_1: -434371.00
+[0m
+[0;32mI (780892) MAIN_APP: Đã gửi: SHELF_1: -434217.00
+[0m
+[0;32mI (781392) MAIN_APP: Đã gửi: SHELF_1: -434321.00
+[0m
+[0;32mI (781892) MAIN_APP: Đã gửi: SHELF_1: -434305.00
+[0m
+[0;32mI (782392) MAIN_APP: Đã gửi: SHELF_1: -434512.00
+[0m
+[0;32mI (782892) MAIN_APP: Đã gửi: SHELF_1: -434591.00
+[0m
+[0;32mI (783392) MAIN_APP: Đã gửi: SHELF_1: -434662.00
+[0m
+[0;32mI (783892) MAIN_APP: Đã gửi: SHELF_1: -434510.00
+[0m
+[0;32mI (784392) MAIN_APP: Đã gửi: SHELF_1: -434369.00
+[0m
+[0;32mI (784892) MAIN_APP: Đã gửi: SHELF_1: -434288.00
+[0m
+[0;32mI (785392) MAIN_APP: Đã gửi: SHELF_1: -434262.00
+[0m
+[0;32mI (785892) MAIN_APP: Đã gửi: SHELF_1: -434345.00
+[0m
+[0;32mI (786392) MAIN_APP: Đã gửi: SHELF_1: -434505.00
+[0m
+[0;32mI (786892) MAIN_APP: Đã gửi: SHELF_1: -434439.00
+[0m
+[0;32mI (787392) MAIN_APP: Đã gửi: SHELF_1: -434506.00
+[0m
+[0;32mI (787892) MAIN_APP: Đã gửi: SHELF_1: -434407.00
+[0m
+[0;32mI (788392) MAIN_APP: Đã gửi: SHELF_1: -434350.00
+[0m
+[0;32mI (788892) MAIN_APP: Đã gửi: SHELF_1: -434517.00
+[0m
+[0;32mI (789392) MAIN_APP: Đã gửi: SHELF_1: -434521.00
+[0m
+[0;32mI (789892) MAIN_APP: Đã gửi: SHELF_1: -434595.00
+[0m
+[0;32mI (790392) MAIN_APP: Đã gửi: SHELF_1: -434508.00
+[0m
+[0;32mI (790892) MAIN_APP: Đã gửi: SHELF_1: -434385.00
+[0m
+[0;32mI (791392) MAIN_APP: Đã gửi: SHELF_1: -434311.00
+[0m
+[0;32mI (791892) MAIN_APP: Đã gửi: SHELF_1: -434269.00
+[0m
+[0;32mI (792392) MAIN_APP: Đã gửi: SHELF_1: -434270.00
+[0m
+[0;32mI (792892) MAIN_APP: Đã gửi: SHELF_1: -434270.00
+[0m
+[0;32mI (793392) MAIN_APP: Đã gửi: SHELF_1: -434238.00
+[0m
+[0;32mI (793892) MAIN_APP: Đã gửi: SHELF_1: -434331.00
+[0m
+[0;32mI (794392) MAIN_APP: Đã gửi: SHELF_1: -434234.00
+[0m
+[0;32mI (794892) MAIN_APP: Đã gửi: SHELF_1: -434315.00
+[0m
+[0;32mI (795392) MAIN_APP: Đã gửi: SHELF_1: -434388.00
+[0m
+[0;32mI (795892) MAIN_APP: Đã gửi: SHELF_1: -434299.00
+[0m
+[0;32mI (796392) MAIN_APP: Đã gửi: SHELF_1: -434447.00
+[0m
+[0;32mI (796892) MAIN_APP: Đã gửi: SHELF_1: -434463.00
+[0m
+[0;32mI (797392) MAIN_APP: Đã gửi: SHELF_1: -434455.00
+[0m
+[0;32mI (797892) MAIN_APP: Đã gửi: SHELF_1: -434518.00
+[0m
+[0;32mI (798392) MAIN_APP: Đã gửi: SHELF_1: -434694.00
+[0m
+[0;32mI (798892) MAIN_APP: Đã gửi: SHELF_1: -434416.00
+[0m
+[0;32mI (799392) MAIN_APP: Đã gửi: SHELF_1: -434537.00
+[0m
+[0;32mI (799892) MAIN_APP: Đã gửi: SHELF_1: -434358.00
+[0m
+[0;32mI (800392) MAIN_APP: Đã gửi: SHELF_1: -434467.00
+[0m
+[0;32mI (800892) MAIN_APP: Đã gửi: SHELF_1: -434660.00
+[0m
+[0;32mI (801392) MAIN_APP: Đã gửi: SHELF_1: -434338.00
+[0m
+[0;32mI (801892) MAIN_APP: Đã gửi: SHELF_1: -434368.00
+[0m
+[0;32mI (802392) MAIN_APP: Đã gửi: SHELF_1: -434334.00
+[0m
+[0;32mI (802892) MAIN_APP: Đã gửi: SHELF_1: -434697.00
+[0m
+[0;32mI (803392) MAIN_APP: Đã gửi: SHELF_1: -434453.00
+[0m
+[0;32mI (803892) MAIN_APP: Đã gửi: SHELF_1: -434386.00
+[0m
+[0;32mI (804392) MAIN_APP: Đã gửi: SHELF_1: -434759.00
+[0m
+[0;32mI (804892) MAIN_APP: Đã gửi: SHELF_1: -434678.00
+[0m
+[0;32mI (805392) MAIN_APP: Đã gửi: SHELF_1: -434525.00
+[0m
+[0;32mI (805892) MAIN_APP: Đã gửi: SHELF_1: -434420.00
+[0m
+[0;32mI (806392) MAIN_APP: Đã gửi: SHELF_1: -434318.00
+[0m
+[0;32mI (806892) MAIN_APP: Đã gửi: SHELF_1: -434292.00
+[0m
+[0;32mI (807392) MAIN_APP: Đã gửi: SHELF_1: -434364.00
+[0m
+[0;32mI (807892) MAIN_APP: Đã gửi: SHELF_1: -434414.00
+[0m
+[0;32mI (808392) MAIN_APP: Đã gửi: SHELF_1: -434524.00
+[0m
+[0;32mI (808892) MAIN_APP: Đã gửi: SHELF_1: -434378.00
+[0m
+[0;32mI (809392) MAIN_APP: Đã gửi: SHELF_1: -434425.00
+[0m
+[0;32mI (809892) MAIN_APP: Đã gửi: SHELF_1: -434537.00
+[0m
+[0;32mI (810392) MAIN_APP: Đã gửi: SHELF_1: -434425.00
+[0m
+[0;32mI (810892) MAIN_APP: Đã gửi: SHELF_1: -434417.00
+[0m
+[0;32mI (811392) MAIN_APP: Đã gửi: SHELF_1: -434326.00
+[0m
+[0;32mI (811892) MAIN_APP: Đã gửi: SHELF_1: -434347.00
+[0m
+[0;32mI (812392) MAIN_APP: Đã gửi: SHELF_1: -434319.00
+[0m
+[0;32mI (812892) MAIN_APP: Đã gửi: SHELF_1: -434433.00
+[0m
+[0;32mI (813392) MAIN_APP: Đã gửi: SHELF_1: -434351.00
+[0m
+[0;32mI (813892) MAIN_APP: Đã gửi: SHELF_1: -434321.00
+[0m
+[0;32mI (814392) MAIN_APP: Đã gửi: SHELF_1: -434352.00
+[0m
+[0;32mI (814892) MAIN_APP: Đã gửi: SHELF_1: -434359.00
+[0m
+[0;32mI (815392) MAIN_APP: Đã gửi: SHELF_1: -434373.00
+[0m
+[0;32mI (815892) MAIN_APP: Đã gửi: SHELF_1: -434307.00
+[0m
+[0;32mI (816392) MAIN_APP: Đã gửi: SHELF_1: -434357.00
+[0m
+[0;32mI (816892) MAIN_APP: Đã gửi: SHELF_1: -434320.00
+[0m
+[0;32mI (817392) MAIN_APP: Đã gửi: SHELF_1: -434510.00
+[0m
+[0;32mI (817892) MAIN_APP: Đã gửi: SHELF_1: -434679.00
+[0m
+[0;32mI (818392) MAIN_APP: Đã gửi: SHELF_1: -434342.00
+[0m
+[0;32mI (818892) MAIN_APP: Đã gửi: SHELF_1: -434491.00
+[0m
+[0;32mI (819392) MAIN_APP: Đã gửi: SHELF_1: -434394.00
+[0m
+[0;32mI (819892) MAIN_APP: Đã gửi: SHELF_1: -434460.00
+[0m
+[0;32mI (820392) MAIN_APP: Đã gửi: SHELF_1: -434342.00
+[0m
+[0;32mI (820892) MAIN_APP: Đã gửi: SHELF_1: -434349.00
+[0m
+[0;32mI (821392) MAIN_APP: Đã gửi: SHELF_1: -434354.00
+[0m
+[0;32mI (821892) MAIN_APP: Đã gửi: SHELF_1: -434354.00
+[0m
+[0;32mI (822392) MAIN_APP: Đã gửi: SHELF_1: -434440.00
+[0m
+[0;32mI (822892) MAIN_APP: Đã gửi: SHELF_1: -434269.00
+[0m
+[0;32mI (823392) MAIN_APP: Đã gửi: SHELF_1: -434631.00
+[0m
+[0;32mI (823892) MAIN_APP: Đã gửi: SHELF_1: -434502.00
+[0m
+[0;32mI (824392) MAIN_APP: Đã gửi: SHELF_1: -434367.00
+[0m
+[0;32mI (824892) MAIN_APP: Đã gửi: SHELF_1: -434372.00
+[0m
+[0;32mI (825392) MAIN_APP: Đã gửi: SHELF_1: -434271.00
+[0m
+[0;32mI (825892) MAIN_APP: Đã gửi: SHELF_1: -434273.00
+[0m
+[0;32mI (826392) MAIN_APP: Đã gửi: SHELF_1: -434354.00
+[0m
+[0;32mI (826892) MAIN_APP: Đã gửi: SHELF_1: -434591.00
+[0m
+[0;32mI (827392) MAIN_APP: Đã gửi: SHELF_1: -434487.00
+[0m
+[0;32mI (827892) MAIN_APP: Đã gửi: SHELF_1: -434413.00
+[0m
+[0;32mI (828392) MAIN_APP: Đã gửi: SHELF_1: -434479.00
+[0m
+[0;32mI (828892) MAIN_APP: Đã gửi: SHELF_1: -434320.00
+[0m
+[0;32mI (829392) MAIN_APP: Đã gửi: SHELF_1: -434319.00
+[0m
+[0;32mI (829892) MAIN_APP: Đã gửi: SHELF_1: -434359.00
+[0m
+[0;32mI (830392) MAIN_APP: Đã gửi: SHELF_1: -434347.00
+[0m
+[0;32mI (830892) MAIN_APP: Đã gửi: SHELF_1: -434303.00
+[0m
+[0;32mI (831392) MAIN_APP: Đã gửi: SHELF_1: -434350.00
+[0m
+[0;32mI (831892) MAIN_APP: Đã gửi: SHELF_1: -434342.00
+[0m
+[0;32mI (832392) MAIN_APP: Đã gửi: SHELF_1: -434344.00
+[0m
+[0;32mI (832892) MAIN_APP: Đã gửi: SHELF_1: -434355.00
+[0m
+[0;32mI (833392) MAIN_APP: Đã gửi: SHELF_1: -434386.00
+[0m
+[0;32mI (833892) MAIN_APP: Đã gửi: SHELF_1: -434428.00
+[0m
+[0;32mI (834392) MAIN_APP: Đã gửi: SHELF_1: -434457.00
+[0m
+[0;32mI (834892) MAIN_APP: Đã gửi: SHELF_1: -434798.00
+[0m
+[0;32mI (835392) MAIN_APP: Đã gửi: SHELF_1: -434576.00
+[0m
+[0;32mI (835892) MAIN_APP: Đã gửi: SHELF_1: -434574.00
+[0m
+[0;32mI (836392) MAIN_APP: Đã gửi: SHELF_1: -434436.00
+[0m
+[0;32mI (836892) MAIN_APP: Đã gửi: SHELF_1: -434627.00
+[0m
+[0;32mI (837392) MAIN_APP: Đã gửi: SHELF_1: -434314.00
+[0m
+[0;32mI (837892) MAIN_APP: Đã gửi: SHELF_1: -434287.00
+[0m
+[0;32mI (838392) MAIN_APP: Đã gửi: SHELF_1: -434233.00
+[0m
+[0;32mI (838892) MAIN_APP: Đã gửi: SHELF_1: -434325.00
+[0m
+[0;32mI (839392) MAIN_APP: Đã gửi: SHELF_1: -434326.00
+[0m
+[0;32mI (839892) MAIN_APP: Đã gửi: SHELF_1: -434240.00
+[0m
+[0;32mI (840392) MAIN_APP: Đã gửi: SHELF_1: -434279.00
+[0m
+[0;32mI (840892) MAIN_APP: Đã gửi: SHELF_1: -434247.00
+[0m
+[0;32mI (841392) MAIN_APP: Đã gửi: SHELF_1: -434432.00
+[0m
+[0;32mI (841892) MAIN_APP: Đã gửi: SHELF_1: -434404.00
+[0m
+[0;32mI (842392) MAIN_APP: Đã gửi: SHELF_1: -434455.00
+[0m
+[0;32mI (842892) MAIN_APP: Đã gửi: SHELF_1: -434586.00
+[0m
+[0;32mI (843392) MAIN_APP: Đã gửi: SHELF_1: -434542.00
+[0m
+[0;32mI (843892) MAIN_APP: Đã gửi: SHELF_1: -434494.00
+[0m
+[0;32mI (844392) MAIN_APP: Đã gửi: SHELF_1: -434726.00
+[0m
+[0;32mI (844892) MAIN_APP: Đã gửi: SHELF_1: -434451.00
+[0m
+[0;32mI (845392) MAIN_APP: Đã gửi: SHELF_1: -434302.00
+[0m
+[0;32mI (845892) MAIN_APP: Đã gửi: SHELF_1: -434417.00
+[0m
+[0;32mI (846392) MAIN_APP: Đã gửi: SHELF_1: -434373.00
+[0m
+[0;32mI (846892) MAIN_APP: Đã gửi: SHELF_1: -434355.00
+[0m
+[0;32mI (847392) MAIN_APP: Đã gửi: SHELF_1: -434410.00
+[0m
+[0;32mI (847892) MAIN_APP: Đã gửi: SHELF_1: -434304.00
+[0m
+[0;32mI (848392) MAIN_APP: Đã gửi: SHELF_1: -434369.00
+[0m
+[0;32mI (848892) MAIN_APP: Đã gửi: SHELF_1: -434587.00
+[0m
+[0;32mI (849392) MAIN_APP: Đã gửi: SHELF_1: -434582.00
+[0m
+[0;32mI (849892) MAIN_APP: Đã gửi: SHELF_1: -434476.00
+[0m
+[0;32mI (850392) MAIN_APP: Đã gửi: SHELF_1: -434448.00
+[0m
+[0;32mI (850892) MAIN_APP: Đã gửi: SHELF_1: -434421.00
+[0m
+[0;32mI (851392) MAIN_APP: Đã gửi: SHELF_1: -434553.00
+[0m
+[0;32mI (851892) MAIN_APP: Đã gửi: SHELF_1: -434456.00
+[0m
+[0;32mI (852392) MAIN_APP: Đã gửi: SHELF_1: -434354.00
+[0m
+[0;32mI (852892) MAIN_APP: Đã gửi: SHELF_1: -434449.00
+[0m
+[0;32mI (853392) MAIN_APP: Đã gửi: SHELF_1: -434416.00
+[0m
+[0;32mI (853892) MAIN_APP: Đã gửi: SHELF_1: -434654.00
+[0m
+[0;32mI (854392) MAIN_APP: Đã gửi: SHELF_1: -434460.00
+[0m
+[0;32mI (854892) MAIN_APP: Đã gửi: SHELF_1: -434397.00
+[0m
+[0;32mI (855392) MAIN_APP: Đã gửi: SHELF_1: -434313.00
+[0m
+[0;32mI (855892) MAIN_APP: Đã gửi: SHELF_1: -434435.00
+[0m
+[0;32mI (856392) MAIN_APP: Đã gửi: SHELF_1: -434364.00
+[0m
+[0;32mI (856892) MAIN_APP: Đã gửi: SHELF_1: -434336.00
+[0m
+[0;32mI (857392) MAIN_APP: Đã gửi: SHELF_1: -434447.00
+[0m
+[0;32mI (857892) MAIN_APP: Đã gửi: SHELF_1: -434331.00
+[0m
+[0;32mI (858392) MAIN_APP: Đã gửi: SHELF_1: -434322.00
+[0m
+[0;32mI (858892) MAIN_APP: Đã gửi: SHELF_1: -434389.00
+[0m
+[0;32mI (859392) MAIN_APP: Đã gửi: SHELF_1: -434412.00
+[0m
+[0;32mI (859892) MAIN_APP: Đã gửi: SHELF_1: -434436.00
+[0m
+[0;32mI (860392) MAIN_APP: Đã gửi: SHELF_1: -434467.00
+[0m
+[0;32mI (860892) MAIN_APP: Đã gửi: SHELF_1: -434375.00
+[0m
+[0;32mI (861392) MAIN_APP: Đã gửi: SHELF_1: -434361.00
+[0m
+[0;32mI (861892) MAIN_APP: Đã gửi: SHELF_1: -434484.00
+[0m
+[0;32mI (862392) MAIN_APP: Đã gửi: SHELF_1: -434522.00
+[0m
+[0;32mI (862892) MAIN_APP: Đã gửi: SHELF_1: -434414.00
+[0m
+[0;32mI (863392) MAIN_APP: Đã gửi: SHELF_1: -434480.00
+[0m
+[0;32mI (863892) MAIN_APP: Đã gửi: SHELF_1: -434490.00
+[0m
+[0;32mI (864392) MAIN_APP: Đã gửi: SHELF_1: -434517.00
+[0m
+[0;32mI (864892) MAIN_APP: Đã gửi: SHELF_1: -434386.00
+[0m
+[0;32mI (865392) MAIN_APP: Đã gửi: SHELF_1: -434310.00
+[0m
+[0;32mI (865892) MAIN_APP: Đã gửi: SHELF_1: -434499.00
+[0m
+[0;32mI (866392) MAIN_APP: Đã gửi: SHELF_1: -434454.00
+[0m
+[0;32mI (866892) MAIN_APP: Đã gửi: SHELF_1: -434479.00
+[0m
+[0;32mI (867392) MAIN_APP: Đã gửi: SHELF_1: -434339.00
+[0m
+[0;32mI (867892) MAIN_APP: Đã gửi: SHELF_1: -434295.00
+[0m
+[0;32mI (868392) MAIN_APP: Đã gửi: SHELF_1: -434516.00
+[0m
+[0;32mI (868892) MAIN_APP: Đã gửi: SHELF_1: -434415.00
+[0m
+[0;32mI (869392) MAIN_APP: Đã gửi: SHELF_1: -434329.00
+[0m
+[0;32mI (869892) MAIN_APP: Đã gửi: SHELF_1: -434381.00
+[0m
+[0;32mI (870392) MAIN_APP: Đã gửi: SHELF_1: -434651.00
+[0m
+[0;32mI (870892) MAIN_APP: Đã gửi: SHELF_1: -434599.00
+[0m
+[0;32mI (871392) MAIN_APP: Đã gửi: SHELF_1: -434573.00
+[0m
+[0;32mI (871892) MAIN_APP: Đã gửi: SHELF_1: -434653.00
+[0m
+[0;32mI (872392) MAIN_APP: Đã gửi: SHELF_1: -434688.00
+[0m
+[0;32mI (872892) MAIN_APP: Đã gửi: SHELF_1: -434645.00
+[0m
+[0;32mI (873392) MAIN_APP: Đã gửi: SHELF_1: -434598.00
+[0m
+[0;32mI (873892) MAIN_APP: Đã gửi: SHELF_1: -434413.00
+[0m
+[0;32mI (874392) MAIN_APP: Đã gửi: SHELF_1: -434590.00
+[0m
+[0;32mI (874892) MAIN_APP: Đã gửi: SHELF_1: -434575.00
+[0m
+[0;32mI (875392) MAIN_APP: Đã gửi: SHELF_1: -434509.00
+[0m
+[0;32mI (875892) MAIN_APP: Đã gửi: SHELF_1: -434564.00
+[0m
+[0;32mI (876392) MAIN_APP: Đã gửi: SHELF_1: -434656.00
+[0m
+[0;32mI (876892) MAIN_APP: Đã gửi: SHELF_1: -434481.00
+[0m
+[0;32mI (877392) MAIN_APP: Đã gửi: SHELF_1: -434653.00
+[0m
+[0;32mI (877892) MAIN_APP: Đã gửi: SHELF_1: -434489.00
+[0m
+[0;32mI (878392) MAIN_APP: Đã gửi: SHELF_1: -434501.00
+[0m
+[0;32mI (878892) MAIN_APP: Đã gửi: SHELF_1: -434676.00
+[0m

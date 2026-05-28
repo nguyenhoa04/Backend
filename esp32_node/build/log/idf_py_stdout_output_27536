@@ -1,0 +1,321 @@
+j5
+[0;32mI (40) boot.�ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:7176
+load:0x40078000,len:15564
+ho 0 tail 12 room 4
+load:0x40080400,len:4
+load:0x40080404,len:3904
+entry 0x40080640
+[0;32mI (31) boot: ESP-IDF v5.3.1-dirty 2nd stage bootloader[0m
+[0;32mI (31) boot: compile time May 28 2026 12:47:14[0m
+[0;32mI (31) boot: Multicore bootloader[0m
+[0;32mI (36) boot: chip revision: v3.1[0m
+[0;32mI (40) boot.esp32: SPI Speed      : 40MHz[0m
+[0;32mI (44) boot.esp32: SPI Mode       : DIO[0m
+[0;32mI (49) boot.esp32: SPI Flash Size : 2MB[0m
+[0;32mI (53) boot: Enabling RNG early entropy source...[0m
+[0;32mI (59) boot: Partition Table:[0m
+[0;32mI (62) boot: ## Label            Usage          Type ST Offset   Length[0m
+[0;32mI (70) boot:  0 nvs              WiFi data        01 02 00009000 00006000[0m
+[0;32mI (77) boot:  1 phy_init         RF data          01 01 0000f000 00001000[0m
+[0;32mI (85) boot:  2 factory          factory app      00 00 00010000 00100000[0m
+[0;32mI (92) boot: End of partition table[0m
+[0;32mI (96) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=0b1d4h ( 45524) map[0m
+[0;32mI (120) esp_image: segment 1: paddr=0001b1fc vaddr=3ffb0000 size=02374h (  9076) load[0m
+[0;32mI (124) esp_image: segment 2: paddr=0001d578 vaddr=40080000 size=02aa0h ( 10912) load[0m
+[0;32mI (131) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=1a51ch (107804) map[0m
+[0;32mI (172) esp_image: segment 4: paddr=0003a544 vaddr=40082aa0 size=0afe8h ( 45032) load[0m
+[0;32mI (196) boot: Loaded app from partition at offset 0x10000[0m
+[0;32mI (196) boot: Disabling RNG early entropy source...[0m
+[0;32mI (208) cpu_start: Multicore app[0m
+[0;32mI (217) cpu_start: Pro cpu start user code[0m
+[0;32mI (217) cpu_start: cpu freq: 160000000 Hz[0m
+[0;32mI (217) app_init: Application information:[0m
+[0;32mI (220) app_init: Project name:     esp32_node[0m
+[0;32mI (225) app_init: App version:      v5.3.1-dirty[0m
+[0;32mI (230) app_init: Compile time:     May 28 2026 12:47:15[0m
+[0;32mI (236) app_init: ELF file SHA256:  3775c883f...[0m
+[0;32mI (241) app_init: ESP-IDF:          v5.3.1-dirty[0m
+[0;32mI (247) efuse_init: Min chip rev:     v0.0[0m
+[0;32mI (252) efuse_init: Max chip rev:     v3.99 [0m
+[0;32mI (256) efuse_init: Chip rev:         v3.1[0m
+[0;32mI (262) heap_init: Initializing. RAM available for dynamic allocation:[0m
+[0;32mI (269) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM[0m
+[0;32mI (275) heap_init: At 3FFB2C40 len 0002D3C0 (180 KiB): DRAM[0m
+[0;32mI (281) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM[0m
+[0;32mI (287) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM[0m
+[0;32mI (294) heap_init: At 4008DA88 len 00012578 (73 KiB): IRAM[0m
+[0;32mI (301) spi_flash: detected chip: generic[0m
+[0;32mI (304) spi_flash: flash io: dio[0m
+[0;33mW (308) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.[0m
+[0;32mI (322) main_task: Started on CPU0[0m
+[0;32mI (332) main_task: Calling app_main()[0m
+[0;32mI (332) MAIN_APP: System is starting...[0m
+[0;32mI (332) PI_UART: UART initialized successfully.[0m
+[0;32mI (332) gpio: GPIO[21]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (342) gpio: GPIO[22]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (352) gpio: GPIO[4]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (362) main_task: Returned from app_main()[0m
+[0;32mI (1782) MAIN_APP: Delivered: SHELF_1: -150.55 
+[0m
+[0;32mI (2792) MAIN_APP: Delivered: SHELF_1: -150.53 
+[0m
+[0;32mI (3802) MAIN_APP: Delivered: SHELF_1: -148.97 
+[0m
+[0;32mI (4812) MAIN_APP: Delivered: SHELF_1: -150.20 
+[0m
+[0;32mI (5822) MAIN_APP: Delivered: SHELF_1: -150.50 
+[0m
+[0;32mI (6832) MAIN_APP: Delivered: SHELF_1: -150.54 
+[0m
+[0;32mI (7842) MAIN_APP: Delivered: SHELF_1: -150.57 
+[0m
+[0;32mI (8862) MAIN_APP: Delivered: SHELF_1: -150.72 
+[0m
+[0;32mI (9872) MAIN_APP: Delivered: SHELF_1: -150.15 
+[0m
+[0;32mI (10882) MAIN_APP: Delivered: SHELF_1: -149.47 
+[0m
+[0;32mI (11892) MAIN_APP: Delivered: SHELF_1: -149.68 
+[0m
+[0;32mI (12902) MAIN_APP: Delivered: SHELF_1: -149.66 
+[0m
+[0;32mI (13912) MAIN_APP: Delivered: SHELF_1: -149.77 
+[0m
+[0;32mI (14922) MAIN_APP: Delivered: SHELF_1: -149.82 
+[0m
+[0;32mI (15932) MAIN_APP: Delivered: SHELF_1: -149.85 
+[0m
+[0;32mI (16942) MAIN_APP: Delivered: SHELF_1: -149.88 
+[0m
+[0;32mI (17952) MAIN_APP: Delivered: SHELF_1: -149.62 
+[0m
+[0;32mI (18962) MAIN_APP: Delivered: SHELF_1: -149.59 
+[0m
+[0;32mI (19972) MAIN_APP: Delivered: SHELF_1: -150.18 
+[0m
+[0;32mI (20982) MAIN_APP: Delivered: SHELF_1: -150.34 
+[0m
+[0;32mI (21992) MAIN_APP: Delivered: SHELF_1: -150.30 
+[0m
+[0;32mI (23012) MAIN_APP: Delivered: SHELF_1: -150.35 
+[0m
+[0;32mI (24022) MAIN_APP: Delivered: SHELF_1: -150.27 
+[0m
+[0;32mI (25032) MAIN_APP: Delivered: SHELF_1: -150.38 
+[0m
+[0;32mI (26042) MAIN_APP: Delivered: SHELF_1: -150.44 
+[0m
+[0;32mI (27052) MAIN_APP: Delivered: SHELF_1: -150.32 
+[0m
+[0;32mI (28062) MAIN_APP: Delivered: SHELF_1: -150.38 
+[0m
+[0;32mI (29072) MAIN_APP: Delivered: SHELF_1: -150.30 
+[0m
+[0;32mI (30082) MAIN_APP: Delivered: SHELF_1: -150.41 
+[0m
+[0;32mI (31092) MAIN_APP: Delivered: SHELF_1: -150.25 
+[0m
+[0;32mI (32102) MAIN_APP: Delivered: SHELF_1: -150.12 
+[0m
+[0;32mI (33112) MAIN_APP: Delivered: SHELF_1: -150.12 
+[0m
+[0;32mI (34122) MAIN_APP: Delivered: SHELF_1: -150.46 
+[0m
+[0;32mI (35132) MAIN_APP: Delivered: SHELF_1: -150.60 
+[0m
+[0;32mI (36142) MAIN_APP: Delivered: SHELF_1: -150.09 
+[0m
+[0;32mI (37162) MAIN_APP: Delivered: SHELF_1: -149.68 
+[0m
+[0;32mI (38172) MAIN_APP: Delivered: SHELF_1: -149.65 
+[0m
+[0;32mI (39182) MAIN_APP: Delivered: SHELF_1: -150.61 
+[0m
+[0;32mI (40192) MAIN_APP: Delivered: SHELF_1: -150.84 
+[0m
+[0;32mI (41202) MAIN_APP: Delivered: SHELF_1: -150.67 
+[0m
+[0;32mI (42212) MAIN_APP: Delivered: SHELF_1: -150.87 
+[0m
+[0;32mI (43222) MAIN_APP: Delivered: SHELF_1: -150.85 
+[0m
+[0;32mI (44232) MAIN_APP: Delivered: SHELF_1: -150.90 
+[0m
+[0;32mI (45242) MAIN_APP: Delivered: SHELF_1: -150.83 
+[0m
+[0;32mI (46252) MAIN_APP: Delivered: SHELF_1: -150.90 
+[0m
+[0;32mI (47262) MAIN_APP: Delivered: SHELF_1: -150.82 
+[0m
+[0;32mI (48272) MAIN_APP: Delivered: SHELF_1: -150.72 
+[0m
+[0;32mI (49282) MAIN_APP: Delivered: SHELF_1: -150.76 
+[0m
+[0;32mI (50302) MAIN_APP: Delivered: SHELF_1: -150.56 
+[0m
+[0;32mI (51312) MAIN_APP: Delivered: SHELF_1: -150.79 
+[0m
+[0;32mI (52322) MAIN_APP: Delivered: SHELF_1: -150.65 
+[0m
+[0;32mI (53332) MAIN_APP: Delivered: SHELF_1: -150.14 
+[0m
+[0;32mI (54342) MAIN_APP: Delivered: SHELF_1: -150.59 
+[0m
+[0;32mI (55352) MAIN_APP: Delivered: SHELF_1: -150.50 
+[0m
+[0;32mI (56362) MAIN_APP: Delivered: SHELF_1: -150.41 
+[0m
+[0;32mI (57372) MAIN_APP: Delivered: SHELF_1: -150.48 
+[0m
+[0;32mI (58382) MAIN_APP: Delivered: SHELF_1: -150.62 
+[0m
+[0;32mI (59392) MAIN_APP: Delivered: SHELF_1: -150.78 
+[0m
+[0;32mI (60402) MAIN_APP: Delivered: SHELF_1: -150.76 
+[0m
+[0;32mI (61412) MAIN_APP: Delivered: SHELF_1: -150.85 
+[0m
+[0;32mI (62422) MAIN_APP: Delivered: SHELF_1: -150.91 
+[0m
+[0;32mI (63432) MAIN_APP: Delivered: SHELF_1: -150.73 
+[0m
+[0;32mI (64452) MAIN_APP: Delivered: SHELF_1: -150.77 
+[0m
+[0;32mI (65462) MAIN_APP: Delivered: SHELF_1: -150.66 
+[0m
+[0;32mI (66472) MAIN_APP: Delivered: SHELF_1: -150.80 
+[0m
+[0;32mI (67482) MAIN_APP: Delivered: SHELF_1: -150.72 
+[0m
+[0;32mI (68492) MAIN_APP: Delivered: SHELF_1: -150.76 
+[0m
+[0;32mI (69502) MAIN_APP: Delivered: SHELF_1: -150.50 
+[0m
+[0;32mI (70512) MAIN_APP: Delivered: SHELF_1: -150.27 
+[0m
+[0;32mI (71522) MAIN_APP: Delivered: SHELF_1: -150.55 
+[0m
+[0;32mI (72532) MAIN_APP: Delivered: SHELF_1: -150.57 
+[0m
+[0;32mI (73542) MAIN_APP: Delivered: SHELF_1: -150.62 
+[0m
+[0;32mI (74552) MAIN_APP: Delivered: SHELF_1: -150.53 
+[0m
+[0;32mI (75562) MAIN_APP: Delivered: SHELF_1: -150.55 
+[0m
+[0;32mI (76582) MAIN_APP: Delivered: SHELF_1: -150.59 
+[0m
+[0;32mI (77592) MAIN_APP: Delivered: SHELF_1: -150.58 
+[0m
+[0;32mI (78602) MAIN_APP: Delivered: SHELF_1: -150.48 
+[0m
+[0;32mI (79612) MAIN_APP: Delivered: SHELF_1: -150.59 
+[0m
+[0;32mI (80622) MAIN_APP: Delivered: SHELF_1: -150.62 
+[0m
+[0;32mI (81632) MAIN_APP: Delivered: SHELF_1: -150.61 
+[0m
+[0;32mI (82642) MAIN_APP: Delivered: SHELF_1: -150.40 
+[0m
+[0;32mI (83652) MAIN_APP: Delivered: SHELF_1: -150.59 
+[0m
+[0;32mI (84662) MAIN_APP: Delivered: SHELF_1: -150.54 
+[0m
+[0;32mI (85672) MAIN_APP: Delivered: SHELF_1: -150.48 
+[0m
+[0;32mI (86682) MAIN_APP: Delivered: SHELF_1: -150.69 
+[0m
+[0;32mI (87692) MAIN_APP: Delivered: SHELF_1: -150.51 
+[0m
+[0;32mI (88712) MAIN_APP: Delivered: SHELF_1: -150.50 
+[0m
+[0;32mI (89722) MAIN_APP: Delivered: SHELF_1: -150.60 
+[0m
+[0;32mI (90732) MAIN_APP: Delivered: SHELF_1: -150.65 
+[0m
+[0;32mI (91742) MAIN_APP: Delivered: SHELF_1: -150.60 
+[0m
+[0;32mI (92752) MAIN_APP: Delivered: SHELF_1: -150.52 
+[0m
+[0;32mI (93762) MAIN_APP: Delivered: SHELF_1: -150.59 
+[0m
+[0;32mI (94772) MAIN_APP: Delivered: SHELF_1: -150.45 
+[0m
+[0;32mI (95782) MAIN_APP: Delivered: SHELF_1: -150.68 
+[0m
+[0;32mI (96792) MAIN_APP: Delivered: SHELF_1: -150.05 
+[0m
+[0;32mI (97802) MAIN_APP: Delivered: SHELF_1: -149.83 
+[0m
+[0;32mI (98812) MAIN_APP: Delivered: SHELF_1: -150.05 
+[0m
+[0;32mI (99822) MAIN_APP: Delivered: SHELF_1: -150.39 
+[0m
+[0;32mI (100842) MAIN_APP: Delivered: SHELF_1: -150.11 
+[0m
+[0;32mI (101852) MAIN_APP: Delivered: SHELF_1: -149.63 
+[0m
+[0;32mI (102862) MAIN_APP: Delivered: SHELF_1: -149.79 
+[0m
+[0;32mI (103872) MAIN_APP: Delivered: SHELF_1: -149.98 
+[0m
+[0;32mI (104882) MAIN_APP: Delivered: SHELF_1: -149.92 
+[0m
+[0;32mI (105892) MAIN_APP: Delivered: SHELF_1: -150.01 
+[0m
+[0;32mI (106902) MAIN_APP: Delivered: SHELF_1: -150.01 
+[0m
+[0;32mI (107912) MAIN_APP: Delivered: SHELF_1: -149.89 
+[0m
+[0;32mI (108922) MAIN_APP: Delivered: SHELF_1: -149.90 
+[0m
+[0;32mI (109932) MAIN_APP: Delivered: SHELF_1: -149.89 
+[0m
+[0;32mI (110942) MAIN_APP: Delivered: SHELF_1: -149.80 
+[0m
+[0;32mI (111952) MAIN_APP: Delivered: SHELF_1: -149.84 
+[0m
+[0;32mI (112972) MAIN_APP: Delivered: SHELF_1: -149.82 
+[0m
+[0;32mI (113982) MAIN_APP: Delivered: SHELF_1: -149.57 
+[0m
+[0;32mI (114992) MAIN_APP: Delivered: SHELF_1: -149.72 
+[0m
+[0;32mI (116002) MAIN_APP: Delivered: SHELF_1: -149.71 
+[0m
+[0;32mI (117012) MAIN_APP: Delivered: SHELF_1: -149.62 
+[0m
+[0;32mI (118022) MAIN_APP: Delivered: SHELF_1: -149.71 
+[0m
+[0;32mI (119032) MAIN_APP: Delivered: SHELF_1: -149.74 
+[0m
+[0;32mI (120042) MAIN_APP: Delivered: SHELF_1: -149.80 
+[0m
+[0;32mI (121052) MAIN_APP: Delivered: SHELF_1: -149.70 
+[0m
+[0;32mI (122062) MAIN_APP: Delivered: SHELF_1: -149.88 
+[0m
+[0;32mI (123072) MAIN_APP: Delivered: SHELF_1: -149.73 
+[0m
+[0;32mI (124082) MAIN_APP: Delivered: SHELF_1: -148.55 
+[0m
+[0;32mI (125102) MAIN_APP: Delivered: SHELF_1: -150.00 
+[0m
+[0;32mI (126112) MAIN_APP: Delivered: SHELF_1: -150.07 
+[0m
+[0;32mI (127122) MAIN_APP: Delivered: SHELF_1: -150.08 
+[0m
+[0;32mI (128132) MAIN_APP: Delivered: SHELF_1: -149.98 
+[0m
+[0;32mI (129142) MAIN_APP: Delivered: SHELF_1: -149.98 
+[0m
+[0;32mI (130152) MAIN_APP: Delivered: SHELF_1: -149.88 
+[0m
+[0;32mI (131162) MAIN_APP: Delivered: SHELF_1: -150.13 
+[0m

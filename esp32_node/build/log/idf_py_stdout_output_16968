@@ -1,0 +1,1224 @@
+[0m
+[0;32mI (40) �ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:7176
+load:0x40078000,len:15564
+ho 0 tail 12 room 4
+load:0x40080400,len:4
+load:0x40080404,len:3904
+entry 0x40080640
+[0;32mI (31) boot: ESP-IDF v5.3.1-dirty 2nd stage bootloader[0m
+[0;32mI (31) boot: compile time Mar 26 2026 11:45:14[0m
+[0;32mI (31) boot: Multicore bootloader[0m
+[0;32mI (36) boot: chip revision: v3.1[0m
+[0;32mI (40) boot.esp32: SPI Speed      : 40MHz[0m
+[0;32mI (44) boot.esp32: SPI Mode       : DIO[0m
+[0;32mI (49) boot.esp32: SPI Flash Size : 2MB[0m
+[0;32mI (53) boot: Enabling RNG early entropy source...[0m
+[0;32mI (59) boot: Partition Table:[0m
+[0;32mI (62) boot: ## Label            Usage          Type ST Offset   Length[0m
+[0;32mI (70) boot:  0 nvs              WiFi data        01 02 00009000 00006000[0m
+[0;32mI (77) boot:  1 phy_init         RF data          01 01 0000f000 00001000[0m
+[0;32mI (85) boot:  2 factory          factory app      00 00 00010000 00100000[0m
+[0;32mI (92) boot: End of partition table[0m
+[0;32mI (96) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=0b05ch ( 45148) map[0m
+[0;32mI (120) esp_image: segment 1: paddr=0001b084 vaddr=3ffb0000 size=02374h (  9076) load[0m
+[0;32mI (124) esp_image: segment 2: paddr=0001d400 vaddr=40080000 size=02c18h ( 11288) load[0m
+[0;32mI (131) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=1a264h (107108) map[0m
+[0;32mI (171) esp_image: segment 4: paddr=0003a28c vaddr=40082c18 size=0ae08h ( 44552) load[0m
+[0;32mI (196) boot: Loaded app from partition at offset 0x10000[0m
+[0;32mI (196) boot: Disabling RNG early entropy source...[0m
+[0;32mI (208) cpu_start: Multicore app[0m
+[0;32mI (216) cpu_start: Pro cpu start user code[0m
+[0;32mI (216) cpu_start: cpu freq: 160000000 Hz[0m
+[0;32mI (216) app_init: Application information:[0m
+[0;32mI (219) app_init: Project name:     esp32_node[0m
+[0;32mI (224) app_init: App version:      v5.3.1-dirty[0m
+[0;32mI (230) app_init: Compile time:     Mar 26 2026 11:45:00[0m
+[0;32mI (236) app_init: ELF file SHA256:  5eb9fdbae...[0m
+[0;32mI (241) app_init: ESP-IDF:          v5.3.1-dirty[0m
+[0;32mI (246) efuse_init: Min chip rev:     v0.0[0m
+[0;32mI (251) efuse_init: Max chip rev:     v3.99 [0m
+[0;32mI (256) efuse_init: Chip rev:         v3.1[0m
+[0;32mI (261) heap_init: Initializing. RAM available for dynamic allocation:[0m
+[0;32mI (268) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM[0m
+[0;32mI (274) heap_init: At 3FFB2C40 len 0002D3C0 (180 KiB): DRAM[0m
+[0;32mI (280) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM[0m
+[0;32mI (287) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM[0m
+[0;32mI (293) heap_init: At 4008DA20 len 000125E0 (73 KiB): IRAM[0m
+[0;32mI (301) spi_flash: detected chip: generic[0m
+[0;32mI (304) spi_flash: flash io: dio[0m
+[0;33mW (308) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.[0m
+[0;32mI (322) main_task: Started on CPU0[0m
+[0;32mI (332) main_task: Calling app_main()[0m
+[0;32mI (332) MAIN_APP: System is starting...[0m
+[0;32mI (332) PI_UART: UART đã khởi tạo thành công.[0m
+[0;32mI (332) gpio: GPIO[21]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (342) gpio: GPIO[22]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (352) main_task: Returned from app_main()[0m
+[0;32mI (862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (1362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (1862) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (2362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (2862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (3362) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (3862) MAIN_APP: Delivered: SHELF_1: 4.82
+[0m
+[0;32mI (4362) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (4862) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (5362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (5862) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (6362) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (6862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (7362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (7862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (8362) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (8862) MAIN_APP: Delivered: SHELF_1: 4.86
+[0m
+[0;32mI (9362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (9862) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (10362) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (10862) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (11362) MAIN_APP: Delivered: SHELF_1: 4.85
+[0m
+[0;32mI (11862) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (12362) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (12862) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (13362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (13862) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (14362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (14862) MAIN_APP: Delivered: SHELF_1: 4.70
+[0m
+[0;32mI (15362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (15862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (16362) MAIN_APP: Delivered: SHELF_1: 4.70
+[0m
+[0;32mI (16862) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (17362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (17862) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (18362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (18862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (19362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (19862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (20362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (20862) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (21362) MAIN_APP: Delivered: SHELF_1: 4.70
+[0m
+[0;32mI (21862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (22362) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (22862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (23362) MAIN_APP: Delivered: SHELF_1: 4.70
+[0m
+[0;32mI (23862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (24362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (24862) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (25362) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (25862) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (26362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (26862) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (27362) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (27862) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (28362) MAIN_APP: Delivered: SHELF_1: 4.82
+[0m
+[0;32mI (28862) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (29362) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (29862) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (30362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (30862) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (31362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (31862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (32362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (32862) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (33362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (33862) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (34362) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (34862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (35362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (35862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (36362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (36862) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (37362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (37862) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (38362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (38862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (39362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (39862) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (40362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (40862) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (41362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (41862) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (42362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (42862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (43362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (43862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (44362) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (44862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (45362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (45862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (46362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (46862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (47362) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (47862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (48362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (48862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (49362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (49862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (50362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (50862) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (51362) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (51862) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (52362) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (52862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (53362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (53862) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (54362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (54862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (55362) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (55862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (56362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (56862) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (57362) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (57862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (58362) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (58862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (59362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (59862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (60362) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (60862) MAIN_APP: Delivered: SHELF_1: 4.70
+[0m
+[0;32mI (61362) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (61862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (62362) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (62862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (63362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (63862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (64362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (64862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (65362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (65862) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (66362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (66862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (67362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (67862) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (68362) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (68862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (69362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (69862) MAIN_APP: Delivered: SHELF_1: 4.70
+[0m
+[0;32mI (70362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (70862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (71362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (71862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (72362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (72862) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (73362) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (73862) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (74362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (74862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (75362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (75862) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (76362) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (76862) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (77362) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (77862) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (78362) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (78872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (79372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (79872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (80372) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (80872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (81372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (81872) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (82372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (82872) MAIN_APP: Delivered: SHELF_1: 4.70
+[0m
+[0;32mI (83372) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (83872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (84372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (84872) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (85372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (85872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (86372) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (86872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (87372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (87872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (88372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (88872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (89372) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (89872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (90372) MAIN_APP: Delivered: SHELF_1: 4.82
+[0m
+[0;32mI (90872) MAIN_APP: Delivered: SHELF_1: 4.88
+[0m
+[0;32mI (91372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (91872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (92372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (92872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (93372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (93872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (94372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (94872) MAIN_APP: Delivered: SHELF_1: 4.83
+[0m
+[0;32mI (95372) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (95872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (96372) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (96872) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (97372) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (97872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (98372) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (98872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (99372) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (99872) MAIN_APP: Delivered: SHELF_1: 4.83
+[0m
+[0;32mI (100372) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (100872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (101372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (101872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (102372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (102872) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (103372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (103872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (104372) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (104872) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (105372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (105872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (106372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (106872) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (107372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (107872) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (108372) MAIN_APP: Delivered: SHELF_1: 4.84
+[0m
+[0;32mI (108872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (109372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (109872) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (110372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (110872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (111372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (111872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (112372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (112872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (113372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (113872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (114372) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (114872) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (115372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (115872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (116372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (116872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (117372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (117872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (118372) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (118872) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (119372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (119872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (120372) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (120872) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (121372) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (121872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (122372) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (122872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (123372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (123872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (124372) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (124872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (125372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (125872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (126372) MAIN_APP: Delivered: SHELF_1: 4.89
+[0m
+[0;32mI (126872) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (127372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (127872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (128372) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (128872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (129372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (129872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (130372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (130872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (131372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (131872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (132372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (132872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (133372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (133872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (134372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (134872) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (135372) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (135872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (136372) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (136872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (137372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (137872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (138372) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (138872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (139372) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (139872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (140372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (140872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (141372) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (141872) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (142372) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (142872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (143372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (143872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (144372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (144872) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (145372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (145872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (146372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (146872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (147372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (147872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (148372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (148872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (149372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (149872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (150372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (150872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (151372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (151872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (152372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (152872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (153372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (153872) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (154372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (154872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (155372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (155872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (156372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (156872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (157372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (157872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (158372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (158872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (159372) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (159872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (160372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (160872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (161372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (161872) MAIN_APP: Delivered: SHELF_1: 4.73
+[0m
+[0;32mI (162372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (162872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (163372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (163872) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (164372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (164872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (165372) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (165872) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (166372) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (166872) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (167372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (167872) MAIN_APP: Delivered: SHELF_1: 4.72
+[0m
+[0;32mI (168372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (168872) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (169372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (169872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (170372) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (170872) MAIN_APP: Delivered: SHELF_1: 4.71
+[0m
+[0;32mI (171372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (171872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (172372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (172872) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (173372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (173872) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (174372) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (174872) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (175372) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (175872) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (176372) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (176882) MAIN_APP: Delivered: SHELF_1: 4.81
+[0m
+[0;32mI (177382) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (177882) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (178382) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (178882) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (179382) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (179882) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (180382) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (180882) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (181382) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (181882) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (182382) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (182882) MAIN_APP: Delivered: SHELF_1: 4.75
+[0m
+[0;32mI (183382) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (183882) MAIN_APP: Delivered: SHELF_1: 4.74
+[0m
+[0;32mI (184382) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (184882) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (185382) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (185882) MAIN_APP: Delivered: SHELF_1: 4.78
+[0m
+[0;32mI (186382) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (186882) MAIN_APP: Delivered: SHELF_1: 4.79
+[0m
+[0;32mI (187382) MAIN_APP: Delivered: SHELF_1: 4.77
+[0m
+[0;32mI (187882) MAIN_APP: Delivered: SHELF_1: 4.76
+[0m
+[0;32mI (188382) MAIN_APP: Delivered: SHELF_1: 4.80
+[0m
+[0;32mI (188882) MAIN_APP: Delivered: SHELF_1: 4.82
+[0m
+[0;32mI (189382) MAIN_APP: Delivered: SHELF_1: 4.86
+[0m
+[0;32mI (189882) MAIN_APP: Delivered: SHELF_1: 5.01
+[0m
+[0;32mI (190382) MAIN_APP: Delivered: SHELF_1: -5.77
+[0m
+[0;32mI (190882) MAIN_APP: Delivered: SHELF_1: -8.91
+[0m
+[0;32mI (191382) MAIN_APP: Delivered: SHELF_1: -8.87
+[0m
+[0;32mI (191882) MAIN_APP: Delivered: SHELF_1: -8.89
+[0m
+[0;32mI (192382) MAIN_APP: Delivered: SHELF_1: -8.88
+[0m
+[0;32mI (192882) MAIN_APP: Delivered: SHELF_1: -8.91
+[0m
+[0;32mI (193382) MAIN_APP: Delivered: SHELF_1: -5.88
+[0m
+[0;32mI (193882) MAIN_APP: Delivered: SHELF_1: -8.92
+[0m
+[0;32mI (194382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (194882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (195382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (195882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (196382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (196882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (197382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (197882) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (198382) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (198882) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (199382) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (199882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (200382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (200882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (201382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (201882) MAIN_APP: Delivered: SHELF_1: -8.92
+[0m
+[0;32mI (202382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (202882) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (203382) MAIN_APP: Delivered: SHELF_1: -8.92
+[0m
+[0;32mI (203882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (204382) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (204882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (205382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (205882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (206382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (206882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (207382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (207882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (208382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (208882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (209382) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (209882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (210382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (210882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (211382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (211882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (212382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (212882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (213382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (213882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (214382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (214882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (215382) MAIN_APP: Delivered: SHELF_1: -9.00
+[0m
+[0;32mI (215882) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (216382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (216882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (217382) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (217882) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (218382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (218882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (219382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (219882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (220382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (220882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (221382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (221882) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (222382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (222882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (223382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (223882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (224382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (224882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (225382) MAIN_APP: Delivered: SHELF_1: -9.00
+[0m
+[0;32mI (225882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (226382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (226882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (227382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (227882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (228382) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (228882) MAIN_APP: Delivered: SHELF_1: -8.99
+[0m
+[0;32mI (229382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (229882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (230382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (230882) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (231382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (231882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (232382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (232882) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (233382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (233882) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (234382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (234882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (235382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (235882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (236382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (236882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (237382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (237882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (238382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (238882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (239382) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (239882) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (240382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (240882) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (241382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (241882) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (242382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (242882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (243382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (243882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (244382) MAIN_APP: Delivered: SHELF_1: -9.01
+[0m
+[0;32mI (244882) MAIN_APP: Delivered: SHELF_1: -9.00
+[0m
+[0;32mI (245382) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (245882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (246382) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (246882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (247382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (247882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (248382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (248882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (249382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (249882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (250382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (250882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (251382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (251882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (252382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (252882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (253382) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (253882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (254382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (254882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (255382) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (255882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (256382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (256882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (257382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (257882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (258382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (258882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (259382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (259882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (260382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (260882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (261382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (261882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (262382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (262882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (263382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (263882) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (264382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (264882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (265382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (265882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (266382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (266882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (267382) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (267882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (268382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (268882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (269382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (269882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (270382) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (270882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (271382) MAIN_APP: Delivered: SHELF_1: -8.92
+[0m
+[0;32mI (271882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (272382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (272882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (273382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (273882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (274382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (274882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (275382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (275882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (276382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (276882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (277382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (277882) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (278382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (278882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (279382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (279882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (280382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (280882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (281382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (281882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (282382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (282882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (283382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (283882) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (284382) MAIN_APP: Delivered: SHELF_1: -8.98
+[0m
+[0;32mI (284882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (285382) MAIN_APP: Delivered: SHELF_1: -8.94
+[0m
+[0;32mI (285882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (286382) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (286882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (287382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (287882) MAIN_APP: Delivered: SHELF_1: -8.93
+[0m
+[0;32mI (288382) MAIN_APP: Delivered: SHELF_1: -8.95
+[0m
+[0;32mI (288882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (289382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (289882) MAIN_APP: Delivered: SHELF_1: -8.97
+[0m
+[0;32mI (290382) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m
+[0;32mI (290882) MAIN_APP: Delivered: SHELF_1: -8.96
+[0m

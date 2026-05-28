@@ -1,0 +1,150 @@
+��+ښ�j%�(40) boo�ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:7176
+load:0x40078000,len:15564
+ho 0 tail 12 room 4
+load:0x40080400,len:4
+load:0x40080404,len:3904
+entry 0x40080640
+[0;32mI (31) boot: ESP-IDF v5.3.1-dirty 2nd stage bootloader[0m
+[0;32mI (31) boot: compile time Mar 26 2026 11:45:14[0m
+[0;32mI (31) boot: Multicore bootloader[0m
+[0;32mI (36) boot: chip revision: v3.1[0m
+[0;32mI (40) boot.esp32: SPI Speed      : 40MHz[0m
+[0;32mI (44) boot.esp32: SPI Mode       : DIO[0m
+[0;32mI (49) boot.esp32: SPI Flash Size : 2MB[0m
+[0;32mI (53) boot: Enabling RNG early entropy source...[0m
+[0;32mI (59) boot: Partition Table:[0m
+[0;32mI (62) boot: ## Label            Usage          Type ST Offset   Length[0m
+[0;32mI (70) boot:  0 nvs              WiFi data        01 02 00009000 00006000[0m
+[0;32mI (77) boot:  1 phy_init         RF data          01 01 0000f000 00001000[0m
+[0;32mI (85) boot:  2 factory          factory app      00 00 00010000 00100000[0m
+[0;32mI (92) boot: End of partition table[0m
+[0;32mI (96) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=09c5ch ( 40028) map[0m
+[0;32mI (119) esp_image: segment 1: paddr=00019c84 vaddr=3ffb0000 size=02374h (  9076) load[0m
+[0;32mI (122) esp_image: segment 2: paddr=0001c000 vaddr=40080000 size=04018h ( 16408) load[0m
+[0;32mI (131) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=14a68h ( 84584) map[0m
+[0;32mI (162) esp_image: segment 4: paddr=00034a90 vaddr=40084018 size=08a0ch ( 35340) load[0m
+[0;32mI (182) boot: Loaded app from partition at offset 0x10000[0m
+[0;32mI (182) boot: Disabling RNG early entropy source...[0m
+[0;32mI (194) cpu_start: Multicore app[0m
+[0;32mI (203) cpu_start: Pro cpu start user code[0m
+[0;32mI (203) cpu_start: cpu freq: 160000000 Hz[0m
+[0;32mI (203) app_init: Application information:[0m
+[0;32mI (206) app_init: Project name:     esp32_node[0m
+[0;32mI (211) app_init: App version:      v5.3.1-dirty[0m
+[0;32mI (216) app_init: Compile time:     Mar 26 2026 11:45:00[0m
+[0;32mI (222) app_init: ELF file SHA256:  7d40cdeb1...[0m
+[0;32mI (227) app_init: ESP-IDF:          v5.3.1-dirty[0m
+[0;32mI (233) efuse_init: Min chip rev:     v0.0[0m
+[0;32mI (237) efuse_init: Max chip rev:     v3.99 [0m
+[0;32mI (242) efuse_init: Chip rev:         v3.1[0m
+[0;32mI (247) heap_init: Initializing. RAM available for dynamic allocation:[0m
+[0;32mI (255) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM[0m
+[0;32mI (260) heap_init: At 3FFB2C40 len 0002D3C0 (180 KiB): DRAM[0m
+[0;32mI (267) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM[0m
+[0;32mI (273) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM[0m
+[0;32mI (280) heap_init: At 4008CA24 len 000135DC (77 KiB): IRAM[0m
+[0;32mI (287) spi_flash: detected chip: generic[0m
+[0;32mI (290) spi_flash: flash io: dio[0m
+[0;33mW (294) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.[0m
+[0;32mI (308) main_task: Started on CPU0[0m
+[0;32mI (318) main_task: Calling app_main()[0m
+[0;32mI (318) gpio: GPIO[21]| InputEn: 1| OutputEn: 0| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (318) gpio: GPIO[22]| InputEn: 0| OutputEn: 1| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (328) main_task: Returned from app_main()[0m
+[0;32mI (338) hx711-example: Raw data: 0[0m
+[0;32mI (838) hx711-example: Raw data: 0[0m
+[0;32mI (1338) hx711-example: Raw data: 0[0m
+[0;32mI (1838) hx711-example: Raw data: 0[0m
+[0;32mI (2338) hx711-example: Raw data: 0[0m
+[0;32mI (2838) hx711-example: Raw data: 0[0m
+[0;32mI (3338) hx711-example: Raw data: 0[0m
+[0;32mI (3838) hx711-example: Raw data: 0[0m
+[0;32mI (4338) hx711-example: Raw data: 0[0m
+[0;32mI (4838) hx711-example: Raw data: 0[0m
+[0;32mI (5338) hx711-example: Raw data: 0[0m
+[0;32mI (5838) hx711-example: Raw data: 0[0m
+[0;32mI (6338) hx711-example: Raw data: 0[0m
+[0;32mI (6838) hx711-example: Raw data: 0[0m
+[0;32mI (7338) hx711-example: Raw data: 0[0m
+[0;32mI (7838) hx711-example: Raw data: 0[0m
+[0;32mI (8338) hx711-example: Raw data: 0[0m
+[0;32mI (8838) hx711-example: Raw data: 0[0m
+[0;32mI (9338) hx711-example: Raw data: 0[0m
+[0;32mI (9838) hx711-example: Raw data: 0[0m
+[0;32mI (10348) hx711-example: Raw data: 0[0m
+[0;32mI (10848) hx711-example: Raw data: 0[0m
+[0;32mI (11348) hx711-example: Raw data: 0[0m
+[0;32mI (11848) hx711-example: Raw data: 0[0m
+[0;32mI (12348) hx711-example: Raw data: 0[0m
+[0;32mI (12848) hx711-example: Raw data: 0[0m
+[0;32mI (13348) hx711-example: Raw data: 0[0m
+[0;32mI (13848) hx711-example: Raw data: 0[0m
+[0;32mI (14348) hx711-example: Raw data: 0[0m
+[0;32mI (14848) hx711-example: Raw data: 0[0m
+[0;32mI (15348) hx711-example: Raw data: 0[0m
+[0;32mI (15848) hx711-example: Raw data: 0[0m
+[0;32mI (16348) hx711-example: Raw data: 0[0m
+[0;32mI (16848) hx711-example: Raw data: 0[0m
+[0;32mI (17348) hx711-example: Raw data: 0[0m
+[0;32mI (17848) hx711-example: Raw data: 0[0m
+[0;32mI (18348) hx711-example: Raw data: 19[0m
+[0;32mI (18858) hx711-example: Raw data: 6591[0m
+[0;32mI (19358) hx711-example: Raw data: 0[0m
+[0;32mI (19858) hx711-example: Raw data: 0[0m
+[0;32mI (20358) hx711-example: Raw data: 0[0m
+[0;32mI (20858) hx711-example: Raw data: 0[0m
+[0;32mI (21358) hx711-example: Raw data: 0[0m
+[0;32mI (21858) hx711-example: Raw data: 0[0m
+[0;32mI (22358) hx711-example: Raw data: 0[0m
+[0;32mI (22858) hx711-example: Raw data: 0[0m
+[0;32mI (23358) hx711-example: Raw data: 0[0m
+[0;32mI (23858) hx711-example: Raw data: 0[0m
+[0;32mI (24358) hx711-example: Raw data: 0[0m
+[0;32mI (24858) hx711-example: Raw data: 0[0m
+[0;32mI (25358) hx711-example: Raw data: 0[0m
+[0;32mI (25858) hx711-example: Raw data: 0[0m
+[0;32mI (26358) hx711-example: Raw data: 0[0m
+[0;32mI (26868) hx711-example: Raw data: -209715[0m
+[0;32mI (27368) hx711-example: Raw data: 0[0m
+[0;32mI (27868) hx711-example: Raw data: 0[0m
+[0;32mI (28368) hx711-example: Raw data: 0[0m
+[0;32mI (28868) hx711-example: Raw data: 0[0m
+[0;32mI (29368) hx711-example: Raw data: 0[0m
+[0;32mI (29868) hx711-example: Raw data: 0[0m
+[0;32mI (30368) hx711-example: Raw data: 0[0m
+[0;32mI (30868) hx711-example: Raw data: 0[0m
+[0;32mI (31368) hx711-example: Raw data: 0[0m
+[0;32mI (31868) hx711-example: Raw data: 0[0m
+[0;32mI (32368) hx711-example: Raw data: 0[0m
+[0;32mI (32868) hx711-example: Raw data: 0[0m
+[0;32mI (33368) hx711-example: Raw data: 0[0m
+[0;32mI (33868) hx711-example: Raw data: 0[0m
+[0;32mI (34378) hx711-example: Raw data: 823[0m
+[0;32mI (34878) hx711-example: Raw data: 0[0m
+[0;32mI (35378) hx711-example: Raw data: 0[0m
+[0;32mI (35878) hx711-example: Raw data: 0[0m
+[0;32mI (36378) hx711-example: Raw data: 0[0m
+[0;32mI (36878) hx711-example: Raw data: 0[0m
+[0;32mI (37378) hx711-example: Raw data: 0[0m
+[0;32mI (37878) hx711-example: Raw data: 0[0m
+[0;32mI (38378) hx711-example: Raw data: 0[0m
+[0;32mI (38878) hx711-example: Raw data: 0[0m
+[0;32mI (39378) hx711-example: Raw data: 0[0m
+[0;32mI (39878) hx711-example: Raw data: 0[0m
+[0;32mI (40378) hx711-example: Raw data: 0[0m
+[0;32mI (40888) hx711-example: Raw data: 0[0m
+[0;32mI (41388) hx711-example: Raw data: 0[0m
+[0;32mI (41888) hx711-example: Raw data: 0[0m
+[0;32mI (42388) hx711-example: Raw data: 0[0m
+[0;32mI (42888) hx711-example: Raw data: 0[0m
+[0;32mI (43388) hx711-example: Raw data: 0[0m
+[0;32mI (43888) hx711-example: Raw data: 0[0m
+[0;32mI (44388) hx711-example: Raw data: 0[0m
+[0;32mI (44888) hx711-example: Raw data: 0[0m
+[0;32mI (45388) hx711-example: Raw data: 0[0m
