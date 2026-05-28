@@ -209,10 +209,20 @@ class SessionController:
             self._apply_weight_detection(detection)
 
     def _handle_door(self, state: str) -> None:
-        # Door sensor không được lắp trong hệ thống này (chỉ dùng Solenoid Lock LY-03).
-        # Giữ lại hàm để tương thích nếu sau này thêm sensor.
         self._hardware.door_state = state
         self._hardware.mark_event(f"door_{state}")
+
+        current = self.session
+        if not current:
+            return
+
+        if state == "open" and current.door_opened_at is None:
+            current.door_opened_at = utc_now()
+            self._send_device_event("door_opened", current.session_id)
+
+        if state == "closed":
+            current.door_closed_at = utc_now()
+            self._send_device_event("door_closed", current.session_id)
 
     def _handle_lock(self, state: str) -> None:
         normalized = "unlocked" if state == "opened" else state
@@ -223,10 +233,9 @@ class SessionController:
         if current and normalized == "failed":
             self._send_device_event("unlock_failed", current.session_id, payload_json={"reason": "lock_failed"})
 
-        # Không có door sensor: khi khóa đóng lại ("locked") sau cỷ mở khóa,
-        # coi như khách hàng đã đóng cửa xong → trigger finalize session.
+        # Current ESP32 firmware has no door sensor yet, so lock-close is a fallback close signal.
         if current and normalized == "locked" and self._hardware.active_session_id:
-            logger.info("Lock re-locked after unlock → treating as door closed, triggering finalize")
+            logger.info("Lock re-locked after unlock; treating as door closed and triggering finalize")
             current.door_closed_at = utc_now()
             self._send_device_event("door_closed", current.session_id)
 
