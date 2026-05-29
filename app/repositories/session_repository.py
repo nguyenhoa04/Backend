@@ -75,6 +75,19 @@ class SessionRepository:
         )
         return self.db.scalar(stmt)
 
+    def get_authorized_by_cabinet_id(self, cabinet_id: UUID) -> ShoppingSession | None:
+        """Trả về session AUTHORIZED (chờ Pi unlock) của cabinet này, nếu có."""
+        stmt = (
+            select(ShoppingSession)
+            .options(joinedload(ShoppingSession.cabinet))
+            .where(
+                ShoppingSession.cabinet_id == cabinet_id,
+                ShoppingSession.status == ShoppingSessionStatus.AUTHORIZED,
+            )
+            .order_by(ShoppingSession.created_at.asc())
+        )
+        return self.db.scalar(stmt)
+
     def get_by_qr_token_id(self, qr_token_id: UUID) -> ShoppingSession | None:
         stmt = (
             select(ShoppingSession)

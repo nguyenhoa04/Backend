@@ -14,6 +14,8 @@ from app.schemas.session import (
     FinalizeCartResponse,
     OpenCabinetSessionRequest,
     OpenCabinetSessionResponse,
+    RequestUnlockRequest,
+    RequestUnlockResponse,
     SessionCartSnapshotListResponse,
     ShoppingSessionCreate,
     ShoppingSessionListResponse,
@@ -56,6 +58,43 @@ def open_cabinet_session(
         cabinet_id=payload.cabinet_id,
         opened_at=session.opened_at,
         status=session.status,
+    )
+
+
+@router.post(
+    "/request-unlock",
+    response_model=RequestUnlockResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Request cabinet unlock via static QR",
+    description=(
+        "Static QR flow: user scan QR tĩnh dán trên tủ, app đọc cabinet_code rồi gọi endpoint này. "
+        "Backend tạo session AUTHORIZED. Pi gateway polling sẽ phát hiện và gửi lệnh UNLOCK qua UART cho ESP32."
+    ),
+    responses={
+        401: {"model": ErrorEnvelopeResponse},
+        404: {"model": ErrorEnvelopeResponse},
+        409: {"model": ErrorEnvelopeResponse},
+        422: {"model": ErrorEnvelopeResponse},
+    },
+)
+def request_cabinet_unlock(
+    payload: RequestUnlockRequest,
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+) -> RequestUnlockResponse:
+    service = ShoppingSessionService(db)
+    try:
+        session = service.request_unlock_for_cabinet(payload.cabinet_code, current_user.id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ConflictError as exc:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return RequestUnlockResponse(
+        session_id=session.id,
+        session_code=session.session_code,
+        cabinet_code=payload.cabinet_code,
+        status=session.status,
+        created_at=session.created_at,
     )
 
 

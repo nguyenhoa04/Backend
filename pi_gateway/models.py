@@ -112,7 +112,7 @@ class SessionContext:
     session_code: str
     cabinet_id: str
     cabinet_code: str
-    qr_token: str
+    qr_token: str | None
     status: str
     started_at: datetime = field(default_factory=utc_now)
     door_opened_at: datetime | None = None

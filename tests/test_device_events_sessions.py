@@ -362,7 +362,7 @@ def test_invalid_event_ordering_should_fail(client, cabinet_factory, device_head
     response = create_device_event(client, str(cabinet.id), session["id"], "door_closed", device_headers)
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "door_closed is only valid after the session has started shopping."
+    assert response.json()["detail"] == "door_closed is only valid after the cabinet has been unlocked or shopping."
 
 
 def test_finalize_cart_success(client, cabinet_factory, device_headers):

@@ -58,6 +58,25 @@ class BackendClient:
             status=data["status"],
         )
 
+    def get_pending_unlock(self) -> SessionContext | None:
+        """
+        Static QR flow: Pi polling backend mỗi ~2s để check có session AUTHORIZED nào
+        đang chờ unlock không. Nếu có, Pi sẽ gửi UNLOCK qua UART cho ESP32.
+        """
+        data = self._request("GET", "/device/pending-unlock")
+        if not data:
+            return None
+
+        self._resolved_cabinet_id = data.get("cabinet_id") or self._resolved_cabinet_id
+        return SessionContext(
+            session_id=data["session_id"],
+            session_code=data["session_code"],
+            cabinet_id=data["cabinet_id"],
+            cabinet_code=data.get("cabinet_code") or self._settings.cabinet_code,
+            qr_token=None,
+            status="authorized",
+        )
+
     def resolve_cabinet_id(self) -> str | None:
         if self._resolved_cabinet_id:
             return self._resolved_cabinet_id

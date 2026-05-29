@@ -72,6 +72,46 @@ class ShoppingSessionService:
             raise ConflictError("Failed to create shopping session due to a database conflict.") from exc
         return session
 
+    def request_unlock_for_cabinet(self, cabinet_code: str, user_id: UUID) -> ShoppingSession:
+        """
+        Static QR flow: App scan QR tĩnh → gọi endpoint này để tạo session AUTHORIZED.
+        Pi sẽ polling phát hiện và gửi UNLOCK qua UART.
+        Không cần QR token động (qr_token_id = None).
+        """
+        from app.models.cabinet import CabinetStatus
+
+        cabinet = self.cabinet_repository.get_by_code(cabinet_code)
+        if not cabinet:
+            raise NotFoundError("Cabinet not found.")
+        if cabinet.status != CabinetStatus.ACTIVE:
+            raise ConflictError("Cabinet is not available for QR access.")
+
+        if self.has_active_session_for_user(user_id):
+            raise ConflictError("User already has an active shopping session.")
+        if self.has_active_session_for_cabinet(cabinet.id):
+            raise ConflictError("Cabinet already has an active shopping session.")
+
+        session = ShoppingSession(
+            session_code=f"SES-{uuid4().hex[:12].upper()}",
+            user_id=user_id,
+            cabinet_id=cabinet.id,
+            qr_token_id=None,
+            status=ShoppingSessionStatus.AUTHORIZED,
+        )
+
+        try:
+            self.session_repository.create(session)
+            self.db.commit()
+            self.db.refresh(session)
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ConflictError("Failed to create shopping session due to a database conflict.") from exc
+        return session
+
+    def get_authorized_session_for_cabinet(self, cabinet_id: UUID) -> ShoppingSession | None:
+        """Pi polling: lấy session AUTHORIZED đang chờ unlock cho cabinet này."""
+        return self.session_repository.get_authorized_by_cabinet_id(cabinet_id)
+
     def open_cabinet_mock(self, *, cabinet_code: str, user_id: UUID) -> ShoppingSession:
         cabinet = self.cabinet_repository.get_by_code(cabinet_code)
         if not cabinet:

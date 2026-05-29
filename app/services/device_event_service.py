@@ -124,8 +124,11 @@ class DeviceEventService:
             return
 
         if event_type == DeviceEventType.DOOR_CLOSED:
-            if session.status != ShoppingSessionStatus.SHOPPING:
-                raise ConflictError("door_closed is only valid after the session has started shopping.")
+            if session.status not in {
+                ShoppingSessionStatus.SHOPPING,
+                ShoppingSessionStatus.UNLOCKED,  # ESP32 không có door sensor → có thể bỏ qua SHOPPING
+            }:
+                raise ConflictError("door_closed is only valid after the cabinet has been unlocked or shopping.")
             transition_session(session, ShoppingSessionStatus.PENDING_CHECKOUT)
             session.closed_at = now
             return

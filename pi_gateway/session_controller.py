@@ -45,6 +45,7 @@ class SessionController:
         self._offline_event_sent = False
         self._last_device_seen_monotonic = 0.0
         self._last_ping_sent_monotonic = 0.0
+        self._last_pending_check_monotonic = 0.0  # static QR: throttle polling mỗi 2s
 
     @property
     def hardware_status(self) -> HardwareStatus:
@@ -128,6 +129,63 @@ class SessionController:
             return False
         return self._bridge.send_command("UNLOCK")
 
+    def _check_pending_unlock(self) -> None:
+        """
+        Static QR flow: Pi polling backend mỗi 2s để check có session AUTHORIZED nào
+        đang chờ unlock không (user đã scan QR tĩnh trên tủ từ app).
+        Nếu có, khởi động session và gửi UNLOCK qua UART cho ESP32.
+        """
+        if self.session:
+            return  # đã có session đang chạy
+
+        now = time.monotonic()
+        if now - self._last_pending_check_monotonic < 2.0:
+            return  # throttle: chỉ check mỗi 2 giây
+        self._last_pending_check_monotonic = now
+
+        pending = self._backend.get_pending_unlock()
+        if pending:
+            logger.info("Pending unlock detected | session=%s", pending.session_id)
+            self._start_session_from_pending(pending)
+
+    def _start_session_from_pending(self, session: SessionContext) -> None:
+        """
+        Khởi động session đã được tạo sẵn bởi app (static QR flow).
+        Khác start_session_from_qr: session đã tồn tại trên backend, không cần tạo mới.
+        """
+        self._sessions.start(session)
+        self._hardware.active_session_id = session.session_id
+        self._hardware.cabinet_id = session.cabinet_id
+        self._cart.clear()
+        self._weight_engine.reset(
+            initial_baseline_g=self._hardware.stable_weight_g or self._hardware.current_weight_g
+        )
+
+        if self._bridge.send_command("UNLOCK"):
+            self._hardware.lock_state = "unlocking"
+            self._send_device_event(
+                event_type="unlock_sent",
+                session_id=session.session_id,
+                payload_json={"source": "static_qr"},
+            )
+        else:
+            self._hardware.lock_state = "failed"
+            self._send_device_event(
+                event_type="unlock_failed",
+                session_id=session.session_id,
+                payload_json={"reason": "serial_unavailable", "source": "static_qr"},
+            )
+
+        self._hardware.mark_event("session_started_static_qr")
+        self._telemetry.push_if_needed(
+            hardware_status=self._hardware,
+            session=self.session,
+            cart=self._cart,
+            force_status=True,
+            force_cart=True,
+        )
+        logger.info("Session started (static QR) | session_id=%s", session.session_id)
+
     def poll_once(self) -> None:
         self._backend.sync_pending_queue()
         raw_line = self._bridge.read_line()
@@ -136,6 +194,7 @@ class SessionController:
             if message:
                 self._handle_uart_message(message)
 
+        self._check_pending_unlock()  # static QR flow
         self._handle_heartbeat()
         self._maybe_finalize_session()
         self._telemetry.push_if_needed(

@@ -91,3 +91,24 @@ class SessionCartSnapshotListResponse(BaseModel):
     total: int
     limit: int
     offset: int
+
+
+class RequestUnlockRequest(BaseModel):
+    cabinet_code: str = Field(min_length=1, max_length=50)
+
+
+class RequestUnlockResponse(BaseModel):
+    session_id: UUID
+    session_code: str
+    cabinet_code: str
+    status: ShoppingSessionStatus
+    created_at: datetime
+
+
+class PendingUnlockResponse(BaseModel):
+    """Trả về cho Pi khi có session AUTHORIZED đang chờ unlock."""
+    session_id: UUID
+    session_code: str
+    user_id: UUID
+    cabinet_id: UUID
+    cabinet_code: str
