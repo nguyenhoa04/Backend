@@ -11,7 +11,7 @@ class AppConstants {
   // flutter run --dart-define=BASE_URL=http://<your-lan-ip>:8000
   static const String baseUrl = String.fromEnvironment(
     'BASE_URL',
-    defaultValue: 'http://192.168.0.100:8000',
+    defaultValue: 'http://192.168.110.11:8000',
   );
   static const String apiPrefix = String.fromEnvironment(
     'API_PREFIX',
