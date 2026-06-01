@@ -47,6 +47,11 @@ class SessionProvider extends ChangeNotifier {
     return _repo.openCabinet(cabinetId);
   }
 
+  Future<void> requestUnlock(String cabinetCode) async {
+    _error = null;
+    await _repo.requestUnlock(cabinetCode);
+  }
+
   Future<void> loadSessions({String? userId, bool silent = false}) async {
     if (silent) {
       _isRefreshing = true;

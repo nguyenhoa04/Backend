@@ -19,6 +19,15 @@ class SessionRepository {
     return OpenCabinetSessionModel.fromJson(res.data as Map<String, dynamic>);
   }
 
+  /// POST /sessions/request-unlock — request a physical unlock after scanning
+  /// the static cabinet QR. The Pi gateway picks up the authorized session.
+  Future<void> requestUnlock(String cabinetCode) async {
+    await _api.post(
+      ApiEndpoints.requestUnlock,
+      data: {'cabinet_code': cabinetCode},
+    );
+  }
+
   /// GET /sessions — list all sessions (the app filters by user client-side).
   Future<List<SessionModel>> listSessions({
     int offset = 0,

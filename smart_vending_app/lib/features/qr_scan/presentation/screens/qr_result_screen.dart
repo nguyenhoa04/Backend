@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/core/errors/app_exception.dart';
 import 'package:smart_vending_app/features/qr_scan/data/models/registration_qr_validation_model.dart';
 import 'package:smart_vending_app/features/qr_scan/data/models/scanned_qr_content.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
@@ -232,16 +233,18 @@ class QrResultScreen extends ConsumerWidget {
         return;
       }
 
-      ref.read(qrScanProvider).clear();
-      final qrAccessUri = Uri(
-        path: '/qr-access',
-        queryParameters: {
-          'cabinetCode': content.cabinetCode!,
-          'autoGenerate': 'true',
-          'source': 'cabinet_qr_scan',
-        },
-      );
-      context.go(qrAccessUri.toString());
+      final scanProvider = ref.read(qrScanProvider);
+      scanProvider.setProcessing(true);
+      try {
+        await ref.read(sessionProvider).requestUnlock(content.cabinetCode!);
+        scanProvider.clear();
+        if (!context.mounted) return;
+        context.go('/home');
+      } on AppException catch (error) {
+        scanProvider.setError(error.message);
+      } finally {
+        scanProvider.setProcessing(false);
+      }
       return;
     }
 

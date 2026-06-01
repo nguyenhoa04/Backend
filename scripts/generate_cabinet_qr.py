@@ -28,6 +28,7 @@ import os
 import sys
 from pathlib import Path
 from secrets import token_urlsafe
+from urllib.parse import urlencode
 
 try:
     import qrcode
@@ -172,11 +173,8 @@ def get_or_create_registration_token(cabinet_code: str) -> tuple[str, str, bool]
 
 def generate_unlock_qr(cabinet_code: str, cabinet_name: str, out_path: Path) -> None:
     """QR Mở Tủ – dán TRÊN CỬA tủ. Yêu cầu user đã đăng nhập."""
-    # type "cabinet_access" – khớp với _normalizeType() trong qr_parser.dart
-    payload = json.dumps(
-        {"type": "cabinet_access", "cabinet_code": cabinet_code},
-        separators=(",", ":"),
-    )
+    # Deep link is the app's recommended cabinet QR format.
+    payload = f"smartvending://qr?{urlencode({'type': 'cabinet_access', 'cabinet_code': cabinet_code})}"
     qr_img = _make_qr_image(payload, UNLOCK_QR_DARK, UNLOCK_QR_LIGHT)
     final  = _add_banner(
         qr_img,
