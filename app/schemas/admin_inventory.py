@@ -14,6 +14,7 @@ class CabinetInventoryItemResponse(ORMBaseSchema):
     sku: str
     product_name: str
     unit_price: Decimal
+    unit_weight_grams: float
     quantity: int
     created_at: datetime
     updated_at: datetime
@@ -32,6 +33,7 @@ class RefillRequestItem(BaseModel):
     sku: str = Field(min_length=1, max_length=100)
     product_name: str = Field(min_length=1, max_length=255)
     unit_price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    unit_weight_grams: float = Field(ge=0)
     quantity_added: int = Field(gt=0)
 
 
@@ -44,6 +46,7 @@ class CabinetRefillResultItem(BaseModel):
     sku: str
     product_name: str
     unit_price: Decimal
+    unit_weight_grams: float
     quantity_before: int
     quantity_added: int
     quantity_after: int

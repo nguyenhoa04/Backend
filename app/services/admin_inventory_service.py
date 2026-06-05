@@ -93,6 +93,7 @@ class AdminInventoryService:
                         "sku": inventory_item.sku,
                         "product_name": inventory_item.product_name,
                         "unit_price": inventory_item.unit_price,
+                        "unit_weight_grams": inventory_item.unit_weight_grams,
                         "quantity_before": quantity_before,
                         "quantity_added": item.quantity_added,
                         "quantity_after": inventory_item.quantity,
@@ -142,6 +143,7 @@ class AdminInventoryService:
                 sku=item.sku,
                 product_name=item.product_name,
                 unit_price=item.unit_price,
+                unit_weight_grams=item.unit_weight_grams,
                 quantity=item.quantity_added,
             )
             self.inventory_repository.create(inventory_item)
@@ -150,6 +152,7 @@ class AdminInventoryService:
         quantity_before = inventory_item.quantity
         inventory_item.product_name = item.product_name
         inventory_item.unit_price = item.unit_price
+        inventory_item.unit_weight_grams = item.unit_weight_grams
         inventory_item.quantity += item.quantity_added
         self.inventory_repository.update(inventory_item)
         return inventory_item, quantity_before

@@ -142,6 +142,24 @@ class SessionProvider extends ChangeNotifier {
     await _refreshTempCart(silent: true);
   }
 
+  Future<void> loadTempCartForSession(
+    String sessionId, {
+    bool silent = true,
+  }) async {
+    try {
+      _liveTempCart = await _repo.getLatestSessionTempCart(sessionId);
+      _error = null;
+    } on AppException catch (e) {
+      if (e.statusCode == 404) {
+        _liveTempCart = null;
+      } else if (!silent) {
+        _error = e.message;
+      }
+    } finally {
+      notifyListeners();
+    }
+  }
+
   void startPolling({
     required String userId,
     Duration interval = const Duration(seconds: 5),

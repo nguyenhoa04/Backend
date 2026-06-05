@@ -12,12 +12,14 @@ def build_refill_payload() -> dict:
                 "sku": "COKE-330",
                 "product_name": "Coca Cola 330ml",
                 "unit_price": "12000.00",
+                "unit_weight_grams": 330.0,
                 "quantity_added": 10,
             },
             {
                 "sku": "WATER-500",
                 "product_name": "Mineral Water 500ml",
                 "unit_price": "8000.00",
+                "unit_weight_grams": 500.0,
                 "quantity_added": 5,
             },
         ],
@@ -87,6 +89,7 @@ def test_refill_with_invalid_quantity_fails(client, cabinet_factory, user_factor
                     "sku": "SNACK-001",
                     "product_name": "Snack",
                     "unit_price": "5000.00",
+                    "unit_weight_grams": 50.0,
                     "quantity_added": 0,
                 }
             ]
@@ -153,6 +156,7 @@ def test_refill_creates_inventory_updates_and_log(
     coke_item = next(item for item in inventory_data["items"] if item["sku"] == "COKE-330")
     assert coke_item["product_name"] == "Coca Cola 330ml"
     assert Decimal(coke_item["unit_price"]) == Decimal("12000.00")
+    assert coke_item["unit_weight_grams"] == 330.0
     assert coke_item["quantity"] == 10
 
     log_response = client.get(

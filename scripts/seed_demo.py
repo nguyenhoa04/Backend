@@ -1,8 +1,11 @@
+from decimal import Decimal
+
 from app.core.security import hash_secret
 from app.core.config import settings
 from app.db import base as _db_base  # noqa: F401
 from app.db.session import SessionLocal
 from app.models.cabinet import Cabinet, CabinetStatus
+from app.models.cabinet_inventory import CabinetInventory
 from app.models.user import User, UserRole
 from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.user_repository import UserRepository
@@ -111,6 +114,37 @@ def ensure_admin_user(email: str, phone_number: str, password: str):
         db.close()
 
 
+def ensure_demo_inventory(cabinet_code: str) -> CabinetInventory:
+    db = SessionLocal()
+    try:
+        cabinet_repository = CabinetRepository(db)
+        cabinet = cabinet_repository.get_by_code(cabinet_code)
+        if not cabinet:
+            raise RuntimeError(f"Cabinet not found: {cabinet_code}")
+
+        item = (
+            db.query(CabinetInventory)
+            .filter(
+                CabinetInventory.cabinet_id == cabinet.id,
+                CabinetInventory.sku == "OJ-330",
+            )
+            .one_or_none()
+        )
+        if not item:
+            item = CabinetInventory(cabinet_id=cabinet.id, sku="OJ-330")
+
+        item.product_name = "Orange Juice 330ml"
+        item.unit_price = Decimal("15000.00")
+        item.unit_weight_grams = 330.0
+        item.quantity = 10
+        db.add(item)
+        db.commit()
+        db.refresh(item)
+        return item
+    finally:
+        db.close()
+
+
 def main() -> None:
     cabinets = [
         ensure_cabinet("cabinet_001", "Mock Test Cabinet"),
@@ -127,6 +161,7 @@ def main() -> None:
         phone_number="0908888888",
         password="AdminPass123",
     )
+    demo_inventory_item = ensure_demo_inventory("CAB-DEMO-001")
 
     print("Demo seed complete.")
     print(f"User ID: {user.id}")
@@ -136,6 +171,14 @@ def main() -> None:
     print(f"Admin Email: {admin_user.email}")
     print("Admin Password: AdminPass123")
     print(f"Device API Key: {settings.PI_SHARED_API_KEY}")
+    print(
+        "Demo Inventory: "
+        f"CAB-DEMO-001 {demo_inventory_item.sku} "
+        f"{demo_inventory_item.product_name} "
+        f"price={demo_inventory_item.unit_price} "
+        f"unit_weight={demo_inventory_item.unit_weight_grams}g "
+        f"quantity={demo_inventory_item.quantity}"
+    )
     print("Cabinets:")
     for cabinet, raw_device_key in cabinets:
         print(f"  - {cabinet.cabinet_code}: {cabinet.name}")

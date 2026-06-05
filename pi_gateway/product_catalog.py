@@ -5,6 +5,18 @@ from dataclasses import dataclass
 from models import ProductCatalogItem
 
 
+PRODUCT_CATALOG = {
+    "shelf_01": {
+        "sku": "OJ-330",
+        "name": "Orange Juice 330ml",
+        "unit_price": 15000,
+        "unit_weight_grams": 330.0,
+        "tare_weight_grams": 0.0,
+        "tolerance_grams": 20.0,
+    }
+}
+
+
 @dataclass(frozen=True)
 class CatalogMatch:
     product: ProductCatalogItem
@@ -50,39 +62,12 @@ def load_default_catalog() -> ProductCatalog:
     return ProductCatalog(
         [
             ProductCatalogItem(
-                sku="OJ-330",
-                name="Orange",
-                unit_price=10000,
-                unit_weight_grams=350.0,
-                tolerance_grams=20.0,
-            ),
-            ProductCatalogItem(
-                sku="SW-200",
-                name="Sandwich",
-                unit_price=35000,
-                unit_weight_grams=200.0,
-                tolerance_grams=15.0,
-            ),
-            ProductCatalogItem(
-                sku="WB-500",
-                name="Water Bottle 500ml",
-                unit_price=10000,
-                unit_weight_grams=520.0,
-                tolerance_grams=25.0,
-            ),
-            ProductCatalogItem(
-                sku="YG-150",
-                name="Yogurt 150g",
-                unit_price=15000,
-                unit_weight_grams=165.0,
-                tolerance_grams=12.0,
-            ),
-            ProductCatalogItem(
-                sku="CB-50",
-                name="Chocolate Bar 50g",
-                unit_price=20000,
-                unit_weight_grams=55.0,
-                tolerance_grams=8.0,
-            ),
+                sku=item["sku"],
+                name=item["name"],
+                unit_price=item["unit_price"],
+                unit_weight_grams=item["unit_weight_grams"],
+                tolerance_grams=item["tolerance_grams"],
+            )
+            for item in PRODUCT_CATALOG.values()
         ]
     )

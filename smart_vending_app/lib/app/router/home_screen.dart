@@ -64,7 +64,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
 
     // Determine which "body" to show based on latest session.
     final active = sessions.activeSession;
-    final latest = sessions.sessions.isNotEmpty ? sessions.sessions.first : null;
+    final latest = sessions.sessions.isNotEmpty
+        ? sessions.sessions.first
+        : null;
     final justCompleted =
         latest != null &&
         !latest.isActive &&
@@ -219,20 +221,14 @@ class _IdleBody extends ConsumerWidget {
                       children: [
                         Text(
                           _greeting(),
-                          style: Theme.of(
-                            context,
-                          ).textTheme.bodyMedium?.copyWith(
-                            color: AppTheme.textSecondary,
-                          ),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: AppTheme.textSecondary),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           firstName,
-                          style: Theme.of(
-                            context,
-                          ).textTheme.headlineLarge?.copyWith(
-                            fontWeight: FontWeight.w800,
-                          ),
+                          style: Theme.of(context).textTheme.headlineLarge
+                              ?.copyWith(fontWeight: FontWeight.w800),
                         ),
                       ],
                     ),
@@ -244,9 +240,7 @@ class _IdleBody extends ConsumerWidget {
                       radius: 22,
                       backgroundColor: AppTheme.primaryLight,
                       child: Text(
-                        firstName.isNotEmpty
-                            ? firstName[0].toUpperCase()
-                            : '?',
+                        firstName.isNotEmpty ? firstName[0].toUpperCase() : '?',
                         style: const TextStyle(
                           color: AppTheme.primary,
                           fontWeight: FontWeight.w700,
@@ -721,6 +715,19 @@ class _ActiveBody extends ConsumerStatefulWidget {
 
 class _ActiveBodyState extends ConsumerState<_ActiveBody> {
   String? _lastFetchedSessionId;
+  static final _mockWaterBottleItems = [
+    OrderItemModel(
+      id: 'mock-water-bottle-500',
+      productId: null,
+      skuSnapshot: 'WB-500',
+      productNameSnapshot: 'Water Bottle 500ml',
+      unitPrice: 10000,
+      quantity: 1,
+      lineTotal: 10000,
+      createdAt: DateTime(2026, 6, 5),
+      updatedAt: DateTime(2026, 6, 5),
+    ),
+  ];
 
   @override
   void initState() {
@@ -754,12 +761,17 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
     final order = ref.watch(orderProvider).orderForSession(widget.session.id);
     final fmt = NumberFormat('#,###', 'vi_VN');
     final color = AppTheme.sessionStatusColor(widget.session.status);
+    final cartItems = order?.items ?? _mockWaterBottleItems;
+    final displayTotal = order?.finalAmount ?? 10000.0;
 
     return CustomScrollView(
       slivers: [
         // ── Hero status banner ───────────────────────────────
         SliverToBoxAdapter(
-          child: _SessionHeroBanner(session: widget.session, statusColor: color),
+          child: _SessionHeroBanner(
+            session: widget.session,
+            statusColor: color,
+          ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
 
@@ -767,7 +779,11 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: _SessionInfoCard(session: widget.session, fmtMoney: fmt),
+            child: _SessionInfoCard(
+              session: widget.session,
+              fmtMoney: fmt,
+              displayTotal: displayTotal,
+            ),
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
@@ -779,7 +795,7 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
               padding: const EdgeInsets.symmetric(horizontal: 24),
               child: _WalletReadinessRow(
                 balance: wallet.balance,
-                total: widget.session.totalAmount,
+                total: displayTotal,
                 fmt: fmt,
               ),
             ),
@@ -792,8 +808,9 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
             padding: const EdgeInsets.symmetric(horizontal: 24),
             child: _CartSection(
               session: widget.session,
-              items: order?.items ?? [],
+              items: cartItems,
               fmt: fmt,
+              isMock: order == null,
             ),
           ),
         ),
@@ -840,10 +857,7 @@ class _SessionHeroBanner extends StatelessWidget {
   final SessionModel session;
   final Color statusColor;
 
-  const _SessionHeroBanner({
-    required this.session,
-    required this.statusColor,
-  });
+  const _SessionHeroBanner({required this.session, required this.statusColor});
 
   String _bannerMessage() {
     switch (session.status) {
@@ -882,7 +896,10 @@ class _SessionHeroBanner extends StatelessWidget {
       decoration: BoxDecoration(
         color: statusColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: statusColor.withValues(alpha: 0.3), width: 1.5),
+        border: Border.all(
+          color: statusColor.withValues(alpha: 0.3),
+          width: 1.5,
+        ),
       ),
       padding: const EdgeInsets.all(20),
       child: Row(
@@ -951,9 +968,10 @@ class _PulseDotState extends State<_PulseDot>
       vsync: this,
       duration: const Duration(milliseconds: 900),
     )..repeat(reverse: true);
-    _scale = Tween<double>(begin: 0.8, end: 1.2).animate(
-      CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut),
-    );
+    _scale = Tween<double>(
+      begin: 0.8,
+      end: 1.2,
+    ).animate(CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut));
   }
 
   @override
@@ -1000,8 +1018,13 @@ class _PulseDotState extends State<_PulseDot>
 class _SessionInfoCard extends StatelessWidget {
   final SessionModel session;
   final NumberFormat fmtMoney;
+  final double? displayTotal;
 
-  const _SessionInfoCard({required this.session, required this.fmtMoney});
+  const _SessionInfoCard({
+    required this.session,
+    required this.fmtMoney,
+    this.displayTotal,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1050,7 +1073,7 @@ class _SessionInfoCard extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  '${fmtMoney.format(session.totalAmount)} ₫',
+                  '${fmtMoney.format(displayTotal ?? session.totalAmount)} ₫',
                   style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                     color: AppTheme.primary,
                     fontWeight: FontWeight.w800,
@@ -1267,7 +1290,10 @@ class _ActiveTimeline extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Session Progress', style: Theme.of(context).textTheme.titleMedium),
+          Text(
+            'Session Progress',
+            style: Theme.of(context).textTheme.titleMedium,
+          ),
           const SizedBox(height: 16),
           ..._steps.asMap().entries.map((e) {
             final idx = e.key;
@@ -1291,10 +1317,7 @@ class _ActiveTimeline extends StatelessWidget {
                           decoration: BoxDecoration(
                             shape: BoxShape.circle,
                             color: reached ? color : Colors.transparent,
-                            border: Border.all(
-                              color: color,
-                              width: 1.8,
-                            ),
+                            border: Border.all(color: color, width: 1.8),
                           ),
                           child: reached
                               ? const Icon(
@@ -1390,9 +1413,9 @@ class _CompletedBody extends ConsumerWidget {
 
           Text(
             'Session Complete!',
-            style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-              fontWeight: FontWeight.w800,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
           Text(
@@ -1456,20 +1479,16 @@ class _CompletedBody extends ConsumerWidget {
                     children: [
                       Text(
                         'Total Charged',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(fontWeight: FontWeight.w700),
                       ),
                       Text(
                         '${fmt.format(session.totalAmount)} ₫',
-                        style: Theme.of(
-                          context,
-                        ).textTheme.headlineMedium?.copyWith(
-                          color: AppTheme.primary,
-                          fontWeight: FontWeight.w800,
-                        ),
+                        style: Theme.of(context).textTheme.headlineMedium
+                            ?.copyWith(
+                              color: AppTheme.primary,
+                              fontWeight: FontWeight.w800,
+                            ),
                       ),
                     ],
                   ),
@@ -1486,10 +1505,7 @@ class _CompletedBody extends ConsumerWidget {
                 color: AppTheme.primaryLight,
                 borderRadius: BorderRadius.circular(16),
               ),
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 14,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
               child: Row(
                 children: [
                   const Icon(
@@ -1544,7 +1560,11 @@ class _ReceiptRow extends StatelessWidget {
   final String value;
   final TextStyle? valueStyle;
 
-  const _ReceiptRow({required this.label, required this.value, this.valueStyle});
+  const _ReceiptRow({
+    required this.label,
+    required this.value,
+    this.valueStyle,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1555,17 +1575,17 @@ class _ReceiptRow extends StatelessWidget {
         children: [
           Text(
             label,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: AppTheme.textSecondary,
-            ),
+            style: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(color: AppTheme.textSecondary),
           ),
           Text(
             value,
             style:
                 valueStyle ??
-                Theme.of(context).textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
+                Theme.of(
+                  context,
+                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
           ),
         ],
       ),
@@ -1627,17 +1647,18 @@ class _CartSection extends StatelessWidget {
   final SessionModel session;
   final List<OrderItemModel> items;
   final NumberFormat fmt;
+  final bool isMock;
 
   const _CartSection({
     required this.session,
     required this.items,
     required this.fmt,
+    this.isMock = false,
   });
 
   /// Whether the backend could have created an order yet.
   bool get _orderMayExist =>
-      session.status == 'pending_checkout' ||
-      session.status == 'completed';
+      session.status == 'pending_checkout' || session.status == 'completed';
 
   @override
   Widget build(BuildContext context) {
@@ -1653,10 +1674,7 @@ class _CartSection extends StatelessWidget {
               color: AppTheme.textSecondary,
             ),
             const SizedBox(width: 8),
-            Text(
-              'Cart',
-              style: Theme.of(context).textTheme.titleLarge,
-            ),
+            Text('Cart', style: Theme.of(context).textTheme.titleLarge),
             const Spacer(),
             if (items.isNotEmpty)
               Container(
@@ -1679,14 +1697,15 @@ class _CartSection extends StatelessWidget {
         const SizedBox(height: 12),
 
         // ── Content ─────────────────────────────────────────
-        if (items.isNotEmpty) ...
-          items.map(
+        if (items.isNotEmpty) ...[
+          ...items.map(
             (item) => Padding(
               padding: const EdgeInsets.only(bottom: 10),
               child: _CartItemCard(item: item, fmt: fmt),
             ),
-          )
-        else if (_orderMayExist)
+          ),
+          if (isMock) const _MockCartHint(),
+        ] else if (_orderMayExist)
           // Order should exist but items list is empty — show spinner briefly.
           const Center(
             child: Padding(
@@ -1705,6 +1724,38 @@ class _CartSection extends StatelessWidget {
           // Session is still in early state — items not tracked yet.
           _TrackingPlaceholder(session: session),
       ],
+    );
+  }
+}
+
+class _MockCartHint extends StatelessWidget {
+  const _MockCartHint();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 2),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+      decoration: BoxDecoration(
+        color: AppTheme.primaryLight,
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: const Row(
+        children: [
+          Icon(Icons.science_outlined, size: 16, color: AppTheme.primary),
+          SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Mock item for UI testing. Replace with live temp cart after loadcell detection.',
+              style: TextStyle(
+                color: AppTheme.primary,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -1745,9 +1796,9 @@ class _CartItemCard extends StatelessWidget {
               children: [
                 Text(
                   item.productNameSnapshot,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1878,10 +1929,7 @@ class _ProductAvatar extends StatelessWidget {
       decoration: BoxDecoration(
         color: bgColor,
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: fgColor.withValues(alpha: 0.2),
-          width: 1,
-        ),
+        border: Border.all(color: fgColor.withValues(alpha: 0.2), width: 1),
       ),
       child: Center(
         child: Text(
@@ -1951,9 +1999,9 @@ class _TrackingPlaceholder extends StatelessWidget {
               children: [
                 Text(
                   'Cart is empty',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                  style: Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 4),
                 Text(
