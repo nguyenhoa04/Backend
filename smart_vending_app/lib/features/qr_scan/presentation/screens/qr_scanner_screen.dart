@@ -73,6 +73,13 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen>
 
   @override
   Widget build(BuildContext context) {
+    ref.listen(sessionProvider, (previous, next) {
+      if (_hasNavigated || next.activeSession == null) return;
+      _hasNavigated = true;
+      _cameraController.stop();
+      context.go('/home');
+    });
+
     final theme = Theme.of(context);
     final scanRegionSize = MediaQuery.of(context).size.width * 0.7;
 

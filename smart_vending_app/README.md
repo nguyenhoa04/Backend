@@ -75,10 +75,10 @@ For a physical device, start the FastAPI backend on all interfaces:
 .venv313/bin/uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-On this machine, the current LAN IP is `192.168.0.101`, so the matching command is:
+On this machine, the current LAN IP is `192.168.0.103`, so the matching command is:
 
 ```bash
-flutter run --dart-define=BASE_URL=http://192.168.0.101:8000
+flutter run --dart-define=BASE_URL=http://192.168.0.103:8000
 ```
 
 ## Install and Run

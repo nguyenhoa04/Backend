@@ -46,6 +46,7 @@ class SessionController:
         self._last_device_seen_monotonic = 0.0
         self._last_ping_sent_monotonic = 0.0
         self._last_pending_check_monotonic = 0.0  # static QR: throttle polling mỗi 2s
+        self._last_direct_product_weight_g: float | None = None
 
     @property
     def hardware_status(self) -> HardwareStatus:
@@ -93,11 +94,18 @@ class SessionController:
 
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
-            self._send_device_event(
+            unlock_sent = self._send_device_event(
                 event_type="unlock_sent",
                 session_id=session.session_id,
                 payload_json={"qr_token": qr_token},
             )
+            if unlock_sent:
+                session.door_opened_at = utc_now()
+                self._send_device_event(
+                    event_type="door_opened",
+                    session_id=session.session_id,
+                    payload_json={"source": "unlock_sent_fallback"},
+                )
         else:
             self._hardware.lock_state = "failed"
             self._send_device_event(
@@ -163,11 +171,18 @@ class SessionController:
 
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
-            self._send_device_event(
+            unlock_sent = self._send_device_event(
                 event_type="unlock_sent",
                 session_id=session.session_id,
                 payload_json={"source": "static_qr"},
             )
+            if unlock_sent:
+                session.door_opened_at = utc_now()
+                self._send_device_event(
+                    event_type="door_opened",
+                    session_id=session.session_id,
+                    payload_json={"source": "static_qr_unlock_sent_fallback"},
+                )
         else:
             self._hardware.lock_state = "failed"
             self._send_device_event(
@@ -259,6 +274,13 @@ class SessionController:
             return
 
         self._hardware.current_weight_g = round(weight_g, 2)
+
+        if self._settings.direct_loadcell_cart_enabled and self._handle_direct_loadcell_cart(weight_g):
+            self._hardware.stable_weight_g = self._weight_engine.current_stable_weight_g
+            self._hardware.baseline_weight_g = self._weight_engine.baseline_weight_g
+            self._hardware.is_weight_stable = self._weight_engine.is_weight_stable
+            return
+
         detection = self._weight_engine.process_weight(weight_g, self._cart)
         self._hardware.stable_weight_g = self._weight_engine.current_stable_weight_g
         self._hardware.baseline_weight_g = self._weight_engine.baseline_weight_g
@@ -266,6 +288,70 @@ class SessionController:
 
         if detection:
             self._apply_weight_detection(detection)
+
+    def _handle_direct_loadcell_cart(self, weight_g: float) -> bool:
+        products = self._catalog.all_products()
+        if not products:
+            return False
+
+        product = products[0]
+        normalized_weight_g = abs(weight_g)
+        product_min_g = product.unit_weight_grams - product.tolerance_grams
+        product_max_g = product.unit_weight_grams + product.tolerance_grams
+        product_on_shelf = product_min_g <= normalized_weight_g <= product_max_g
+        shelf_empty = normalized_weight_g <= self._settings.direct_loadcell_empty_threshold_g
+
+        current = self.session
+
+        if not product_on_shelf and not shelf_empty:
+            return False
+
+        if product_on_shelf:
+            self._last_direct_product_weight_g = round(normalized_weight_g, 2)
+            if current and self._cart.quantity_of(product.sku) > 0:
+                if self._cart.remove_item(product.sku, 1):
+                    logger.info(
+                        "Direct loadcell cart remove | weight=%.2fg | sku=%s",
+                        normalized_weight_g,
+                        product.sku,
+                    )
+                    self._hardware.mark_event("temp_cart_put_back")
+                    self._telemetry.push_if_needed(
+                        hardware_status=self._hardware,
+                        session=current,
+                        cart=self._cart,
+                        force_weight=True,
+                        force_cart=True,
+                    )
+            return True
+
+        if shelf_empty and current and self._cart.quantity_of(product.sku) == 0:
+            if self._last_direct_product_weight_g is None:
+                logger.info(
+                    "Direct loadcell cart waiting for product baseline | empty_weight=%.2fg | sku=%s",
+                    normalized_weight_g,
+                    product.sku,
+                )
+                return True
+
+            self._cart.add_item(product, 1)
+            logger.info(
+                "Direct loadcell cart add | last_product_weight=%.2fg | current_weight=%.2fg | sku=%s",
+                self._last_direct_product_weight_g,
+                normalized_weight_g,
+                product.sku,
+            )
+            self._hardware.mark_event("temp_cart_pickup")
+            self._telemetry.push_if_needed(
+                hardware_status=self._hardware,
+                session=current,
+                cart=self._cart,
+                force_weight=True,
+                force_cart=True,
+            )
+            return True
+
+        return True
 
     def _handle_door(self, state: str) -> None:
         self._hardware.door_state = state
@@ -281,7 +367,11 @@ class SessionController:
 
         if state == "closed":
             current.door_closed_at = utc_now()
-            self._send_device_event("door_closed", current.session_id)
+            self._send_device_event(
+                "door_closed",
+                current.session_id,
+                payload_json={"empty_cart": self._cart.is_empty()},
+            )
 
     def _handle_lock(self, state: str) -> None:
         normalized = "unlocked" if state == "opened" else state
@@ -296,7 +386,11 @@ class SessionController:
         if current and normalized == "locked" and self._hardware.active_session_id:
             logger.info("Lock re-locked after unlock; treating as door closed and triggering finalize")
             current.door_closed_at = utc_now()
-            self._send_device_event("door_closed", current.session_id)
+            self._send_device_event(
+                "door_closed",
+                current.session_id,
+                payload_json={"empty_cart": self._cart.is_empty()},
+            )
 
     def _apply_status_payload(self, payload: dict[str, str]) -> None:
         if "door" in payload:
@@ -365,9 +459,9 @@ class SessionController:
 
         if self._cart.is_empty():
             logger.warning(
-                "Session closed with empty temp cart. Backend currently has no separate empty-session close endpoint."
+                "Session closed with empty temp cart. Ending local session after door_closed event."
             )
-            current.next_finalize_attempt_at = now + 10.0
+            self._end_session_locally()
             return
 
         if not current.cart_ready_sent:

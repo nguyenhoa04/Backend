@@ -3,6 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 from uuid import UUID
 
+from app.core.config import settings
 from app.core.security import create_access_token
 from app.models.order import Order, OrderPaymentStatus, OrderStatus
 from app.models.order_item import OrderItem
@@ -211,6 +212,46 @@ def test_finalize_cart_then_payment_happy_path_end_to_end(client, cabinet_factor
     assert len(snapshots) == 1
     assert snapshots[0].source == "raspberry_pi_gateway"
     assert snapshots[0].items_json == expected_snapshot_items(finalize_payload())
+
+
+def test_finalize_cart_auto_pays_when_demo_flag_enabled(
+    client,
+    cabinet_factory,
+    device_headers,
+    db_session,
+    monkeypatch,
+):
+    monkeypatch.setattr(settings, "AUTO_PAY_ON_FINALIZE", True)
+    user, _, session = prepare_ready_session(
+        client,
+        cabinet_factory,
+        device_headers,
+        email="finalize-e2e-auto-pay@example.com",
+        phone="0916000021",
+    )
+    topup_wallet(client, user["id"], "100000.00")
+
+    finalize_response = finalize_cart(client, session["id"], device_headers, "finalize-e2e-auto-pay")
+    order = finalize_response.json()["order"]
+
+    db_order = db_session.query(Order).filter(Order.id == UUID(order["id"])).one()
+    wallet = db_session.query(Wallet).filter(Wallet.user_id == UUID(user["id"])).one()
+    purchase_entries = (
+        db_session.query(WalletTransaction)
+        .filter(
+            WalletTransaction.order_id == db_order.id,
+            WalletTransaction.transaction_type == WalletTransactionType.PURCHASE,
+        )
+        .all()
+    )
+    db_session_obj = db_session.query(ShoppingSession).filter(ShoppingSession.id == UUID(session["id"])).one()
+
+    assert finalize_response.status_code == 201
+    assert db_session_obj.status == ShoppingSessionStatus.COMPLETED
+    assert db_order.status == OrderStatus.COMPLETED
+    assert db_order.payment_status == OrderPaymentStatus.PAID
+    assert Decimal(wallet.balance) == Decimal("50000.00")
+    assert len(purchase_entries) == 1
 
 
 def test_finalize_cart_idempotent_retry_does_not_duplicate_side_effects(client, cabinet_factory, device_headers, db_session):

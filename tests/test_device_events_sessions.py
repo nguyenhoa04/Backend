@@ -75,6 +75,7 @@ def create_device_event(
     event_type: str,
     device_headers: dict[str, str],
     correlation_id: str | None = None,
+    payload_json: dict | None = None,
 ):
     payload = {
         "cabinet_id": cabinet_id,
@@ -83,7 +84,7 @@ def create_device_event(
         "device_code": "PI-001",
         "event_type": event_type,
         "correlation_id": correlation_id,
-        "payload_json": {"event_type": event_type},
+        "payload_json": payload_json or {"event_type": event_type},
     }
     key = correlation_id or f"event-{cabinet_id}-{session_id}-{event_type}"
     return client.post("/api/v1/device-events", json=payload, headers=with_idempotency(device_headers, key))
@@ -352,6 +353,31 @@ def test_door_closed_updates_session_correctly(client, cabinet_factory, device_h
     data = session_response.json()
     assert data["status"] == "pending_checkout"
     assert data["closed_at"] is not None
+
+
+def test_door_closed_with_empty_cart_completes_session(client, cabinet_factory, device_headers):
+    user = create_user(client, "door-close-empty@example.com", "0905000092")
+    cabinet = cabinet_factory(cabinet_code="CAB-DEV-004-EMPTY")
+    session = create_session_from_qr(client, user["id"], cabinet.cabinet_code, device_headers)
+
+    assert create_device_event(client, str(cabinet.id), session["id"], "unlock_sent", device_headers).status_code == 201
+
+    door_close_response = create_device_event(
+        client,
+        str(cabinet.id),
+        session["id"],
+        "door_closed",
+        device_headers,
+        payload_json={"empty_cart": True},
+    )
+    assert door_close_response.status_code == 201
+
+    session_response = client.get(f"/api/v1/sessions/{session['id']}")
+    assert session_response.status_code == 200
+    data = session_response.json()
+    assert data["status"] == "completed"
+    assert data["closed_at"] is not None
+    assert data["completed_at"] is not None
 
 
 def test_invalid_event_ordering_should_fail(client, cabinet_factory, device_headers):

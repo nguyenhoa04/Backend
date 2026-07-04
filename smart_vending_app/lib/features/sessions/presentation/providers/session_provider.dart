@@ -47,9 +47,13 @@ class SessionProvider extends ChangeNotifier {
     return _repo.openCabinet(cabinetId);
   }
 
-  Future<void> requestUnlock(String cabinetCode) async {
+  Future<SessionModel?> requestUnlock(String cabinetCode) async {
     _error = null;
-    await _repo.requestUnlock(cabinetCode);
+    final session = await _repo.requestUnlock(cabinetCode);
+    if (session != null) {
+      mergeSession(session);
+    }
+    return session;
   }
 
   Future<void> loadSessions({String? userId, bool silent = false}) async {

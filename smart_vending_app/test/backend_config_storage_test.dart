@@ -17,6 +17,26 @@ void main() {
       );
     });
 
+    test('preserves deployment path prefixes', () {
+      expect(
+        BackendConfigStorage.normalizeBaseUrl(
+          'https://example.com/smart-vending/',
+        ),
+        'https://example.com/smart-vending',
+      );
+    });
+
+    test('builds API URL without duplicating api prefix', () {
+      expect(
+        BackendConfigStorage.apiBaseUrl('http://192.168.1.108:8000'),
+        'http://192.168.1.108:8000/api/v1',
+      );
+      expect(
+        BackendConfigStorage.apiBaseUrl('http://192.168.1.108:8000/api/v1'),
+        'http://192.168.1.108:8000/api/v1',
+      );
+    });
+
     test('rejects invalid input', () {
       expect(BackendConfigStorage.normalizeBaseUrl(''), isNull);
       expect(

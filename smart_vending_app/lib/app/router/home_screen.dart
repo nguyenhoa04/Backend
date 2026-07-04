@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import 'package:smart_vending_app/app/providers.dart';
 import 'package:smart_vending_app/app/theme/app_theme.dart';
 import 'package:smart_vending_app/features/orders/data/models/order_item_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -715,19 +716,6 @@ class _ActiveBody extends ConsumerStatefulWidget {
 
 class _ActiveBodyState extends ConsumerState<_ActiveBody> {
   String? _lastFetchedSessionId;
-  static final _mockWaterBottleItems = [
-    OrderItemModel(
-      id: 'mock-water-bottle-500',
-      productId: null,
-      skuSnapshot: 'WB-500',
-      productNameSnapshot: 'Water Bottle 500ml',
-      unitPrice: 10000,
-      quantity: 1,
-      lineTotal: 10000,
-      createdAt: DateTime(2026, 6, 5),
-      updatedAt: DateTime(2026, 6, 5),
-    ),
-  ];
 
   @override
   void initState() {
@@ -759,10 +747,15 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
   Widget build(BuildContext context) {
     final wallet = ref.watch(walletProvider).wallet;
     final order = ref.watch(orderProvider).orderForSession(widget.session.id);
+    final liveTempCart = ref.watch(sessionProvider).liveTempCart;
     final fmt = NumberFormat('#,###', 'vi_VN');
     final color = AppTheme.sessionStatusColor(widget.session.status);
-    final cartItems = order?.items ?? _mockWaterBottleItems;
-    final displayTotal = order?.finalAmount ?? 10000.0;
+    final liveCartItems = _orderItemsFromLiveTempCart(liveTempCart);
+    final cartItems = liveCartItems ?? order?.items ?? <OrderItemModel>[];
+    final displayTotal =
+        liveTempCart?.subtotal ??
+        order?.finalAmount ??
+        widget.session.totalAmount;
 
     return CustomScrollView(
       slivers: [
@@ -810,7 +803,6 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
               session: widget.session,
               items: cartItems,
               fmt: fmt,
-              isMock: order == null,
             ),
           ),
         ),
@@ -848,6 +840,31 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
       ],
     );
+  }
+
+  List<OrderItemModel>? _orderItemsFromLiveTempCart(LiveTempCartModel? cart) {
+    if (cart == null) {
+      return null;
+    }
+    if (cart.items.isEmpty) {
+      return <OrderItemModel>[];
+    }
+    final now = DateTime.now();
+    return cart.items
+        .map(
+          (item) => OrderItemModel(
+            id: 'temp-${item.sku}',
+            productId: item.productId,
+            skuSnapshot: item.sku,
+            productNameSnapshot: item.name,
+            unitPrice: item.unitPrice,
+            quantity: item.quantity,
+            lineTotal: item.subtotal,
+            createdAt: now,
+            updatedAt: cart.updatedAt,
+          ),
+        )
+        .toList();
   }
 }
 
@@ -1647,13 +1664,11 @@ class _CartSection extends StatelessWidget {
   final SessionModel session;
   final List<OrderItemModel> items;
   final NumberFormat fmt;
-  final bool isMock;
 
   const _CartSection({
     required this.session,
     required this.items,
     required this.fmt,
-    this.isMock = false,
   });
 
   /// Whether the backend could have created an order yet.
@@ -1704,7 +1719,6 @@ class _CartSection extends StatelessWidget {
               child: _CartItemCard(item: item, fmt: fmt),
             ),
           ),
-          if (isMock) const _MockCartHint(),
         ] else if (_orderMayExist)
           // Order should exist but items list is empty — show spinner briefly.
           const Center(
@@ -1724,38 +1738,6 @@ class _CartSection extends StatelessWidget {
           // Session is still in early state — items not tracked yet.
           _TrackingPlaceholder(session: session),
       ],
-    );
-  }
-}
-
-class _MockCartHint extends StatelessWidget {
-  const _MockCartHint();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      margin: const EdgeInsets.only(top: 2),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppTheme.primaryLight,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: const Row(
-        children: [
-          Icon(Icons.science_outlined, size: 16, color: AppTheme.primary),
-          SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              'Mock item for UI testing. Replace with live temp cart after loadcell detection.',
-              style: TextStyle(
-                color: AppTheme.primary,
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -1961,7 +1943,7 @@ class _TrackingPlaceholder extends StatelessWidget {
       case 'unlocked':
         return 'Open the door and pick your items. Your cart will update automatically.';
       case 'shopping':
-        return 'Items are being tracked by the cabinet. Your cart will appear here after the door closes.';
+        return 'Items are being tracked by the cabinet. Your cart will update automatically as you take or return products.';
       default:
         return 'Your cart will appear here once the session progresses.';
     }

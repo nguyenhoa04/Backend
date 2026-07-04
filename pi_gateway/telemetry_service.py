@@ -23,6 +23,8 @@ class TelemetryService:
         self._last_status_hash: str | None = None
         self._last_weight_hash: str | None = None
         self._last_cart_hash: str | None = None
+        self._last_cart_state_hash: str | None = None
+        self._cart_snapshot_sequence = 0
 
     def push_if_needed(
         self,
@@ -65,9 +67,23 @@ class TelemetryService:
                 self._last_weight_hash = fingerprint
 
     def _maybe_push_cart(self, session_id: str, cart: TempCart, *, force: bool) -> None:
+        cart_state = {
+            "items": cart.snapshot(),
+            "total_quantity": cart.total_quantity,
+            "subtotal": cart.subtotal,
+            "uncertain_events": cart.uncertain_events,
+        }
+        cart_state_hash = payload_fingerprint(cart_state)
+        if cart_state_hash != self._last_cart_state_hash:
+            self._cart_snapshot_sequence += 1
+            self._last_cart_state_hash = cart_state_hash
+
         payload = cart.to_temp_cart_payload(
             session_id=session_id,
-            snapshot_version=f"{session_id}:{cart.total_quantity}:{cart.subtotal}:{cart.uncertain_events}",
+            snapshot_version=(
+                f"{session_id}:{self._cart_snapshot_sequence}:"
+                f"{cart.total_quantity}:{cart.subtotal}:{cart.uncertain_events}"
+            ),
         )
         fingerprint = payload_fingerprint(payload)
         now = time.monotonic()

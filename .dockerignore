@@ -1,0 +1,39 @@
+# Python virtual environments
+.venv
+.venv313
+
+# Python cache
+__pycache__
+*.pyc
+*.pyo
+*.pyd
+.pytest_cache
+
+# Git
+.git
+.github
+.gitignore
+
+# macOS
+.DS_Store
+
+# SQLite database files (use Docker volume instead)
+*.db
+*.db.backup*
+
+# Alembic temp databases
+tmp_alembic*.db
+
+# Non-backend code (hardware clients, docs, tests)
+esp32_node/
+raspberry_pi/
+smart_vending_app/
+docs/
+tests/
+
+# IDE / editor
+.vscode/
+.idea/
+
+# Env secrets (injected via docker-compose environment block)
+.env

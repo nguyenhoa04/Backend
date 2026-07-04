@@ -10,9 +10,9 @@ PRODUCT_CATALOG = {
         "sku": "OJ-330",
         "name": "Orange Juice 330ml",
         "unit_price": 15000,
-        "unit_weight_grams": 330.0,
+        "unit_weight_grams": 75.0,
         "tare_weight_grams": 0.0,
-        "tolerance_grams": 20.0,
+        "tolerance_grams": 15.0,
     }
 }
 

@@ -51,7 +51,7 @@ class DeviceEventService:
                 raise NotFoundError("Shopping session not found.")
             if session.cabinet_id != cabinet.id:
                 raise ConflictError("Shopping session does not belong to this cabinet.")
-            self._apply_session_transition(session, payload.event_type)
+            self._apply_session_transition(session, payload.event_type, payload.payload_json)
 
         event = DeviceEvent(
             cabinet_id=payload.cabinet_id,
@@ -99,13 +99,24 @@ class DeviceEventService:
     def has_cart_ready_event(self, session_id: UUID) -> bool:
         return self.device_event_repository.has_event_type_for_session(session_id, DeviceEventType.CART_READY)
 
-    def _apply_session_transition(self, session: ShoppingSession, event_type: DeviceEventType) -> None:
+    def _apply_session_transition(
+        self,
+        session: ShoppingSession,
+        event_type: DeviceEventType,
+        payload_json: dict | None = None,
+    ) -> None:
         now = datetime.now(timezone.utc)
 
         if event_type == DeviceEventType.UNLOCK_SENT:
             if session.status != ShoppingSessionStatus.AUTHORIZED:
                 raise ConflictError("unlock_sent is only valid for authorized sessions.")
-            transition_session(session, ShoppingSessionStatus.UNLOCKED)
+            # Demo cabinets currently use a relay/magnetic switch rather than a
+            # reliable separate door-open signal. Treat a successful unlock as
+            # the start of shopping so the app can show live cart updates
+            # immediately; door_closed remains the checkout trigger.
+            transition_session(session, ShoppingSessionStatus.SHOPPING)
+            if session.opened_at is None:
+                session.opened_at = now
             return
 
         if event_type == DeviceEventType.UNLOCK_FAILED:
@@ -116,6 +127,10 @@ class DeviceEventService:
             return
 
         if event_type == DeviceEventType.DOOR_OPENED:
+            if session.status == ShoppingSessionStatus.SHOPPING:
+                if session.opened_at is None:
+                    session.opened_at = now
+                return
             if session.status not in {ShoppingSessionStatus.AUTHORIZED, ShoppingSessionStatus.UNLOCKED}:
                 raise ConflictError("door_opened is not valid for the current session state.")
             transition_session(session, ShoppingSessionStatus.SHOPPING)
@@ -131,6 +146,9 @@ class DeviceEventService:
                 raise ConflictError("door_closed is only valid after the cabinet has been unlocked or shopping.")
             transition_session(session, ShoppingSessionStatus.PENDING_CHECKOUT)
             session.closed_at = now
+            if payload_json and payload_json.get("empty_cart") is True:
+                transition_session(session, ShoppingSessionStatus.COMPLETED)
+                session.completed_at = now
             return
 
         if event_type == DeviceEventType.CART_READY:

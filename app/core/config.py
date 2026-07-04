@@ -19,6 +19,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     QR_TOKEN_TTL_MINUTES: int = 5
     AUTO_CREATE_TABLES: bool = False
+    AUTO_PAY_ON_FINALIZE: bool = False
     DEFAULT_CURRENCY: str = "VND"
     REDIS_ENABLED: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"

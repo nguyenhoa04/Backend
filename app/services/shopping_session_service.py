@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.device_event import DeviceEventType
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
@@ -219,5 +220,13 @@ class ShoppingSessionService:
         self.validate_finalize_cart_request(session, payload)
         self.cart_snapshot_service.create_from_finalize_cart(session_id, payload, source=payload.source or "pi")
         order = self.create_order_from_cart(session_id, payload, idempotency_key=idempotency_key)
+
+        if settings.AUTO_PAY_ON_FINALIZE:
+            order, _, _ = self.payment_service.complete_wallet_payment(
+                order_id=order.id,
+                description=f"Auto payment for order {order.order_code}",
+                idempotency_key=f"auto-pay-{order.id}",
+            )
+
         session = self.get_session_by_id(session_id)
         return order, session

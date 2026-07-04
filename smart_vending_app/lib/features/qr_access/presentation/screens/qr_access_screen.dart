@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/features/qr_access/presentation/providers/qr_access_provider.dart';
 import 'package:smart_vending_app/shared/widgets/app_empty_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_error_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
@@ -88,6 +89,20 @@ class _QrAccessScreenState extends ConsumerState<QrAccessScreen> {
   Widget build(BuildContext context) {
     final qr = ref.watch(qrAccessProvider);
     final theme = Theme.of(context);
+
+    // Automatically navigate to the session status page when the cabinet scans the QR and unlocks
+    ref.listen<QrAccessProvider>(qrAccessProvider, (previous, next) {
+      if (next.isUsed && !(previous?.isUsed ?? false)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Cabinet unlocked! Redirecting to shopping session...'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+        context.go('/sessions');
+      }
+    });
 
     return Scaffold(
       appBar: AppBar(

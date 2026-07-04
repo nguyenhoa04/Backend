@@ -24,11 +24,26 @@ def parse_uart_line(raw_line: str) -> UartMessage | None:
     if _is_shelf_weight_line(upper):
         return _parse_weight(line)
 
+    if upper in {"LOCK", "LOCKED"}:
+        return UartMessage(kind="lock", raw=line, text="locked")
+
+    if upper in {"UNLOCK", "UNLOCKED"}:
+        return UartMessage(kind="lock", raw=line, text="unlocked")
+
     if upper.startswith("DOOR:"):
         state = line.split(":", 1)[1].strip().lower()
         if state in {"open", "closed"}:
             return UartMessage(kind="door", raw=line, text=state)
         logger.warning("Malformed DOOR message: %s", line)
+        return None
+
+    if upper.startswith("LOCK_TAG:"):
+        state = line.split(":", 1)[1].strip().upper()
+        if state == "OPEN DOOR":
+            return UartMessage(kind="door", raw=line, text="open")
+        if state == "CLOSE DOOR":
+            return UartMessage(kind="door", raw=line, text="closed")
+        logger.warning("Malformed LOCK_TAG message: %s", line)
         return None
 
     if upper.startswith("LOCK:"):

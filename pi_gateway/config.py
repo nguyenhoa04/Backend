@@ -43,6 +43,9 @@ class Settings:
     detection_cooldown_seconds: float
     max_match_quantity: int
 
+    direct_loadcell_cart_enabled: bool
+    direct_loadcell_empty_threshold_g: float
+
     default_confidence: float
     log_level: str
 
@@ -61,7 +64,7 @@ def load_settings(env_path: str | None = None) -> Settings:
         device_key=_get_str("DEVICE_KEY", "change-me"),
         cabinet_code=_get_str("CABINET_CODE", "CAB-001"),
         cabinet_id=_get_optional_str("CABINET_ID"),
-        serial_port=_get_str("SERIAL_PORT", "/dev/ttyUSB0"),
+        serial_port=_get_str("SERIAL_PORT", "/dev/ttyS0"),
         baud_rate=_get_int("BAUD_RATE", 115200),
         serial_timeout_seconds=_get_float("SERIAL_TIMEOUT_SECONDS", 0.50),
         serial_reconnect_delay_seconds=_get_float("SERIAL_RECONNECT_DELAY_SECONDS", 2.0),
@@ -84,6 +87,8 @@ def load_settings(env_path: str | None = None) -> Settings:
         max_delta_g=_get_float("MAX_DELTA_G", 3000.0),
         detection_cooldown_seconds=_get_float("DETECTION_COOLDOWN_SECONDS", 1.5),
         max_match_quantity=_get_int("MAX_MATCH_QUANTITY", 3),
+        direct_loadcell_cart_enabled=_get_bool("DIRECT_LOADCELL_CART_ENABLED", True),
+        direct_loadcell_empty_threshold_g=_get_float("DIRECT_LOADCELL_EMPTY_THRESHOLD_G", 30.0),
         default_confidence=_get_float("DEFAULT_CONFIDENCE", 0.90),
         log_level=_get_str("LOG_LEVEL", "INFO"),
     )
@@ -120,3 +125,10 @@ def _get_float(name: str, default: float) -> float:
     if raw is None or raw.strip() == "":
         return default
     return float(raw)
+
+
+def _get_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}

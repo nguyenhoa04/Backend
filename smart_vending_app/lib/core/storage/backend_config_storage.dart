@@ -44,8 +44,12 @@ class BackendConfigStorage {
   }
 
   static String apiBaseUrl(String baseUrl) {
-    return '${normalizeBaseUrl(baseUrl) ?? AppConstants.baseUrl}'
-        '${AppConstants.apiPrefix}';
+    final normalized = normalizeBaseUrl(baseUrl) ?? AppConstants.baseUrl;
+    final apiPrefix = AppConstants.apiPrefix.trim();
+    if (apiPrefix.isEmpty || normalized.endsWith(apiPrefix)) {
+      return normalized;
+    }
+    return '$normalized$apiPrefix';
   }
 
   static String? normalizeBaseUrl(String? raw) {
@@ -60,9 +64,7 @@ class BackendConfigStorage {
     if (uri.host.isEmpty) return null;
     if (uri.scheme != 'http' && uri.scheme != 'https') return null;
 
-    final normalized = uri
-        .replace(path: '', query: null, fragment: null)
-        .toString();
+    final normalized = uri.replace(query: null, fragment: null).toString();
     return normalized.endsWith('/')
         ? normalized.substring(0, normalized.length - 1)
         : normalized;

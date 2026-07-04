@@ -236,10 +236,12 @@ class QrResultScreen extends ConsumerWidget {
       final scanProvider = ref.read(qrScanProvider);
       scanProvider.setProcessing(true);
       try {
-        await ref.read(sessionProvider).requestUnlock(content.cabinetCode!);
+        final session = await ref
+            .read(sessionProvider)
+            .requestUnlock(content.cabinetCode!);
         scanProvider.clear();
         if (!context.mounted) return;
-        context.go('/home');
+        context.go(session == null ? '/sessions' : '/home');
       } on AppException catch (error) {
         scanProvider.setError(error.message);
       } finally {
