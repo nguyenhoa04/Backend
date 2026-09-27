@@ -32,4 +32,21 @@ class OrderRepository {
     final res = await _api.get(ApiEndpoints.getOrderBySession(sessionId));
     return OrderModel.fromJson(res.data as Map<String, dynamic>);
   }
+
+  /// POST /payments/orders/{orderId}/pay — charge the authenticated user's wallet.
+  Future<({OrderModel order, double walletBalanceAfter})> payOrder(
+    String orderId, {
+    required String idempotencyKey,
+  }) async {
+    final res = await _api.post(
+      ApiEndpoints.payOrder(orderId),
+      data: {'description': 'Payment from customer app'},
+      headers: {'Idempotency-Key': idempotencyKey},
+    );
+    final data = res.data as Map<String, dynamic>;
+    return (
+      order: OrderModel.fromJson(data['order'] as Map<String, dynamic>),
+      walletBalanceAfter: double.parse(data['wallet_balance_after'].toString()),
+    );
+  }
 }

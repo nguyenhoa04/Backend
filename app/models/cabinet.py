@@ -35,3 +35,5 @@ class Cabinet(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     inventory_items = relationship("CabinetInventory", back_populates="cabinet")
     refill_logs = relationship("CabinetRefillLog", back_populates="cabinet")
     shopping_sessions = relationship("ShoppingSession", back_populates="cabinet")
+    shelves = relationship("CabinetShelf", back_populates="cabinet", cascade="all, delete-orphan")
+    inventory_movements = relationship("InventoryMovement", back_populates="cabinet")

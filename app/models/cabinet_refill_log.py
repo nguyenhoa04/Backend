@@ -18,3 +18,4 @@ class CabinetRefillLog(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         back_populates="refill_log",
         cascade="all, delete-orphan",
     )
+    inventory_movements = relationship("InventoryMovement", back_populates="refill_log")

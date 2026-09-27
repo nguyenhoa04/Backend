@@ -4,6 +4,7 @@ class CabinetInventoryItemModel {
   final String sku;
   final String productName;
   final double unitPrice;
+  final double unitWeightGrams;
   final int quantity;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -14,6 +15,7 @@ class CabinetInventoryItemModel {
     required this.sku,
     required this.productName,
     required this.unitPrice,
+    required this.unitWeightGrams,
     required this.quantity,
     required this.createdAt,
     required this.updatedAt,
@@ -26,6 +28,7 @@ class CabinetInventoryItemModel {
       sku: json['sku'] as String,
       productName: json['product_name'] as String,
       unitPrice: double.parse(json['unit_price'].toString()),
+      unitWeightGrams: double.parse(json['unit_weight_grams'].toString()),
       quantity: json['quantity'] as int? ?? 0,
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),

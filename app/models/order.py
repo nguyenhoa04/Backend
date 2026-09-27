@@ -86,3 +86,10 @@ class Order(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     wallet = relationship("Wallet", back_populates="orders")
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
     wallet_transactions = relationship("WalletTransaction", back_populates="order")
+    payment_attempts = relationship(
+        "PaymentAttempt",
+        back_populates="order",
+        cascade="all, delete-orphan",
+        order_by="PaymentAttempt.created_at.desc()",
+    )
+    inventory_movements = relationship("InventoryMovement", back_populates="order")

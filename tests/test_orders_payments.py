@@ -3,6 +3,8 @@ from uuid import UUID
 
 from app.core.security import create_access_token
 from app.models.order import Order, OrderStatus
+from app.models.payment_attempt import PaymentAttempt, PaymentAttemptStatus
+from app.models.user import UserRole
 from app.models.wallet_transaction import WalletTransaction, WalletTransactionType
 from app.services.wallet_service import WalletService
 
@@ -203,7 +205,9 @@ def test_complete_payment_success(client, cabinet_factory, device_headers, db_se
     )
     assert len(purchase_entries) == 1
 
-    session_response = client.get(f"/api/v1/sessions/{session['id']}")
+    session_response = client.get(
+        f"/api/v1/sessions/{session['id']}", headers=auth_headers(user["id"])
+    )
     assert session_response.status_code == 200
     assert session_response.json()["status"] == "completed"
 
@@ -227,7 +231,7 @@ def test_insufficient_balance_should_fail(client, cabinet_factory, device_header
 
     order_response = client.get(f"/api/v1/orders/{order['id']}", headers=auth_headers(user["id"]))
     assert order_response.status_code == 200
-    assert order_response.json()["payment_status"] == "failed"
+    assert order_response.json()["payment_status"] == "unpaid"
 
     purchase_entries = (
         db_session.query(WalletTransaction)
@@ -238,6 +242,15 @@ def test_insufficient_balance_should_fail(client, cabinet_factory, device_header
         .all()
     )
     assert purchase_entries == []
+
+    attempts_response = client.get(
+        f"/api/v1/payments/orders/{order['id']}/attempts",
+        headers=auth_headers(user["id"]),
+    )
+    assert attempts_response.status_code == 200
+    assert attempts_response.json()["total"] == 1
+    assert attempts_response.json()["items"][0]["status"] == "failed"
+    assert attempts_response.json()["items"][0]["failure_code"] == "insufficient_balance"
 
 
 def test_paying_already_paid_order_should_fail(client, cabinet_factory, device_headers):
@@ -287,7 +300,9 @@ def test_paying_cancelled_order_should_fail(client, cabinet_factory, device_head
     assert response.json()["detail"] == "Cancelled orders cannot be paid."
 
 
-def test_failed_payment_cannot_later_be_captured(client, cabinet_factory, device_headers):
+def test_insufficient_payment_can_be_retried_after_topup(
+    client, cabinet_factory, device_headers, db_session
+):
     user = create_user(client, "payment-failed-capture@example.com", "0904000012")
     cabinet = cabinet_factory(cabinet_code="CAB-PAY-006")
     create_wallet(client, user["id"])
@@ -301,6 +316,11 @@ def test_failed_payment_cannot_later_be_captured(client, cabinet_factory, device
         headers=with_idempotency(auth_headers(user["id"]), f"pay-failed-{order['id']}"),
     )
     topup_wallet(client, user["id"], "100000.00")
+    replay_failed_payment = client.post(
+        f"/api/v1/payments/orders/{order['id']}/pay",
+        json={"description": "Insufficient payment"},
+        headers=with_idempotency(auth_headers(user["id"]), f"pay-failed-{order['id']}"),
+    )
     retry_payment = client.post(
         f"/api/v1/payments/orders/{order['id']}/pay",
         json={"description": "Retry after failed payment"},
@@ -308,11 +328,36 @@ def test_failed_payment_cannot_later_be_captured(client, cabinet_factory, device
     )
 
     assert failed_payment.status_code == 400
-    assert retry_payment.status_code == 409
-    assert retry_payment.json()["detail"] == "Only unpaid orders can be paid."
+    assert replay_failed_payment.status_code == 400
+    assert replay_failed_payment.json() == failed_payment.json()
+    assert retry_payment.status_code == 200
+    assert retry_payment.json()["order"]["payment_status"] == "paid"
+    assert retry_payment.json()["order"]["status"] == "completed"
+
+    attempts = (
+        db_session.query(PaymentAttempt)
+        .filter(PaymentAttempt.order_id == UUID(order["id"]))
+        .order_by(PaymentAttempt.created_at)
+        .all()
+    )
+    assert [attempt.status for attempt in attempts] == [
+        PaymentAttemptStatus.FAILED,
+        PaymentAttemptStatus.SUCCEEDED,
+    ]
+    purchase_entries = (
+        db_session.query(WalletTransaction)
+        .filter(
+            WalletTransaction.order_id == UUID(order["id"]),
+            WalletTransaction.transaction_type == WalletTransactionType.PURCHASE,
+        )
+        .all()
+    )
+    assert len(purchase_entries) == 1
 
 
-def test_refund_success(client, cabinet_factory, device_headers, db_session):
+def test_refund_success(
+    client, cabinet_factory, device_headers, db_session, user_factory, auth_headers_for_user
+):
     user = create_user(client, "refund-success@example.com", "0904000007")
     cabinet = cabinet_factory(cabinet_code="CAB-REF-001")
     wallet = create_wallet(client, user["id"])
@@ -326,11 +371,12 @@ def test_refund_success(client, cabinet_factory, device_headers, db_session):
         headers=with_idempotency(auth_headers(user["id"]), f"pay-{order['id']}"),
     )
     assert payment_response.status_code == 200
+    admin = user_factory(role=UserRole.ADMIN)
 
     refund_response = client.post(
         f"/api/v1/payments/orders/{order['id']}/refund",
         json={"reason": "Test refund"},
-        headers=with_idempotency(auth_headers(user["id"]), f"refund-{order['id']}"),
+        headers=with_idempotency(auth_headers_for_user(admin), f"refund-{order['id']}"),
     )
 
     assert refund_response.status_code == 200
@@ -362,17 +408,20 @@ def test_refund_success(client, cabinet_factory, device_headers, db_session):
     assert reconciliation.mismatches == []
 
 
-def test_refund_unpaid_order_should_fail(client, cabinet_factory, device_headers):
+def test_refund_unpaid_order_should_fail(
+    client, cabinet_factory, device_headers, user_factory, auth_headers_for_user
+):
     user = create_user(client, "refund-unpaid@example.com", "0904000008")
     cabinet = cabinet_factory(cabinet_code="CAB-REF-002")
     create_wallet(client, user["id"])
     session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
     order = create_order(client, session["id"], user["id"]).json()
+    admin = user_factory(role=UserRole.ADMIN)
 
     response = client.post(
         f"/api/v1/payments/orders/{order['id']}/refund",
         json={"reason": "Refund unpaid"},
-        headers=with_idempotency(auth_headers(user["id"]), f"refund-{order['id']}"),
+        headers=with_idempotency(auth_headers_for_user(admin), f"refund-{order['id']}"),
     )
 
     assert response.status_code == 400
@@ -414,7 +463,9 @@ def test_payment_with_idempotency_key_returns_existing_transaction(client, cabin
     assert len(purchase_entries) == 1
 
 
-def test_refund_with_idempotency_key_returns_existing_transaction(client, cabinet_factory, device_headers, db_session):
+def test_refund_with_idempotency_key_returns_existing_transaction(
+    client, cabinet_factory, device_headers, db_session, user_factory, auth_headers_for_user
+):
     user = create_user(client, "refund-idempotent@example.com", "0904000010")
     cabinet = cabinet_factory(cabinet_code="CAB-REF-003")
     create_wallet(client, user["id"])
@@ -428,16 +479,17 @@ def test_refund_with_idempotency_key_returns_existing_transaction(client, cabine
         headers=with_idempotency(auth_headers(user["id"]), f"pay-{order['id']}"),
     )
     assert payment_response.status_code == 200
+    admin = user_factory(role=UserRole.ADMIN)
 
     first_refund = client.post(
         f"/api/v1/payments/orders/{order['id']}/refund",
         json={"reason": "First refund"},
-        headers=with_idempotency(auth_headers(user["id"]), "refund-idempotent-1"),
+        headers=with_idempotency(auth_headers_for_user(admin), "refund-idempotent-1"),
     )
     second_refund = client.post(
         f"/api/v1/payments/orders/{order['id']}/refund",
         json={"reason": "First refund"},
-        headers=with_idempotency(auth_headers(user["id"]), "refund-idempotent-1"),
+        headers=with_idempotency(auth_headers_for_user(admin), "refund-idempotent-1"),
     )
 
     assert first_refund.status_code == 200
@@ -456,7 +508,9 @@ def test_refund_with_idempotency_key_returns_existing_transaction(client, cabine
     assert len(refund_entries) == 1
 
 
-def test_refund_already_refunded_order_should_fail_with_new_key(client, cabinet_factory, device_headers):
+def test_refund_already_refunded_order_should_fail_with_new_key(
+    client, cabinet_factory, device_headers, user_factory, auth_headers_for_user
+):
     user = create_user(client, "refund-duplicate-new-key@example.com", "0904000013")
     cabinet = cabinet_factory(cabinet_code="CAB-REF-004")
     create_wallet(client, user["id"])
@@ -469,15 +523,16 @@ def test_refund_already_refunded_order_should_fail_with_new_key(client, cabinet_
         json={"description": "Pay before duplicate refund"},
         headers=with_idempotency(auth_headers(user["id"]), f"pay-refund-duplicate-{order['id']}"),
     )
+    admin = user_factory(role=UserRole.ADMIN)
     first_refund = client.post(
         f"/api/v1/payments/orders/{order['id']}/refund",
         json={"reason": "First refund"},
-        headers=with_idempotency(auth_headers(user["id"]), f"refund-first-{order['id']}"),
+        headers=with_idempotency(auth_headers_for_user(admin), f"refund-first-{order['id']}"),
     )
     second_refund = client.post(
         f"/api/v1/payments/orders/{order['id']}/refund",
         json={"reason": "Second refund"},
-        headers=with_idempotency(auth_headers(user["id"]), f"refund-second-{order['id']}"),
+        headers=with_idempotency(auth_headers_for_user(admin), f"refund-second-{order['id']}"),
     )
 
     assert payment_response.status_code == 200

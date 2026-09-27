@@ -4,7 +4,7 @@ class UserModel {
   final String email;
   final String fullName;
   final String? phoneNumber;
-  final String role; // customer | admin
+  final String role; // user | operator | admin
   final String status; // active | inactive | blocked
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -26,14 +26,15 @@ class UserModel {
       email: json['email'] as String,
       fullName: json['full_name'] as String,
       phoneNumber: json['phone_number'] as String?,
-      role: json['role'] as String? ?? 'customer',
+      role: json['role'] as String? ?? 'user',
       status: json['status'] as String,
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),
     );
   }
 
-  bool get isAdmin => role == 'admin' || role == 'operator';
+  bool get isAdmin => role == 'admin';
+  bool get isStaff => role == 'admin' || role == 'operator';
 
   Map<String, dynamic> toJson() => {
     'id': id,

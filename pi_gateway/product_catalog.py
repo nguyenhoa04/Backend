@@ -6,14 +6,51 @@ from models import ProductCatalogItem
 
 
 PRODUCT_CATALOG = {
-    "shelf_01": {
-        "sku": "OJ-330",
-        "name": "Orange Juice 330ml",
-        "unit_price": 15000,
-        "unit_weight_grams": 75.0,
+    "milo": {
+        "sku": "milo",
+        "ai_class": "milo",
+        "name": "Milo",
+        "unit_price": 12000,
+        "unit_weight_grams": 110.0,
         "tare_weight_grams": 0.0,
-        "tolerance_grams": 15.0,
-    }
+        "tolerance_grams": 10.0,
+    },
+    "th_milk": {
+        "sku": "th_milk",
+        "ai_class": "th_milk",
+        "name": "TH Milk",
+        "unit_price": 12000,
+        "unit_weight_grams": 113.0,
+        "tare_weight_grams": 0.0,
+        "tolerance_grams": 10.0,
+    },
+    "ovaltine": {
+        "sku": "ovaltine",
+        "ai_class": "ovaltine",
+        "name": "Ovaltine",
+        "unit_price": 12000,
+        "unit_weight_grams": 183.0,
+        "tare_weight_grams": 0.0,
+        "tolerance_grams": 10.0,
+    },
+    "vinamilk_chocolate": {
+        "sku": "vinamilk_chocolate",
+        "ai_class": "vinamilk_chocolate",
+        "name": "Vinamilk Chocolate",
+        "unit_price": 12000,
+        "unit_weight_grams": 188.0,
+        "tare_weight_grams": 0.0,
+        "tolerance_grams": 10.0,
+    },
+    "vinamilk_less_sugar": {
+        "sku": "vinamilk_less_sugar",
+        "ai_class": "vinamilk_less_sugar",
+        "name": "Vinamilk Less Sugar",
+        "unit_price": 12000,
+        "unit_weight_grams": 187.0,
+        "tare_weight_grams": 0.0,
+        "tolerance_grams": 10.0,
+    },
 }
 
 
@@ -28,12 +65,20 @@ class ProductCatalog:
     def __init__(self, products: list[ProductCatalogItem]) -> None:
         self._products = list(products)
         self._by_sku = {product.sku: product for product in products}
+        self._by_ai_class = {
+            product.ai_class.strip().lower(): product
+            for product in products
+            if product.ai_class
+        }
 
     def all_products(self) -> list[ProductCatalogItem]:
         return list(self._products)
 
     def get_by_sku(self, sku: str) -> ProductCatalogItem | None:
         return self._by_sku.get(sku)
+
+    def get_by_ai_class(self, ai_class: str) -> ProductCatalogItem | None:
+        return self._by_ai_class.get(ai_class.strip().lower())
 
     def find_best_match(
         self,
@@ -67,6 +112,7 @@ def load_default_catalog() -> ProductCatalog:
                 unit_price=item["unit_price"],
                 unit_weight_grams=item["unit_weight_grams"],
                 tolerance_grams=item["tolerance_grams"],
+                ai_class=item["ai_class"],
             )
             for item in PRODUCT_CATALOG.values()
         ]

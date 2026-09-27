@@ -24,6 +24,7 @@ services:
       ACCESS_TOKEN_EXPIRE_MINUTES: "30"
       REFRESH_TOKEN_EXPIRE_DAYS: "30"
       QR_TOKEN_TTL_MINUTES: "5"
+      AUTO_PAY_ON_FINALIZE: "true"
       PI_SHARED_API_KEY: "${PI_SHARED_API_KEY:-demo-pi-key}"
       DEFAULT_CURRENCY: "VND"
       # Redis (disabled by default — enable via the 'redis' profile below)

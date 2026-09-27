@@ -5,6 +5,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, CurrentUserDep, DBSessionDep
+from app.api.authorization import ensure_owner_or_staff
 from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
@@ -159,6 +160,7 @@ def create_session_from_qr(
 )
 def list_sessions(
     db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> ShoppingSessionListResponse:
@@ -189,12 +191,22 @@ def get_my_current_session(db: DBSessionDep, current_user: CurrentUserDep) -> Cu
     description="Retrieve a shopping session by UUID.",
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
-def get_session_by_id(session_id: UUID, db: DBSessionDep) -> ShoppingSessionResponse:
+def get_session_by_id(
+    session_id: UUID,
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+) -> ShoppingSessionResponse:
     service = ShoppingSessionService(db)
     try:
-        return service.get_session_by_id(session_id)
+        session = service.get_session_by_id(session_id)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    ensure_owner_or_staff(
+        owner_id=session.user_id,
+        current_user=current_user,
+        resource_name="shopping sessions",
+    )
+    return session
 
 
 @router.post(
@@ -220,6 +232,15 @@ def finalize_cart(
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> FinalizeCartResponse:
     service = ShoppingSessionService(db)
+    try:
+        session_to_finalize = service.get_session_by_id(session_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    if device_cabinet is not None and session_to_finalize.cabinet_id != device_cabinet.id:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Shopping session does not belong to the authenticated device cabinet.",
+        )
     idempotency_record = begin_idempotent_request(
         db,
         key=idempotency_key,

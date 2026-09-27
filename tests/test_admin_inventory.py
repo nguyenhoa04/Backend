@@ -2,6 +2,8 @@ from decimal import Decimal
 from uuid import uuid4
 
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
+from app.models.inventory_movement import InventoryMovement
+from app.models.product import Product
 from app.models.user import UserRole
 
 
@@ -135,6 +137,7 @@ def test_refill_creates_inventory_updates_and_log(
     cabinet_factory,
     user_factory,
     auth_headers_for_user,
+    db_session,
 ):
     cabinet = cabinet_factory(cabinet_code="CAB-INV-006")
     admin_user = user_factory(role=UserRole.ADMIN, full_name="Warehouse Admin")
@@ -169,3 +172,19 @@ def test_refill_creates_inventory_updates_and_log(
     assert log_data["items"][0]["admin_user_id"] == str(admin_user.id)
     assert log_data["items"][0]["admin_user_name"] == "Warehouse Admin"
     assert len(log_data["items"][0]["items"]) == 2
+
+    product = db_session.query(Product).filter(Product.sku == "coke-330").one()
+    assert product.name == "Coca Cola 330ml"
+    assert product.unit == "box"
+
+    movements = (
+        db_session.query(InventoryMovement)
+        .filter(
+            InventoryMovement.cabinet_id == cabinet.id,
+            InventoryMovement.actor_user_id == admin_user.id,
+            InventoryMovement.movement_type == "refill",
+        )
+        .all()
+    )
+    assert sorted(movement.quantity_delta for movement in movements) == [5, 10]
+    assert all(movement.actor_user_id == admin_user.id for movement in movements)

@@ -177,7 +177,7 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Add quantities for existing items or add a new SKU below.',
+                'Add quantities for existing items or enter a catalog SKU below. Product names, prices and weights are managed in Product Management.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -352,21 +352,22 @@ class _RefillLineCard extends StatelessWidget {
                 const SizedBox(width: 12),
                 Expanded(
                   child: TextFormField(
-                    controller: line.quantityController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: line.isExistingItem
-                          ? 'Quantity to Add'
-                          : 'Added Quantity',
-                      border: const OutlineInputBorder(),
+                    controller: line.unitWeightController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    readOnly: line.isExistingItem,
+                    decoration: const InputDecoration(
+                      labelText: 'Weight / box (g)',
+                      border: OutlineInputBorder(),
                     ),
                     validator: (value) {
                       if (!line.shouldSubmit) {
                         return null;
                       }
-                      final parsed = int.tryParse(value?.trim() ?? '');
-                      if (parsed == null || parsed <= 0) {
-                        return 'Enter a positive quantity.';
+                      final parsed = double.tryParse(value?.trim() ?? '');
+                      if (parsed == null || parsed < 0) {
+                        return 'Enter a valid weight.';
                       }
                       return null;
                     },
@@ -374,12 +375,33 @@ class _RefillLineCard extends StatelessWidget {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: line.quantityController,
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: line.isExistingItem
+                    ? 'Quantity to Add (boxes)'
+                    : 'Added Quantity (boxes)',
+                border: const OutlineInputBorder(),
+              ),
+              validator: (value) {
+                if (!line.shouldSubmit) {
+                  return null;
+                }
+                final parsed = int.tryParse(value?.trim() ?? '');
+                if (parsed == null || parsed <= 0) {
+                  return 'Enter a positive quantity.';
+                }
+                return null;
+              },
+            ),
             if (line.isExistingItem && line.currentQuantity != null) ...[
               const SizedBox(height: 12),
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'Current quantity: ${line.currentQuantity} • ${priceLabelBuilder(line.currentUnitPrice ?? 0)}',
+                  'Current quantity: ${line.currentQuantity} boxes • ${priceLabelBuilder(line.currentUnitPrice ?? 0)} • ${(line.currentUnitWeightGrams ?? 0).toStringAsFixed(0)} g/box',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -398,10 +420,12 @@ class _RefillDraftLine {
     required this.skuController,
     required this.productNameController,
     required this.unitPriceController,
+    required this.unitWeightController,
     required this.quantityController,
     required this.isExistingItem,
     this.currentQuantity,
     this.currentUnitPrice,
+    this.currentUnitWeightGrams,
   });
 
   factory _RefillDraftLine.fromInventory(CabinetInventoryItemModel item) {
@@ -411,10 +435,14 @@ class _RefillDraftLine {
       unitPriceController: TextEditingController(
         text: item.unitPrice.toStringAsFixed(2),
       ),
+      unitWeightController: TextEditingController(
+        text: item.unitWeightGrams.toStringAsFixed(1),
+      ),
       quantityController: TextEditingController(),
       isExistingItem: true,
       currentQuantity: item.quantity,
       currentUnitPrice: item.unitPrice,
+      currentUnitWeightGrams: item.unitWeightGrams,
     );
   }
 
@@ -423,6 +451,7 @@ class _RefillDraftLine {
       skuController: TextEditingController(),
       productNameController: TextEditingController(),
       unitPriceController: TextEditingController(),
+      unitWeightController: TextEditingController(),
       quantityController: TextEditingController(),
       isExistingItem: false,
     );
@@ -431,10 +460,12 @@ class _RefillDraftLine {
   final TextEditingController skuController;
   final TextEditingController productNameController;
   final TextEditingController unitPriceController;
+  final TextEditingController unitWeightController;
   final TextEditingController quantityController;
   final bool isExistingItem;
   final int? currentQuantity;
   final double? currentUnitPrice;
+  final double? currentUnitWeightGrams;
 
   bool get shouldSubmit {
     if (isExistingItem) {
@@ -444,11 +475,13 @@ class _RefillDraftLine {
     final sku = skuController.text.trim();
     final productName = productNameController.text.trim();
     final unitPrice = unitPriceController.text.trim();
+    final unitWeight = unitWeightController.text.trim();
     final quantity = quantityController.text.trim();
 
     return sku.isNotEmpty ||
         productName.isNotEmpty ||
         unitPrice.isNotEmpty ||
+        unitWeight.isNotEmpty ||
         quantity.isNotEmpty;
   }
 
@@ -461,7 +494,11 @@ class _RefillDraftLine {
     final sku = skuController.text.trim();
     final productName = productNameController.text.trim();
     final unitPrice = double.tryParse(unitPriceController.text.trim());
-    if (sku.isEmpty || productName.isEmpty || unitPrice == null) {
+    final unitWeight = double.tryParse(unitWeightController.text.trim());
+    if (sku.isEmpty ||
+        productName.isEmpty ||
+        unitPrice == null ||
+        unitWeight == null) {
       return null;
     }
 
@@ -469,6 +506,7 @@ class _RefillDraftLine {
       'sku': sku,
       'product_name': productName,
       'unit_price': unitPrice.toStringAsFixed(2),
+      'unit_weight_grams': unitWeight,
       'quantity_added': quantity,
     };
   }
@@ -477,6 +515,7 @@ class _RefillDraftLine {
     skuController.dispose();
     productNameController.dispose();
     unitPriceController.dispose();
+    unitWeightController.dispose();
     quantityController.dispose();
   }
 }

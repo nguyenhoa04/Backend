@@ -8,6 +8,7 @@ import 'package:smart_vending_app/app/theme/app_theme.dart';
 import 'package:smart_vending_app/features/orders/data/models/order_item_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
+import 'package:smart_vending_app/shared/presentation/product_visuals.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // HomeScreen — top-level shell
@@ -501,13 +502,6 @@ class _QuickActions extends StatelessWidget {
         route: '/orders',
         color: const Color(0xFF3B82F6),
         bg: const Color(0xFFEFF6FF),
-      ),
-      _QuickAction(
-        icon: Icons.qr_code_outlined,
-        label: 'My QR',
-        route: '/qr-access',
-        color: const Color(0xFF8B5CF6),
-        bg: const Color(0xFFF5F3FF),
       ),
       _QuickAction(
         icon: Icons.account_balance_wallet_outlined,
@@ -1816,7 +1810,7 @@ class _CartItemCard extends StatelessWidget {
                     ),
                     const SizedBox(width: 4),
                     Text(
-                      '${fmt.format(item.unitPrice)} ₫ / unit',
+                      '${fmt.format(item.unitPrice)} ₫ / ${ProductVisuals.unitLabel}',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: AppTheme.textSecondary,
                       ),
@@ -1904,6 +1898,7 @@ class _ProductAvatar extends StatelessWidget {
     final bgColor = HSLColor.fromAHSL(1.0, hue, 0.55, 0.92).toColor();
     final fgColor = HSLColor.fromAHSL(1.0, hue, 0.55, 0.30).toColor();
     final initials = _initials(name);
+    final productEmoji = ProductVisuals.productEmojiForSku(sku);
 
     return Container(
       width: 60,
@@ -1914,15 +1909,17 @@ class _ProductAvatar extends StatelessWidget {
         border: Border.all(color: fgColor.withValues(alpha: 0.2), width: 1),
       ),
       child: Center(
-        child: Text(
-          initials,
-          style: TextStyle(
-            color: fgColor,
-            fontSize: 20,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.5,
-          ),
-        ),
+        child: productEmoji == null
+            ? Text(
+                initials,
+                style: TextStyle(
+                  color: fgColor,
+                  fontSize: 20,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: -0.5,
+                ),
+              )
+            : Text(productEmoji, style: const TextStyle(fontSize: 30)),
       ),
     );
   }

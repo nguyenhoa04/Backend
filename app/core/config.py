@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
     PI_SHARED_API_KEY: str = "demo-pi-key"
+    ALLOW_LEGACY_SHARED_DEVICE_KEY: bool = False
     DATABASE_URL: str = Field(default=DEFAULT_DATABASE_URL)
     SECRET_KEY: str = "development-only-change-me"
     ALGORITHM: str = "HS256"
@@ -19,7 +20,7 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     QR_TOKEN_TTL_MINUTES: int = 5
     AUTO_CREATE_TABLES: bool = False
-    AUTO_PAY_ON_FINALIZE: bool = False
+    AUTO_PAY_ON_FINALIZE: bool = True
     DEFAULT_CURRENCY: str = "VND"
     REDIS_ENABLED: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"

@@ -9,12 +9,18 @@ import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_m
 import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/repositories/session_repository.dart';
+import 'package:smart_vending_app/features/sessions/data/services/session_cart_realtime_service.dart';
 
 /// Shopping session state.
 class SessionProvider extends ChangeNotifier {
   final SessionRepository _repo;
+  final SessionCartRealtimeService? _realtimeService;
 
-  SessionProvider({required SessionRepository repo}) : _repo = repo;
+  SessionProvider({
+    required SessionRepository repo,
+    SessionCartRealtimeService? realtimeService,
+  }) : _repo = repo,
+       _realtimeService = realtimeService;
 
   List<SessionModel> _sessions = [];
   SessionModel? _currentSession;
@@ -70,6 +76,7 @@ class SessionProvider extends ChangeNotifier {
       _sessions = current == null ? [] : [current];
       _sessions.sort((a, b) => b.createdAt.compareTo(a.createdAt));
       _syncCurrentSession();
+      _syncRealtimeCart();
       await _refreshTelemetry(silent: true);
       await _refreshTempCart(silent: true);
       _hasLoaded = true;
@@ -100,6 +107,7 @@ class SessionProvider extends ChangeNotifier {
       final session = await _repo.getSessionById(sessionId);
       _upsertSession(session);
       _currentSession = session;
+      _syncRealtimeCart();
       await _refreshTelemetry(silent: true);
       await _refreshTempCart(silent: true);
       _hasLoaded = true;
@@ -119,6 +127,7 @@ class SessionProvider extends ChangeNotifier {
 
   void selectSession(SessionModel session) {
     _currentSession = session;
+    _syncRealtimeCart();
     unawaited(_refreshTelemetry(silent: true));
     unawaited(_refreshTempCart(silent: true));
     notifyListeners();
@@ -129,6 +138,7 @@ class SessionProvider extends ChangeNotifier {
     if (select) {
       _currentSession = session;
     }
+    _syncRealtimeCart();
     unawaited(_refreshTelemetry(silent: true));
     unawaited(_refreshTempCart(silent: true));
     _hasLoaded = true;
@@ -151,17 +161,26 @@ class SessionProvider extends ChangeNotifier {
     bool silent = true,
   }) async {
     try {
-      _liveTempCart = await _repo.getLatestSessionTempCart(sessionId);
+      final snapshot = await _repo.getLatestSessionTempCart(sessionId);
+      _setLiveTempCartIfNewer(snapshot);
       _error = null;
     } on AppException catch (e) {
       if (e.statusCode == 404) {
-        _liveTempCart = null;
+        if (_liveTempCart?.sessionId != sessionId) {
+          _liveTempCart = null;
+        }
       } else if (!silent) {
         _error = e.message;
       }
     } finally {
       notifyListeners();
     }
+  }
+
+  /// Selects the session whose cart must be delivered in real time.
+  /// The periodic REST refresh remains active as a recovery path.
+  void watchTempCartForSession(String sessionId) {
+    _watchRealtimeSession(sessionId);
   }
 
   void startPolling({
@@ -186,6 +205,7 @@ class SessionProvider extends ChangeNotifier {
 
   void clear() {
     stopPolling();
+    _realtimeService?.stop();
     _sessions = [];
     _currentSession = null;
     _liveTelemetry = null;
@@ -201,6 +221,7 @@ class SessionProvider extends ChangeNotifier {
   @override
   void dispose() {
     stopPolling();
+    _realtimeService?.stop();
     super.dispose();
   }
 
@@ -216,6 +237,43 @@ class SessionProvider extends ChangeNotifier {
         activeSession ??
         selectedSession ??
         (_sessions.isNotEmpty ? _sessions.first : null);
+  }
+
+  void _syncRealtimeCart() {
+    final session = _currentSession;
+    if (session == null || !session.isActive) {
+      _realtimeService?.stop();
+      return;
+    }
+    _watchRealtimeSession(session.id);
+  }
+
+  void _watchRealtimeSession(String sessionId) {
+    final realtimeService = _realtimeService;
+    if (realtimeService == null) return;
+
+    if (realtimeService.sessionId != sessionId &&
+        _liveTempCart?.sessionId != sessionId) {
+      _liveTempCart = null;
+    }
+    realtimeService.watchSession(
+      sessionId: sessionId,
+      onSnapshot: (snapshot) {
+        if (realtimeService.sessionId != snapshot.sessionId) return;
+        _setLiveTempCartIfNewer(snapshot);
+        _error = null;
+        notifyListeners();
+      },
+    );
+  }
+
+  void _setLiveTempCartIfNewer(LiveTempCartModel snapshot) {
+    final current = _liveTempCart;
+    if (current == null ||
+        current.sessionId != snapshot.sessionId ||
+        !snapshot.updatedAt.isBefore(current.updatedAt)) {
+      _liveTempCart = snapshot;
+    }
   }
 
   void _upsertSession(SessionModel session) {
@@ -264,10 +322,13 @@ class SessionProvider extends ChangeNotifier {
     }
 
     try {
-      _liveTempCart = await _repo.getLatestSessionTempCart(sessionId);
+      final snapshot = await _repo.getLatestSessionTempCart(sessionId);
+      _setLiveTempCartIfNewer(snapshot);
     } on AppException catch (e) {
       if (e.statusCode == 404) {
-        _liveTempCart = null;
+        if (_liveTempCart?.sessionId != sessionId) {
+          _liveTempCart = null;
+        }
       } else if (!silent) {
         _error = e.message;
       }

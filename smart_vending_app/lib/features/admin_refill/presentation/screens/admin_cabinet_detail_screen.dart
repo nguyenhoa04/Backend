@@ -158,6 +158,17 @@ class _AdminCabinetDetailScreenState
                         ),
                       ],
                     ),
+                    const SizedBox(height: 12),
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton.icon(
+                        onPressed: () => context.push(
+                          '/admin/inventory-movements?cabinetId=${widget.cabinetId}',
+                        ),
+                        icon: const Icon(Icons.swap_vert_circle_outlined),
+                        label: const Text('View Inventory Movements'),
+                      ),
+                    ),
                     const SizedBox(height: 24),
                     Text(
                       'Inventory',

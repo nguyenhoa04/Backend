@@ -1,0 +1,23 @@
+{
+  "visible_roi": [
+    [0.04, 0.32],
+    [0.96, 0.32],
+    [0.96, 0.78],
+    [0.04, 0.78]
+  ],
+  "gate_roi": [
+    [0.04, 0.70],
+    [0.96, 0.70],
+    [0.96, 0.96],
+    [0.04, 0.96]
+  ],
+  "pickup_min_vertical_travel": 0.08,
+  "return_min_vertical_travel": 0.08,
+  "max_match_distance": 0.22,
+  "max_missed_seconds": 0.8,
+  "min_track_observations": 3,
+  "min_label_average_confidence": 0.75,
+  "min_label_margin": 0.12,
+  "return_gate_progress": 0.55,
+  "duplicate_iou_threshold": 0.7
+}

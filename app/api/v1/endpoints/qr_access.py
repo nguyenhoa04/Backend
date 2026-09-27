@@ -4,6 +4,7 @@ from fastapi import APIRouter, Header, HTTPException, Request, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentUserDep, DBSessionDep
+from app.api.authorization import ensure_owner_or_staff
 from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import (
     ConflictError,
@@ -12,6 +13,7 @@ from app.core.exceptions import (
     TokenExpiredError,
     TokenRevokedError,
 )
+from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.qr_access import (
     QrAccessTokenCreate,
@@ -44,8 +46,12 @@ def generate_qr_token(
     request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> QrAccessTokenResponse:
-    if payload.user_id is not None and current_user.id != payload.user_id:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only generate QR tokens for yourself.")
+    if payload.user_id is not None:
+        if current_user.id != payload.user_id and current_user.role != UserRole.ADMIN:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="You can only generate QR tokens for yourself.",
+            )
     service = QrAccessService(db)
     idempotency_record = begin_idempotent_request(
         db,
@@ -81,8 +87,23 @@ def generate_qr_token(
         422: {"model": ErrorEnvelopeResponse},
     },
 )
-def validate_qr_token(payload: QrAccessTokenValidateRequest, db: DBSessionDep) -> QrAccessTokenValidateResponse:
+def validate_qr_token(
+    payload: QrAccessTokenValidateRequest,
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+) -> QrAccessTokenValidateResponse:
     service = QrAccessService(db)
+    try:
+        qr_token = service.get_token_by_token(payload.token)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    ensure_owner_or_staff(
+        owner_id=qr_token.user_id,
+        current_user=current_user,
+        resource_name="QR tokens",
+    )
+
     try:
         qr_token = service.validate_qr_token(payload)
     except NotFoundError as exc:
@@ -104,9 +125,19 @@ def validate_qr_token(payload: QrAccessTokenValidateRequest, db: DBSessionDep) -
     description="Debug endpoint for retrieving the current state of a QR token.",
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
-def get_qr_token(token: str, db: DBSessionDep) -> QrAccessTokenResponse:
+def get_qr_token(
+    token: str,
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+) -> QrAccessTokenResponse:
     service = QrAccessService(db)
     try:
-        return service.get_token_by_token(token)
+        qr_token = service.get_token_by_token(token)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    ensure_owner_or_staff(
+        owner_id=qr_token.user_id,
+        current_user=current_user,
+        resource_name="QR tokens",
+    )
+    return qr_token

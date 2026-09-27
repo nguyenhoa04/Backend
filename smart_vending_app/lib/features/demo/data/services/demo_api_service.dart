@@ -13,40 +13,28 @@ class DemoApiService {
 
   final DemoBackendRepository _backend;
 
-  final List<DemoProduct> _catalog = const [
-    DemoProduct(
-      id: 'coke-zero',
-      name: 'Coca-Cola Zero',
-      sku: 'SKU-001',
-      price: 20000,
-      unitLabel: 'Bottle',
-    ),
-    DemoProduct(
-      id: 'sandwich',
-      name: 'Chicken Sandwich',
-      sku: 'SKU-002',
-      price: 30000,
-      unitLabel: 'Pack',
-    ),
-    DemoProduct(
-      id: 'chips',
-      name: 'Sea Salt Chips',
-      sku: 'SKU-003',
-      price: 18000,
-      unitLabel: 'Bag',
-    ),
-    DemoProduct(
-      id: 'water',
-      name: 'Mineral Water',
-      sku: 'SKU-004',
-      price: 10000,
-      unitLabel: 'Bottle',
-    ),
-  ];
+  List<DemoProduct> _catalog = const [];
 
   List<DemoProduct> get catalog => List.unmodifiable(_catalog);
   String get cabinetCode => AppConstants.demoCabinetCode;
   String get deviceCode => AppConstants.demoDeviceCode;
+
+  Future<void> loadCatalog() async {
+    final items = await _backend.getCabinetProducts(cabinetCode);
+    _catalog = items
+        .where((item) => (item['quantity'] as int? ?? 0) > 0)
+        .map(
+          (item) => DemoProduct(
+            id: item['sku'] as String,
+            name: item['product_name'] as String,
+            sku: item['sku'] as String,
+            price: double.parse(item['unit_price'].toString()),
+            unitLabel: 'sản phẩm',
+            unitWeightGrams: double.parse(item['unit_weight_grams'].toString()),
+          ),
+        )
+        .toList(growable: false);
+  }
 
   Future<double> getWalletBalance({required String userId}) async {
     final wallet = await _backend.ensureWallet(userId);
@@ -62,16 +50,11 @@ class DemoApiService {
   }
 
   Future<DemoSession> startSession({required String userId}) async {
+    if (_catalog.isEmpty) {
+      await loadCatalog();
+    }
     await _backend.ensureWallet(userId);
-    final token = await _backend.generateQrToken(
-      userId: userId,
-      cabinetCode: cabinetCode,
-    );
-    final session = await _backend.createSessionFromQr(
-      token: token.token,
-      cabinetCode: cabinetCode,
-      deviceKey: AppConstants.demoDeviceKey,
-    );
+    final session = await _backend.requestUnlock(cabinetCode);
 
     await _backend.createDeviceEvent(
       cabinetId: session.cabinetId,
@@ -92,6 +75,29 @@ class DemoApiService {
 
     final activeSession = await _backend.getSession(session.id);
     return _mapSession(activeSession);
+  }
+
+  Future<void> syncTempCart({
+    required DemoSession session,
+    required List<DemoCartItem> items,
+  }) async {
+    await _backend.pushTempCart(
+      sessionId: session.id,
+      deviceCode: deviceCode,
+      deviceKey: AppConstants.demoDeviceKey,
+      items: items
+          .map(
+            (item) => {
+              'product_id': null,
+              'sku': item.product.sku,
+              'name': item.product.name,
+              'unit_price': item.product.price.round(),
+              'unit_weight_grams': item.product.unitWeightGrams,
+              'quantity': item.quantity,
+            },
+          )
+          .toList(growable: false),
+    );
   }
 
   Future<({DemoSession session, DemoOrder order})> finalizeCart({
@@ -194,7 +200,8 @@ class DemoApiService {
         name: item.productNameSnapshot,
         sku: item.skuSnapshot,
         price: item.unitPrice,
-        unitLabel: 'Unit',
+        unitLabel: 'sản phẩm',
+        unitWeightGrams: 0,
       ),
       quantity: item.quantity,
     );

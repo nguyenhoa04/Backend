@@ -42,7 +42,9 @@ Money uses `Decimal` in Python and `Numeric(12, 2)` in the database.
 
 `POST /payments/orders/{order_id}/pay` validates the order state, debits the wallet through `WalletService.purchase_from_wallet`, creates a `debit/purchase` ledger entry linked to the order and session, updates cached balance, then marks the order/session state through the state machine.
 
-If funds are insufficient, no ledger entry is created and the order payment status follows the current failed-payment state-machine behavior.
+If funds are insufficient, no ledger entry is created, the wallet is unchanged, and a failed row is written to `payment_attempts`. A newly created order stays `unpaid`, so the customer can top up and retry with a new idempotency key.
+
+Every payment call is audited in `payment_attempts` with its amount, status, wallet, idempotency key, failure code, and linked wallet transaction on success. Customers can read attempts for their own order, and admins can inspect them, through `GET /payments/orders/{order_id}/attempts`.
 
 ## Refund Flow
 
@@ -50,7 +52,7 @@ If funds are insufficient, no ledger entry is created and the order payment stat
 
 ## Idempotency
 
-Critical money endpoints require `Idempotency-Key`. A completed retry returns the stored API response before service execution. The ledger also stores `idempotency_key` with a unique index, so direct service retries or race conditions cannot silently duplicate a topup, purchase, or refund entry.
+Critical money endpoints require `Idempotency-Key`. Successful and expected failed responses are stored, so a network retry with the same key returns the same result. A customer retry after changing wallet balance uses a new key. The order row is locked while paying and the database enforces one wallet transaction per order and transaction type.
 
 ## Reconciliation
 
@@ -71,8 +73,6 @@ Admins can run the read-only API check with:
 ## Current Limitations
 
 - There are no wallet holds or reserves yet.
-- There is no separate payment attempt model yet.
-- Failed wallet payment marks the order payment status as failed; retrying the same order requires a future payment-attempt design.
 - The ledger has no reversal workflow beyond full refunds.
 
 ## Future Hold/Capture/Release

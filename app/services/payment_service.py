@@ -5,12 +5,14 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.order import OrderPaymentStatus, OrderStatus
+from app.models.payment_attempt import PaymentAttempt, PaymentAttemptStatus
 from app.models.wallet_transaction import WalletTransactionType
 from app.repositories.order_repository import OrderRepository
+from app.repositories.payment_attempt_repository import PaymentAttemptRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.wallet_repository import WalletRepository
 from app.repositories.wallet_transaction_repository import WalletTransactionRepository
-from app.services.state_machine import capture_payment, complete_session, mark_payment_failed, refund_payment
+from app.services.state_machine import capture_payment, complete_session, refund_payment
 from app.services.wallet_service import WalletService
 
 
@@ -18,6 +20,7 @@ class PaymentService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.order_repository = OrderRepository(db)
+        self.payment_attempt_repository = PaymentAttemptRepository(db)
         self.session_repository = SessionRepository(db)
         self.wallet_repository = WalletRepository(db)
         self.wallet_transaction_repository = WalletTransactionRepository(db)
@@ -29,7 +32,7 @@ class PaymentService:
         description: str | None = None,
         idempotency_key: str | None = None,
     ):
-        order = self.order_repository.get_by_id(order_id)
+        order = self.order_repository.get_by_id_for_update(order_id)
         if not order:
             raise NotFoundError("Order not found.")
 
@@ -53,6 +56,25 @@ class PaymentService:
         if order.status == OrderStatus.CANCELLED:
             raise ConflictError("Cancelled orders cannot be paid.")
 
+        existing_purchase = self.wallet_transaction_repository.get_purchase_by_order_id(order.id)
+        if existing_purchase:
+            raise ConflictError("Order has already been paid.")
+
+        wallet_for_attempt = self.wallet_repository.get_by_user_id(order.user_id)
+        if not wallet_for_attempt:
+            raise NotFoundError("Wallet not found.")
+
+        attempt = self.payment_attempt_repository.create(
+            PaymentAttempt(
+                order_id=order.id,
+                user_id=order.user_id,
+                wallet_id=wallet_for_attempt.id,
+                idempotency_key=idempotency_key,
+                amount=order.final_amount,
+                currency=order.currency,
+            )
+        )
+
         try:
             wallet, transaction = self.wallet_service.purchase_from_wallet(
                 user_id=order.user_id,
@@ -67,6 +89,11 @@ class PaymentService:
             capture_payment(order)
             self.order_repository.update(order)
 
+            attempt.status = PaymentAttemptStatus.SUCCEEDED
+            attempt.wallet_id = wallet.id
+            attempt.wallet_transaction_id = transaction.id
+            self.payment_attempt_repository.update(attempt)
+
             if order.shopping_session:
                 complete_session(order.shopping_session)
                 self.session_repository.update(order.shopping_session)
@@ -75,15 +102,26 @@ class PaymentService:
             self.db.refresh(order)
             self.db.refresh(transaction)
         except BusinessValidationError as exc:
-            if str(exc) == "Insufficient wallet balance.":
-                mark_payment_failed(order)
-                self.order_repository.update(order)
-                self.db.commit()
+            attempt.status = PaymentAttemptStatus.FAILED
+            attempt.failure_code = (
+                "insufficient_balance"
+                if str(exc) == "Insufficient wallet balance."
+                else "payment_validation_failed"
+            )
+            attempt.failure_message = str(exc)
+            self.payment_attempt_repository.update(attempt)
+            self.db.commit()
             raise
         except IntegrityError as exc:
             self.db.rollback()
             raise ConflictError("Payment failed due to a database conflict.") from exc
         return order, transaction, wallet.balance
+
+    def list_payment_attempts(self, order_id: UUID):
+        order = self.order_repository.get_by_id(order_id)
+        if not order:
+            raise NotFoundError("Order not found.")
+        return order, self.payment_attempt_repository.list_by_order_id(order_id)
 
     def refund_order_payment(
         self,
@@ -91,7 +129,7 @@ class PaymentService:
         reason: str | None = None,
         idempotency_key: str | None = None,
     ):
-        order = self.order_repository.get_by_id(order_id)
+        order = self.order_repository.get_by_id_for_update(order_id)
         if not order:
             raise NotFoundError("Order not found.")
 

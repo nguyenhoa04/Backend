@@ -178,6 +178,52 @@ def test_device_pending_unlock_no_device_auth_returns_401(client, cabinet_factor
     assert response.status_code == 401
 
 
+def test_device_current_session_recovers_shopping_session(
+    client, cabinet_factory, user_factory, auth_headers_for_user
+):
+    cabinet = cabinet_factory(cabinet_code="CAB-SQR-RECOVERY")
+    user = user_factory()
+    device_headers = _device_headers_for(cabinet)
+
+    create_response = client.post(
+        "/api/v1/sessions/request-unlock",
+        json={"cabinet_code": cabinet.cabinet_code},
+        headers=auth_headers_for_user(user),
+    )
+    assert create_response.status_code == 201
+    session_id = create_response.json()["session_id"]
+
+    event_response = client.post(
+        "/api/v1/device-events",
+        json={
+            "cabinet_id": str(cabinet.id),
+            "session_id": session_id,
+            "device_type": "raspberry_pi",
+            "device_code": f"PI-{cabinet.cabinet_code}",
+            "event_type": "unlock_sent",
+            "correlation_id": "recover-shopping-session",
+            "payload_json": {},
+        },
+        headers={**device_headers, "Idempotency-Key": "recover-shopping-session"},
+    )
+    assert event_response.status_code == 201
+
+    response = client.get(
+        "/api/v1/device/current-session",
+        headers=device_headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {
+        "session_id": session_id,
+        "session_code": create_response.json()["session_code"],
+        "user_id": str(user.id),
+        "cabinet_id": str(cabinet.id),
+        "cabinet_code": cabinet.cabinet_code,
+        "status": "shopping",
+    }
+
+
 def test_device_pending_unlock_only_returns_authorized_status(
     client, cabinet_factory, user_factory, auth_headers_for_user
 ):

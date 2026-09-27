@@ -53,3 +53,4 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     refresh_tokens = relationship("RefreshToken", back_populates="user", cascade="all, delete-orphan")
     shopping_sessions = relationship("ShoppingSession", back_populates="user")
     orders = relationship("Order", back_populates="user")
+    inventory_movements = relationship("InventoryMovement", back_populates="actor_user")

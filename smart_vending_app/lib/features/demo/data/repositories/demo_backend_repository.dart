@@ -3,7 +3,6 @@ import 'package:smart_vending_app/core/errors/app_exception.dart';
 import 'package:smart_vending_app/core/network/api_client.dart';
 import 'package:smart_vending_app/core/network/api_endpoints.dart';
 import 'package:smart_vending_app/features/orders/data/models/order_model.dart';
-import 'package:smart_vending_app/features/qr_access/data/models/qr_token_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 import 'package:smart_vending_app/features/wallet/data/models/wallet_model.dart';
 import 'package:smart_vending_app/features/wallet/data/models/wallet_transaction_model.dart';
@@ -46,32 +45,29 @@ class DemoBackendRepository {
         .toList();
   }
 
-  Future<QrTokenModel> generateQrToken({
-    required String userId,
-    required String cabinetCode,
-  }) async {
-    final response = await _api.post(
-      ApiEndpoints.generateQrToken,
-      data: {'cabinet_code': cabinetCode},
-      headers: {
-        'Idempotency-Key':
-            'qr-demo-$userId-$cabinetCode-${DateTime.now().microsecondsSinceEpoch}',
-      },
+  Future<List<Map<String, dynamic>>> getCabinetProducts(
+    String cabinetCode,
+  ) async {
+    final response = await _api.get(
+      ApiEndpoints.getCabinetInventoryByCode(cabinetCode),
     );
-    return QrTokenModel.fromJson(response.data as Map<String, dynamic>);
+    final data = response.data as Map<String, dynamic>;
+    return (data['items'] as List<dynamic>? ?? [])
+        .map((item) => item as Map<String, dynamic>)
+        .toList(growable: false);
   }
 
-  Future<SessionModel> createSessionFromQr({
-    required String token,
-    required String cabinetCode,
-    required String deviceKey,
-  }) async {
+  Future<SessionModel> requestUnlock(String cabinetCode) async {
     final response = await _api.post(
-      ApiEndpoints.createSessionFromQr,
-      data: {'token': token, 'cabinet_code': cabinetCode},
-      headers: _deviceHeaders(deviceKey),
+      ApiEndpoints.requestUnlock,
+      data: {'cabinet_code': cabinetCode},
     );
-    return SessionModel.fromJson(response.data as Map<String, dynamic>);
+    final data = response.data as Map<String, dynamic>;
+    final sessionId = data['session_id'] as String;
+    final sessionResponse = await _api.get(
+      ApiEndpoints.getSessionById(sessionId),
+    );
+    return SessionModel.fromJson(sessionResponse.data as Map<String, dynamic>);
   }
 
   Future<void> createDeviceEvent({
@@ -92,7 +88,28 @@ class DemoBackendRepository {
         'event_type': eventType,
         'correlation_id': correlationId,
       },
-      headers: _deviceHeaders(deviceKey),
+      headers: _deviceHeaders(deviceKey, deviceCode: deviceCode),
+    );
+  }
+
+  Future<void> pushTempCart({
+    required String sessionId,
+    required String deviceCode,
+    required String deviceKey,
+    required List<Map<String, dynamic>> items,
+  }) async {
+    await _api.post(
+      ApiEndpoints.pushSessionTempCart,
+      data: {
+        'session_id': sessionId,
+        'snapshot_version': 'flutter-${DateTime.now().microsecondsSinceEpoch}',
+        'total_quantity': items.fold<int>(
+          0,
+          (total, item) => total + (item['quantity'] as int),
+        ),
+        'items': items,
+      },
+      headers: _deviceHeaders(deviceKey, deviceCode: deviceCode),
     );
   }
 
@@ -110,7 +127,11 @@ class DemoBackendRepository {
         'note': 'Final cart from Flutter graduation demo',
         'items': items,
       },
-      headers: _deviceHeaders(deviceKey, idempotencyKey: idempotencyKey),
+      headers: _deviceHeaders(
+        deviceKey,
+        deviceCode: AppConstants.demoDeviceCode,
+        idempotencyKey: idempotencyKey,
+      ),
     );
     final data = response.data as Map<String, dynamic>;
     return (
@@ -184,10 +205,12 @@ class DemoBackendRepository {
 
   Map<String, dynamic> _deviceHeaders(
     String deviceKey, {
+    String? deviceCode,
     String? idempotencyKey,
   }) {
     return {
       'X-Device-Key': deviceKey,
+      if (deviceCode != null) 'X-Device-Code': deviceCode,
       if (idempotencyKey != null) 'Idempotency-Key': idempotencyKey,
     };
   }

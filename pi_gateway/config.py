@@ -46,8 +46,29 @@ class Settings:
     direct_loadcell_cart_enabled: bool
     direct_loadcell_empty_threshold_g: float
 
+    ai_fusion_enabled: bool
+    ai_model_path: str | None
+    ai_camera_device: int
+    ai_confidence_threshold: float
+    ai_stable_frames: int
+    ai_observation_ttl_seconds: float
+
     default_confidence: float
     log_level: str
+
+    # esp32_node_1 UART compatibility defaults. Keeping defaults here makes
+    # existing explicit Settings(...) construction backward compatible.
+    primary_shelf_id: int = 1
+    weight_stability_resample_seconds: float = 0.25
+    lock_close_is_door_close: bool = False
+    ai_preview_enabled: bool = False
+    ai_preview_host: str = "0.0.0.0"
+    ai_preview_port: int = 8765
+    block_finalize_on_uncertain: bool = True
+    ai_tracking_enabled: bool = False
+    ai_roi_config_path: str | None = None
+    ai_latest_frame_capture_enabled: bool = False
+    ai_tracking_shadow_mode: bool = True
 
 
 def load_settings(env_path: str | None = None) -> Settings:
@@ -68,6 +89,11 @@ def load_settings(env_path: str | None = None) -> Settings:
         baud_rate=_get_int("BAUD_RATE", 115200),
         serial_timeout_seconds=_get_float("SERIAL_TIMEOUT_SECONDS", 0.50),
         serial_reconnect_delay_seconds=_get_float("SERIAL_RECONNECT_DELAY_SECONDS", 2.0),
+        primary_shelf_id=_get_int("PRIMARY_SHELF_ID", 1),
+        weight_stability_resample_seconds=_get_float(
+            "WEIGHT_STABILITY_RESAMPLE_SECONDS", 0.25
+        ),
+        lock_close_is_door_close=_get_bool("LOCK_CLOSE_IS_DOOR_CLOSE", False),
         http_timeout_seconds=_get_float("HTTP_TIMEOUT_SECONDS", 8.0),
         http_retry_count=_get_int("HTTP_RETRY_COUNT", 2),
         http_retry_delay_seconds=_get_float("HTTP_RETRY_DELAY_SECONDS", 1.5),
@@ -80,15 +106,33 @@ def load_settings(env_path: str | None = None) -> Settings:
         temp_cart_push_interval_seconds=_get_float("TEMP_CART_PUSH_INTERVAL_SECONDS", 3.0),
         session_finalize_delay_seconds=_get_float("SESSION_FINALIZE_DELAY_SECONDS", 2.0),
         heartbeat_interval_seconds=_get_float("HEARTBEAT_INTERVAL_SECONDS", 15.0),
-        stable_window_size=_get_int("STABLE_WINDOW_SIZE", 8),
+        stable_window_size=_get_int("STABLE_WINDOW_SIZE", 3),
         stable_max_spread_g=_get_float("STABLE_MAX_SPREAD_G", 6.0),
         min_noise_delta_g=_get_float("MIN_NOISE_DELTA_G", 8.0),
         min_significant_delta_g=_get_float("MIN_SIGNIFICANT_DELTA_G", 45.0),
         max_delta_g=_get_float("MAX_DELTA_G", 3000.0),
-        detection_cooldown_seconds=_get_float("DETECTION_COOLDOWN_SECONDS", 1.5),
+        detection_cooldown_seconds=_get_float("DETECTION_COOLDOWN_SECONDS", 0.75),
         max_match_quantity=_get_int("MAX_MATCH_QUANTITY", 3),
         direct_loadcell_cart_enabled=_get_bool("DIRECT_LOADCELL_CART_ENABLED", True),
         direct_loadcell_empty_threshold_g=_get_float("DIRECT_LOADCELL_EMPTY_THRESHOLD_G", 30.0),
+        ai_fusion_enabled=_get_bool("AI_FUSION_ENABLED", False),
+        ai_model_path=_get_optional_str("AI_MODEL_PATH"),
+        ai_camera_device=_get_int("AI_CAMERA_DEVICE", 0),
+        ai_confidence_threshold=_get_float("AI_CONFIDENCE_THRESHOLD", 0.80),
+        ai_stable_frames=_get_int("AI_STABLE_FRAMES", 3),
+        ai_observation_ttl_seconds=_get_float("AI_OBSERVATION_TTL_SECONDS", 5.0),
+        ai_preview_enabled=_get_bool("AI_PREVIEW_ENABLED", False),
+        ai_preview_host=_get_str("AI_PREVIEW_HOST", "0.0.0.0"),
+        ai_preview_port=_get_int("AI_PREVIEW_PORT", 8765),
+        block_finalize_on_uncertain=_get_bool(
+            "BLOCK_FINALIZE_ON_UNCERTAIN", True
+        ),
+        ai_tracking_enabled=_get_bool("AI_TRACKING_ENABLED", False),
+        ai_roi_config_path=_get_optional_str("AI_ROI_CONFIG_PATH"),
+        ai_latest_frame_capture_enabled=_get_bool(
+            "AI_LATEST_FRAME_CAPTURE_ENABLED", False
+        ),
+        ai_tracking_shadow_mode=_get_bool("AI_TRACKING_SHADOW_MODE", True),
         default_confidence=_get_float("DEFAULT_CONFIDENCE", 0.90),
         log_level=_get_str("LOG_LEVEL", "INFO"),
     )

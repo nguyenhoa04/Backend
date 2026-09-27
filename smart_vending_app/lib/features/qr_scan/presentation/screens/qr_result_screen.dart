@@ -173,7 +173,7 @@ class QrResultScreen extends ConsumerWidget {
   String _subtitle(ScannedQrContent content, bool isLoggedIn) {
     if (content.isCabinetAccess) {
       return isLoggedIn
-          ? 'Continue to the QR access flow to generate a backend token for the cabinet scanner.'
+          ? 'Confirm this cabinet to send an unlock request.'
           : 'This QR opens a cabinet for an existing account. Sign in first to continue.';
     }
 
@@ -199,7 +199,7 @@ class QrResultScreen extends ConsumerWidget {
 
   String _primaryButtonLabel(ScannedQrContent content, bool isLoggedIn) {
     if (content.isCabinetAccess) {
-      return isLoggedIn ? 'Continue Cabinet Access' : 'Sign In to Continue';
+      return isLoggedIn ? 'Request Cabinet Unlock' : 'Sign In to Continue';
     }
 
     return isLoggedIn ? 'Back to Home' : 'Open Registration';
@@ -223,9 +223,8 @@ class QrResultScreen extends ConsumerWidget {
         final loginUri = Uri(
           path: '/login',
           queryParameters: {
-            'redirect': 'qr-access',
+            'redirect': 'cabinet-unlock',
             'cabinet_code': content.cabinetCode!,
-            'auto_generate': 'true',
           },
         );
         ref.read(qrScanProvider).clear();
@@ -286,10 +285,6 @@ class QrResultScreen extends ConsumerWidget {
           'cabinet_name': validation.context!.cabinetName!,
         'validation_message': validation.message,
         'validated_registration_qr': 'true',
-        if (validation.context!.cabinetCode != null) 'redirect': 'qr-access',
-        if (validation.context!.cabinetCode != null)
-          'cabinet_code': validation.context!.cabinetCode!,
-        if (validation.context!.cabinetCode != null) 'auto_generate': 'true',
       },
     );
 

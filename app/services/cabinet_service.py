@@ -47,6 +47,12 @@ class CabinetService:
             raise NotFoundError("Cabinet not found.")
         return cabinet
 
+    def get_cabinet_by_code(self, cabinet_code: str) -> Cabinet:
+        cabinet = self.cabinet_repository.get_by_code(cabinet_code)
+        if not cabinet:
+            raise NotFoundError("Cabinet not found.")
+        return cabinet
+
     def list_cabinets(self, *, offset: int = 0, limit: int = 100) -> tuple[list[Cabinet], int]:
         if offset < 0:
             raise BusinessValidationError("Offset must be greater than or equal to 0.")

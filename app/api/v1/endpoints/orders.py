@@ -6,12 +6,14 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentUserDep, DBSessionDep
+from app.api.authorization import ensure_owner
 from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.order import OrderCreateFromCartRequest, OrderListResponse, OrderResponse
 from app.services.order_service import OrderService
+from app.repositories.session_repository import SessionRepository
 
 
 router = APIRouter()
@@ -43,6 +45,14 @@ def create_order_from_session(
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> OrderResponse:
     service = OrderService(db)
+    session = SessionRepository(db).get_by_id(payload.session_id)
+    if session is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Shopping session not found.")
+    ensure_owner(
+        owner_id=session.user_id,
+        current_user=current_user,
+        resource_name="shopping sessions",
+    )
     idempotency_record = begin_idempotent_request(
         db,
         key=idempotency_key,

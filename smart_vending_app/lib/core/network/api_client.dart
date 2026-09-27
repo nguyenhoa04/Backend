@@ -150,6 +150,18 @@ class ApiClient {
     }
   }
 
+  Future<Response<dynamic>> patch(
+    String path, {
+    dynamic data,
+    Map<String, dynamic>? headers,
+  }) async {
+    try {
+      return await _dio.patch(path, data: data, options: _options(headers));
+    } on DioException catch (e) {
+      throw ApiErrorParser.parse(e);
+    }
+  }
+
   Future<Response<dynamic>> delete(
     String path, {
     Map<String, dynamic>? headers,

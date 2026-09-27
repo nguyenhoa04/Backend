@@ -53,6 +53,10 @@ class TempCartTelemetryStore:
                 return None
             return self._to_response(snapshot)
 
+    def clear_session(self, session_id: UUID) -> None:
+        with self._lock:
+            self._by_session_id.pop(session_id, None)
+
     @staticmethod
     def _to_response(snapshot: TempCartSnapshot) -> TempCartTelemetryResponse:
         return TempCartTelemetryResponse(

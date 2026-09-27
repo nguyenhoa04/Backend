@@ -6,6 +6,12 @@ import '../core/storage/backend_config_storage.dart';
 import '../core/storage/token_storage.dart';
 import '../features/admin_refill/data/repositories/admin_inventory_repository.dart';
 import '../features/admin_refill/presentation/providers/admin_inventory_provider.dart';
+import '../features/admin_products/data/repositories/admin_product_repository.dart';
+import '../features/admin_products/presentation/providers/admin_product_provider.dart';
+import '../features/admin_users/data/repositories/admin_user_repository.dart';
+import '../features/admin_users/presentation/providers/admin_user_provider.dart';
+import '../features/admin_inventory_movements/data/repositories/inventory_movement_repository.dart';
+import '../features/admin_inventory_movements/presentation/providers/inventory_movement_provider.dart';
 import '../features/auth/data/repositories/auth_repository.dart';
 import '../features/auth/presentation/providers/auth_provider.dart';
 import '../features/demo/data/repositories/demo_backend_repository.dart';
@@ -13,10 +19,9 @@ import '../features/demo/data/services/demo_api_service.dart';
 import '../features/demo/presentation/providers/demo_provider.dart';
 import '../features/orders/data/repositories/order_repository.dart';
 import '../features/orders/presentation/providers/order_provider.dart';
-import '../features/qr_access/data/repositories/qr_access_repository.dart';
-import '../features/qr_access/presentation/providers/qr_access_provider.dart';
 import '../features/qr_scan/data/repositories/registration_qr_repository.dart';
 import '../features/sessions/data/repositories/session_repository.dart';
+import '../features/sessions/data/services/session_cart_realtime_service.dart';
 import '../features/sessions/presentation/providers/session_provider.dart';
 import '../features/qr_scan/presentation/providers/qr_scan_provider.dart';
 import '../features/wallet/data/repositories/wallet_repository.dart';
@@ -37,10 +42,16 @@ final _authProviderInstance = AuthProvider(
   tokenStorage: _tokenStorage,
 );
 final _adminInventoryRepo = AdminInventoryRepository(api: _apiClient);
+final _adminProductRepo = AdminProductRepository(api: _apiClient);
+final _adminUserRepo = AdminUserRepository(api: _apiClient);
+final _inventoryMovementRepo = InventoryMovementRepository(api: _apiClient);
 final _walletRepo = WalletRepository(api: _apiClient);
-final _qrAccessRepo = QrAccessRepository(api: _apiClient);
 final _registrationQrRepo = RegistrationQrRepository(api: _apiClient);
 final _sessionRepo = SessionRepository(api: _apiClient);
+final _sessionCartRealtimeService = SessionCartRealtimeService(
+  tokenStorage: _tokenStorage,
+  backendConfigStorage: _backendConfigStorage,
+);
 final _orderRepo = OrderRepository(api: _apiClient);
 final _demoBackendRepo = DemoBackendRepository(api: _apiClient);
 final _demoApiService = DemoApiService(backend: _demoBackendRepo);
@@ -57,6 +68,19 @@ final adminInventoryProvider = ChangeNotifierProvider<AdminInventoryProvider>(
   (_) => AdminInventoryProvider(repo: _adminInventoryRepo),
 );
 
+final adminProductProvider = ChangeNotifierProvider<AdminProductProvider>(
+  (_) => AdminProductProvider(repository: _adminProductRepo),
+);
+
+final adminUserProvider = ChangeNotifierProvider<AdminUserProvider>(
+  (_) => AdminUserProvider(repository: _adminUserRepo),
+);
+
+final inventoryMovementProvider =
+    ChangeNotifierProvider<InventoryMovementProvider>(
+      (_) => InventoryMovementProvider(repository: _inventoryMovementRepo),
+    );
+
 /// Backend URL state — editable from the login screen for device testing.
 final backendConfigProvider = ChangeNotifierProvider<BackendConfigController>(
   (_) => BackendConfigController(storage: _backendConfigStorage),
@@ -67,14 +91,12 @@ final walletProvider = ChangeNotifierProvider<WalletProvider>(
   (_) => WalletProvider(repo: _walletRepo),
 );
 
-/// QR access — could be feature-scoped, but kept global for simplicity.
-final qrAccessProvider = ChangeNotifierProvider<QrAccessProvider>(
-  (_) => QrAccessProvider(repo: _qrAccessRepo),
-);
-
 /// Session state.
 final sessionProvider = ChangeNotifierProvider<SessionProvider>(
-  (_) => SessionProvider(repo: _sessionRepo),
+  (_) => SessionProvider(
+    repo: _sessionRepo,
+    realtimeService: _sessionCartRealtimeService,
+  ),
 );
 
 /// Order state.

@@ -11,7 +11,7 @@ class AppConstants {
   // flutter run --dart-define=BASE_URL=http://<your-lan-ip>:8000
   static const String baseUrl = String.fromEnvironment(
     'BASE_URL',
-    defaultValue: 'http://192.168.0.103:8000',
+    defaultValue: 'http://192.168.0.105:8000',
   );
   static const String apiPrefix = String.fromEnvironment(
     'API_PREFIX',
@@ -27,7 +27,7 @@ class AppConstants {
   );
   static const String demoDeviceKey = String.fromEnvironment(
     'DEMO_DEVICE_KEY',
-    defaultValue: 'demo-pi-key',
+    defaultValue: 'demo-key-cab-demo-001',
   );
   static const String demoDeviceType = 'raspberry_pi';
 

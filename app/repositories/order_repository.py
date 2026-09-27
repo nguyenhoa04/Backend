@@ -33,6 +33,18 @@ class OrderRepository:
         )
         return self.db.scalar(stmt)
 
+    def get_by_id_for_update(self, order_id: UUID) -> Order | None:
+        stmt = (
+            select(Order)
+            .options(
+                selectinload(Order.items),
+                joinedload(Order.shopping_session),
+            )
+            .where(Order.id == order_id)
+            .with_for_update()
+        )
+        return self.db.scalar(stmt)
+
     def get_by_session_id(self, session_id: UUID) -> Order | None:
         stmt = (
             select(Order)

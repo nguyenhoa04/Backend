@@ -245,7 +245,10 @@ def test_temp_cart_is_persisted_and_latest_cache_still_works(
         },
         headers=device_headers_for_cabinet(cabinet),
     )
-    latest_response = client.get(f"/api/v1/device-telemetry/sessions/{session['id']}/temp-cart")
+    latest_response = client.get(
+        f"/api/v1/device-telemetry/sessions/{session['id']}/temp-cart",
+        headers=auth_headers(user["id"]),
+    )
     snapshots_response = client.get(
         f"/api/v1/sessions/{session['id']}/cart-snapshots",
         headers=auth_headers_for_user(admin),
@@ -330,7 +333,9 @@ def test_door_opened_updates_session_correctly(client, cabinet_factory, device_h
     door_open_response = create_device_event(client, str(cabinet.id), session["id"], "door_opened", device_headers)
     assert door_open_response.status_code == 201
 
-    session_response = client.get(f"/api/v1/sessions/{session['id']}")
+    session_response = client.get(
+        f"/api/v1/sessions/{session['id']}", headers=auth_headers(user["id"])
+    )
     assert session_response.status_code == 200
     data = session_response.json()
     assert data["status"] == "shopping"
@@ -348,7 +353,9 @@ def test_door_closed_updates_session_correctly(client, cabinet_factory, device_h
     door_close_response = create_device_event(client, str(cabinet.id), session["id"], "door_closed", device_headers)
     assert door_close_response.status_code == 201
 
-    session_response = client.get(f"/api/v1/sessions/{session['id']}")
+    session_response = client.get(
+        f"/api/v1/sessions/{session['id']}", headers=auth_headers(user["id"])
+    )
     assert session_response.status_code == 200
     data = session_response.json()
     assert data["status"] == "pending_checkout"
@@ -372,7 +379,9 @@ def test_door_closed_with_empty_cart_completes_session(client, cabinet_factory, 
     )
     assert door_close_response.status_code == 201
 
-    session_response = client.get(f"/api/v1/sessions/{session['id']}")
+    session_response = client.get(
+        f"/api/v1/sessions/{session['id']}", headers=auth_headers(user["id"])
+    )
     assert session_response.status_code == 200
     data = session_response.json()
     assert data["status"] == "completed"
@@ -648,7 +657,9 @@ def test_payment_success_completes_session(client, cabinet_factory, device_heade
     )
     assert payment_response.status_code == 200
 
-    session_response = client.get(f"/api/v1/sessions/{session['id']}")
+    session_response = client.get(
+        f"/api/v1/sessions/{session['id']}", headers=auth_headers(user["id"])
+    )
     assert session_response.status_code == 200
     assert session_response.json()["status"] == "completed"
 
@@ -677,6 +688,8 @@ def test_payment_failure_does_not_incorrectly_complete_session(client, cabinet_f
     assert payment_response.status_code == 400
     assert payment_response.json()["detail"] == "Insufficient wallet balance."
 
-    session_response = client.get(f"/api/v1/sessions/{session['id']}")
+    session_response = client.get(
+        f"/api/v1/sessions/{session['id']}", headers=auth_headers(user["id"])
+    )
     assert session_response.status_code == 200
     assert session_response.json()["status"] == "pending_checkout"

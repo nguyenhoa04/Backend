@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import re
 
 from models import UartMessage
 
@@ -32,9 +33,18 @@ def parse_uart_line(raw_line: str) -> UartMessage | None:
 
     if upper.startswith("DOOR:"):
         state = line.split(":", 1)[1].strip().lower()
-        if state in {"open", "closed"}:
-            return UartMessage(kind="door", raw=line, text=state)
+        if state in {"open", "opened"}:
+            return UartMessage(kind="door", raw=line, text="open")
+        if state in {"close", "closed"}:
+            return UartMessage(kind="door", raw=line, text="closed")
         logger.warning("Malformed DOOR message: %s", line)
+        return None
+
+    if upper.startswith("SESSION:"):
+        state = line.split(":", 1)[1].strip().lower()
+        if state in {"started", "ended"}:
+            return UartMessage(kind="session", raw=line, text=state)
+        logger.warning("Malformed SESSION message: %s", line)
         return None
 
     if upper.startswith("LOCK_TAG:"):
@@ -80,13 +90,27 @@ def parse_uart_line(raw_line: str) -> UartMessage | None:
 
 
 def _parse_weight(line: str) -> UartMessage | None:
-    raw_value = line.split(":", 1)[1].strip().rstrip("gG").strip()
+    raw_value = line.split(":", 1)[1].strip()
+    total_match = re.search(r"(?:^|;)TOTAL\s*=\s*(-?\d+(?:\.\d+)?)", raw_value, flags=re.IGNORECASE)
+    if total_match:
+        raw_value = total_match.group(1)
+    else:
+        raw_value = raw_value.rstrip("gG").strip()
     try:
         value = float(raw_value)
     except ValueError:
         logger.warning("Malformed WEIGHT message: %s", line)
         return None
-    return UartMessage(kind="weight", raw=line, value=value)
+    payload = {}
+    prefix = line.split(":", 1)[0].strip().upper()
+    if prefix.startswith("SHELF_"):
+        try:
+            payload["shelf_id"] = int(prefix.removeprefix("SHELF_"))
+        except ValueError:
+            logger.warning("Malformed shelf identifier: %s", line)
+            return None
+
+    return UartMessage(kind="weight", raw=line, value=value, payload=payload)
 
 
 def _is_shelf_weight_line(upper_line: str) -> bool:

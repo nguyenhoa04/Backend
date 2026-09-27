@@ -16,7 +16,21 @@ class ProductCatalogItem:
     unit_price: int
     unit_weight_grams: float
     tolerance_grams: float
+    ai_class: str | None = None
     product_id: str | None = None
+
+
+@dataclass(frozen=True)
+class AiObservation:
+    label: str
+    confidence: float
+    observed_at_monotonic: float
+    consecutive_frames: int
+    bounding_box: dict[str, int] | None = None
+    motion_direction: str | None = None
+    motion_event_id: str | None = None
+    track_id: int | None = None
+    motion_confirmed: bool = True
 
 
 @dataclass

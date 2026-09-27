@@ -6,6 +6,7 @@ from uuid import UUID
 from app.core.config import settings
 from app.core.security import create_access_token
 from app.models.order import Order, OrderPaymentStatus, OrderStatus
+from app.models.payment_attempt import PaymentAttempt, PaymentAttemptStatus
 from app.models.order_item import OrderItem
 from app.models.session_cart_snapshot import SessionCartSnapshot
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
@@ -342,7 +343,9 @@ def test_finalize_payment_with_insufficient_balance_has_no_purchase_ledger(
     cabinet_factory,
     device_headers,
     db_session,
+    monkeypatch,
 ):
+    monkeypatch.setattr(settings, "AUTO_PAY_ON_FINALIZE", True)
     user, _, session = prepare_ready_session(
         client,
         cabinet_factory,
@@ -354,8 +357,6 @@ def test_finalize_payment_with_insufficient_balance_has_no_purchase_ledger(
 
     finalize_response = finalize_cart(client, session["id"], device_headers, "finalize-e2e-insufficient")
     order_id = finalize_response.json()["order"]["id"]
-    payment_response = pay_order(client, user["id"], order_id, f"pay-finalize-e2e-{order_id}")
-
     wallet = db_session.query(Wallet).filter(Wallet.user_id == UUID(user["id"])).one()
     order = db_session.query(Order).filter(Order.id == UUID(order_id)).one()
     session_obj = db_session.query(ShoppingSession).filter(ShoppingSession.id == UUID(session["id"])).one()
@@ -369,10 +370,18 @@ def test_finalize_payment_with_insufficient_balance_has_no_purchase_ledger(
     )
 
     assert finalize_response.status_code == 201
-    assert payment_response.status_code == 400
-    assert payment_response.json()["detail"] == "Insufficient wallet balance."
     assert Decimal(wallet.balance) == Decimal("10000.00")
     assert purchase_entries == []
     assert order.status == OrderStatus.CONFIRMED
-    assert order.payment_status == OrderPaymentStatus.FAILED
+    assert order.payment_status == OrderPaymentStatus.UNPAID
     assert session_obj.status == ShoppingSessionStatus.PENDING_CHECKOUT
+
+    attempts = db_session.query(PaymentAttempt).filter(PaymentAttempt.order_id == order.id).all()
+    assert len(attempts) == 1
+    assert attempts[0].status == PaymentAttemptStatus.FAILED
+    assert attempts[0].failure_code == "insufficient_balance"
+
+    topup_wallet(client, user["id"], "100000.00")
+    retry_response = pay_order(client, user["id"], order_id, f"retry-finalize-e2e-{order_id}")
+    assert retry_response.status_code == 200
+    assert retry_response.json()["order"]["payment_status"] == "paid"

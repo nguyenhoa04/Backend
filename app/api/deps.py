@@ -124,8 +124,14 @@ def get_current_device_cabinet(
             )
         return cabinet
 
-    get_current_device_key(x_device_key)
-    return None
+    if settings.ALLOW_LEGACY_SHARED_DEVICE_KEY:
+        get_current_device_key(x_device_key)
+        return None
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Cabinet-bound device authentication requires X-Device-Code and X-Device-Key headers.",
+    )
 
 
 CurrentDeviceCabinetDep = Annotated[Cabinet | None, Depends(get_current_device_cabinet)]

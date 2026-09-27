@@ -47,11 +47,11 @@ def run_demo() -> None:
 
     Scenario:
         Baseline : 1000 g (shelf fully stocked)
-        Event 1  : Pick 1 Orange Juice   → −350 g  → 650 g
-        Event 2  : Pick 1 Sandwich       → −200 g  → 450 g
-        Event 3  : Put-back Orange Juice → +350 g  → 800 g
+        Event 1  : Pick 1 Ovaltine       → −183 g  → 817 g
+        Event 2  : Pick 1 Milo           → −110 g  → 707 g
+        Event 3  : Put-back Ovaltine     → +183 g  → 890 g
         Noise    : +8 g (ignored)
-        Checkout : Final cart = {Sandwich ×1}
+        Checkout : Final cart = {Milo ×1}
     """
     print("\n" + "═" * 60)
     print("  DEMO MODE — Smart Grab-and-Go Vending Cabinet")
@@ -66,33 +66,33 @@ def run_demo() -> None:
     print("Step 1: Session started.  Baseline weight = 1000 g.")
     _pause("Ready to detect")
 
-    # ── 2. Customer picks Orange Juice (−350 g) ───────────────────
-    print("Step 2: Customer picks Orange Juice — weight falls to 650 g (Δ = −350 g)…")
-    controller.inject_event(DeltaEvent(1000.0, 650.0))
+    # ── 2. Customer picks Ovaltine (−183 g) ──────────────────────
+    print("Step 2: Customer picks Ovaltine — weight falls to 817 g (Δ = −183 g)…")
+    controller.inject_event(DeltaEvent(1000.0, 817.0))
     _pause("After pick-up")
     controller.cart.print_receipt()
 
-    # ── 3. Customer picks Sandwich (−200 g) ───────────────────────
-    print("Step 3: Customer picks Sandwich — weight falls to 450 g (Δ = −200 g)…")
-    controller.inject_event(DeltaEvent(650.0, 450.0))
+    # ── 3. Customer picks Milo (−110 g) ───────────────────────────
+    print("Step 3: Customer picks Milo — weight falls to 707 g (Δ = −110 g)…")
+    controller.inject_event(DeltaEvent(817.0, 707.0))
     _pause("After pick-up")
     controller.cart.print_receipt()
 
-    # ── 4. Customer puts back Orange Juice (+350 g) ────────────────
-    print("Step 4: Customer returns Orange Juice — weight rises to 800 g (Δ = +350 g)…")
-    controller.inject_event(DeltaEvent(450.0, 800.0))
+    # ── 4. Customer puts back Ovaltine (+183 g) ──────────────────
+    print("Step 4: Customer returns Ovaltine — weight rises to 890 g (Δ = +183 g)…")
+    controller.inject_event(DeltaEvent(707.0, 890.0))
     _pause("After put-back")
     controller.cart.print_receipt()
 
-    # ── 5. Put-back item NOT in cart (Water Bottle, +520 g) ─────────
-    print("Step 5: Attempt put-back of Water Bottle (never picked up, Δ = +520 g)…")
-    controller.inject_event(DeltaEvent(800.0, 1320.0))
+    # ── 5. Put-back item NOT in cart (Vinamilk Chocolate, +188 g) ───────────
+    print("Step 5: Attempt put-back of Vinamilk Chocolate (never picked up, Δ = +188 g)…")
+    controller.inject_event(DeltaEvent(890.0, 1078.0))
     _pause("Attempted put-back — should be ignored")
     controller.cart.print_receipt()
 
     # ── 6. Noise (tiny fluctuation +8 g) ─────────────────────────
     print("Step 6: Noise — tiny fluctuation +8 g (should be UNCERTAIN, no change)…")
-    controller.inject_event(DeltaEvent(800.0, 808.0))
+    controller.inject_event(DeltaEvent(890.0, 898.0))
     _pause("After noise")
 
     # ── 7. Door closes → finalize ─────────────────────────────────

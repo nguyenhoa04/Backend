@@ -6,27 +6,29 @@ command -v jq >/dev/null 2>&1 || { echo "jq is required"; exit 1; }
 
 BASE_URL="${BASE_URL:-http://192.168.1.108:8000}"
 USER_ID="${USER_ID:-4a8380e2-8381-4410-ad64-a3a6b9499a3f}"
+USER_EMAIL="${USER_EMAIL:-demo.user@example.com}"
+USER_PASSWORD="${USER_PASSWORD:-StrongPass123}"
 CABINET_ID="${CABINET_ID:-2be8de05-00af-4598-93e5-8e9acd42b39a}"
 CABINET_CODE="${CABINET_CODE:-CAB-DEMO-001}"
 DEVICE_CODE="${DEVICE_CODE:-PI-CAB-DEMO-001}"
-DEVICE_KEY="${DEVICE_KEY:-demo-pi-key}"
+DEVICE_KEY="${DEVICE_KEY:-demo-key-cab-demo-001}"
 
 RUN_ID="${RUN_ID:-$(date +%Y%m%d%H%M%S)}"
 FINALIZE_IDEMPOTENCY_KEY="${FINALIZE_IDEMPOTENCY_KEY:-finalize-${RUN_ID}}"
 PAY_IDEMPOTENCY_KEY="${PAY_IDEMPOTENCY_KEY:-pay-${RUN_ID}}"
 
 active_session() {
-  curl -sS "${BASE_URL}/api/v1/sessions?limit=100" | jq -r \
-    --arg user_id "${USER_ID}" \
+  curl -sS "${BASE_URL}/api/v1/sessions/me/current" \
+    -H "Authorization: Bearer ${ACCESS_TOKEN}" | jq -r \
     --arg cabinet_id "${CABINET_ID}" \
-    '.items[]
-    | select(.user_id == $user_id and .cabinet_id == $cabinet_id)
-    | select(.status != "completed" and .status != "cancelled" and .status != "failed")
-    | .id' | head -n 1
+    '.session
+    | select(. != null and .cabinet_id == $cabinet_id)
+    | .id'
 }
 
 get_session_status() {
-  curl -sS "${BASE_URL}/api/v1/sessions/$1" | jq -r '.status'
+  curl -sS "${BASE_URL}/api/v1/sessions/$1" \
+    -H "Authorization: Bearer ${ACCESS_TOKEN}" | jq -r '.status'
 }
 
 send_event() {
@@ -37,6 +39,7 @@ send_event() {
   echo "POST /device-events -> ${event}"
   curl -sS -X POST "${BASE_URL}/api/v1/device-events" \
     -H 'Content-Type: application/json' \
+    -H "X-Device-Code: ${DEVICE_CODE}" \
     -H "X-Device-Key: ${DEVICE_KEY}" \
     -d "{
       \"cabinet_id\": \"${CABINET_ID}\",
@@ -58,7 +61,9 @@ get_order_by_session() {
   local tmp status
 
   tmp="$(mktemp)"
-  status="$(curl -sS -o "${tmp}" -w '%{http_code}' "${BASE_URL}/api/v1/orders/by-session/${session_id}")"
+  status="$(curl -sS -o "${tmp}" -w '%{http_code}' \
+    -H "Authorization: Bearer ${ACCESS_TOKEN}" \
+    "${BASE_URL}/api/v1/orders/by-session/${session_id}")"
   if [ "${status}" = "200" ]; then
     cat "${tmp}"
     rm -f "${tmp}"
@@ -74,6 +79,17 @@ echo "USER_ID=${USER_ID}"
 echo "CABINET_CODE=${CABINET_CODE}"
 echo "RUN_ID=${RUN_ID}"
 
+AUTH_RESPONSE="$(curl -sS -X POST "${BASE_URL}/api/v1/auth/login" \
+  -H 'Content-Type: application/json' \
+  -d "{\"email\":\"${USER_EMAIL}\",\"password\":\"${USER_PASSWORD}\"}" \
+  )"
+ACCESS_TOKEN="$(printf '%s\n' "${AUTH_RESPONSE}" | jq -r '.access_token')"
+if [ -z "${ACCESS_TOKEN}" ] || [ "${ACCESS_TOKEN}" = "null" ]; then
+  echo "Could not log in ${USER_EMAIL}. Run scripts/seed_demo.py or provide valid credentials."
+  exit 1
+fi
+USER_ID="$(printf '%s\n' "${AUTH_RESPONSE}" | jq -r '.user.id')"
+
 SESSION_ID="$(active_session || true)"
 
 if [ -n "${SESSION_ID:-}" ]; then
@@ -82,6 +98,7 @@ else
   echo "Generating QR token..."
   TOKEN="$(curl -sS -X POST "${BASE_URL}/api/v1/qr-access/generate" \
     -H 'Content-Type: application/json' \
+    -H "Authorization: Bearer ${ACCESS_TOKEN}" \
     -d "{
       \"user_id\": \"${USER_ID}\",
       \"cabinet_code\": \"${CABINET_CODE}\"
@@ -91,6 +108,7 @@ else
   echo "Creating session from QR..."
   SESSION_ID="$(curl -sS -X POST "${BASE_URL}/api/v1/sessions/from-qr" \
     -H 'Content-Type: application/json' \
+    -H "X-Device-Code: ${DEVICE_CODE}" \
     -H "X-Device-Key: ${DEVICE_KEY}" \
     -d "{
       \"token\": \"${TOKEN}\",
@@ -131,7 +149,8 @@ case "${SESSION_STATUS}" in
 esac
 
 echo "Session after device-events:"
-curl -sS "${BASE_URL}/api/v1/sessions/${SESSION_ID}" | jq
+curl -sS "${BASE_URL}/api/v1/sessions/${SESSION_ID}" \
+  -H "Authorization: Bearer ${ACCESS_TOKEN}" | jq
 
 ORDER_JSON="$(get_order_by_session "${SESSION_ID}" || true)"
 
@@ -141,6 +160,7 @@ else
   echo "Finalizing cart..."
   ORDER_JSON="$(curl -sS -X POST "${BASE_URL}/api/v1/sessions/${SESSION_ID}/finalize-cart" \
     -H 'Content-Type: application/json' \
+    -H "X-Device-Code: ${DEVICE_CODE}" \
     -H "X-Device-Key: ${DEVICE_KEY}" \
     -H "Idempotency-Key: ${FINALIZE_IDEMPOTENCY_KEY}" \
     -d '{
@@ -149,15 +169,15 @@ else
       "note": "Raspberry Pi demo flow",
       "items": [
         {
-          "sku": "SKU-100",
-          "name": "Orange Juice",
-          "unit_price": "25000.00",
+          "sku": "milo",
+          "name": "Milo",
+          "unit_price": "12000.00",
           "quantity": 2
         },
         {
-          "sku": "SKU-200",
-          "name": "Sandwich",
-          "unit_price": "15000.00",
+          "sku": "ovaltine",
+          "name": "Ovaltine",
+          "unit_price": "12000.00",
           "quantity": 1
         }
       ]
@@ -171,12 +191,14 @@ echo "ORDER_ID=${ORDER_ID}"
 echo "PAYMENT_STATUS=${PAYMENT_STATUS}"
 
 echo "Order by session:"
-curl -sS "${BASE_URL}/api/v1/orders/by-session/${SESSION_ID}" | jq
+curl -sS "${BASE_URL}/api/v1/orders/by-session/${SESSION_ID}" \
+  -H "Authorization: Bearer ${ACCESS_TOKEN}" | jq
 
 if [ "${PAYMENT_STATUS}" != "paid" ]; then
   echo "Paying order..."
   curl -sS -X POST "${BASE_URL}/api/v1/payments/orders/${ORDER_ID}/pay" \
     -H 'Content-Type: application/json' \
+    -H "Authorization: Bearer ${ACCESS_TOKEN}" \
     -H "Idempotency-Key: ${PAY_IDEMPOTENCY_KEY}" \
     -d '{
       "description": "Pi demo wallet payment"
@@ -186,17 +208,17 @@ else
 fi
 
 echo "Final session:"
-curl -sS "${BASE_URL}/api/v1/sessions/${SESSION_ID}" | jq '{id,session_code,status,total_amount,completed_at}'
+curl -sS "${BASE_URL}/api/v1/sessions/${SESSION_ID}" \
+  -H "Authorization: Bearer ${ACCESS_TOKEN}" | jq '{id,session_code,status,total_amount,completed_at}'
 
 echo "Final order:"
-curl -sS "${BASE_URL}/api/v1/orders/${ORDER_ID}" | jq '{id,order_code,status,payment_status,final_amount,updated_at}'
-
-echo "Device events for session:"
-curl -sS "${BASE_URL}/api/v1/device-events/sessions/${SESSION_ID}" | jq
+curl -sS "${BASE_URL}/api/v1/orders/${ORDER_ID}" \
+  -H "Authorization: Bearer ${ACCESS_TOKEN}" | jq '{id,order_code,status,payment_status,final_amount,updated_at}'
 
 echo "Idempotency retry demo for payment:"
 curl -sS -X POST "${BASE_URL}/api/v1/payments/orders/${ORDER_ID}/pay" \
   -H 'Content-Type: application/json' \
+  -H "Authorization: Bearer ${ACCESS_TOKEN}" \
   -H "Idempotency-Key: ${PAY_IDEMPOTENCY_KEY}" \
   -d '{
     "description": "Pi demo wallet payment"

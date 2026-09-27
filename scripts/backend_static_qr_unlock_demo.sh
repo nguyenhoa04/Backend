@@ -15,6 +15,8 @@ DEVICE_CODE="${DEVICE_CODE:-PI-${CABINET_CODE}}"
 DEVICE_KEY="${DEVICE_KEY:-}"
 USER_EMAIL="${USER_EMAIL:-demo.unlock.${RUN_ID}@example.com}"
 USER_PASSWORD="${USER_PASSWORD:-StrongPass123}"
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@example.com}"
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-AdminPass123}"
 CREATE_DEMO_CABINET="${CREATE_DEMO_CABINET:-true}"
 WORKDIR="${WORKDIR:-/tmp/backend_static_qr_unlock_demo_${RUN_ID}}"
 
@@ -137,24 +139,35 @@ main() {
   expect_http_status "200" "Health check"
 
   if [[ "${CREATE_DEMO_CABINET}" == "true" ]]; then
+    info "Logging in as admin for cabinet management"
+    api_post_json "${API}/auth/login" "{
+      \"email\": \"${ADMIN_EMAIL}\",
+      \"password\": \"${ADMIN_PASSWORD}\"
+    }" "${WORKDIR}/admin_login.json"
+    expect_http_status "200" "Admin login"
+    admin_access_token="$(json_field "${WORKDIR}/admin_login.json" "access_token")"
+
     info "Preparing demo cabinet"
     api_post_json "${API}/cabinets" "{
       \"cabinet_code\": \"${CABINET_CODE}\",
       \"name\": \"Backend QR Demo ${RUN_ID}\",
       \"device_code\": \"${DEVICE_CODE}\",
       \"status\": \"active\"
-    }" "${WORKDIR}/create_cabinet.json"
+    }" "${WORKDIR}/create_cabinet.json" \
+      -H "Authorization: Bearer ${admin_access_token}"
     if [[ "${LAST_HTTP_STATUS}" == "201" ]]; then
       cabinet_id="$(json_field "${WORKDIR}/create_cabinet.json" "id")"
     elif [[ "${LAST_HTTP_STATUS}" == "409" ]]; then
-      api_get "${API}/cabinets?limit=100" "${WORKDIR}/cabinets.json"
+      api_get "${API}/cabinets?limit=100" "${WORKDIR}/cabinets.json" \
+        -H "Authorization: Bearer ${admin_access_token}"
       expect_http_status "200" "List cabinets"
       cabinet_id="$(json_find_field_by_field "${WORKDIR}/cabinets.json" "cabinet_code" "${CABINET_CODE}" "id")"
     else
       expect_http_status "201" "Create cabinet"
     fi
 
-    api_post_json "${API}/cabinets/${cabinet_id}/rotate-device-credentials" "{}" "${WORKDIR}/device_credentials.json"
+    api_post_json "${API}/cabinets/${cabinet_id}/rotate-device-credentials" "{}" "${WORKDIR}/device_credentials.json" \
+      -H "Authorization: Bearer ${admin_access_token}"
     expect_http_status "200" "Rotate device credentials"
     DEVICE_CODE="$(json_field "${WORKDIR}/device_credentials.json" "device_code")"
     DEVICE_KEY="$(json_field "${WORKDIR}/device_credentials.json" "device_api_key")"

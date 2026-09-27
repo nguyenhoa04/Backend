@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/core/errors/app_exception.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
 
 /// Combined login + register screen with a toggle.
@@ -16,7 +17,6 @@ class LoginScreen extends ConsumerStatefulWidget {
   final bool isRegistrationQrValidated;
   final String? postAuthRedirect;
   final String? postAuthCabinetCode;
-  final bool postAuthAutoGenerate;
 
   const LoginScreen({
     super.key,
@@ -29,7 +29,6 @@ class LoginScreen extends ConsumerStatefulWidget {
     this.isRegistrationQrValidated = false,
     this.postAuthRedirect,
     this.postAuthCabinetCode,
-    this.postAuthAutoGenerate = false,
   });
 
   @override
@@ -99,7 +98,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
 
     if (success && mounted) {
-      context.go(_resolveSuccessRoute());
+      await _completePostAuthFlow();
     }
     // If not successful, the provider's `error` will be shown by the
     // watched rebuild.
@@ -132,27 +131,25 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     });
   }
 
-  String _resolveSuccessRoute() {
+  Future<void> _completePostAuthFlow() async {
     final user = ref.read(authProvider).user;
-    final redirect = widget.postAuthRedirect;
-    final redirectedCabinetCode =
-        widget.postAuthCabinetCode ?? widget.initialCabinetRef;
-    final shouldAutoGenerate = widget.postAuthAutoGenerate || _isRegisterMode;
+    final cabinetCode = widget.postAuthCabinetCode;
 
-    if (redirect == 'qr-access' &&
-        redirectedCabinetCode != null &&
-        redirectedCabinetCode.isNotEmpty) {
-      return Uri(
-        path: '/qr-access',
-        queryParameters: {
-          'cabinetCode': redirectedCabinetCode,
-          if (shouldAutoGenerate) 'autoGenerate': 'true',
-          'source': _isRegisterMode ? 'registration_qr' : 'cabinet_scan_login',
-        },
-      ).toString();
+    if (widget.postAuthRedirect == 'cabinet-unlock' &&
+        cabinetCode != null &&
+        cabinetCode.isNotEmpty) {
+      try {
+        await ref.read(sessionProvider).requestUnlock(cabinetCode);
+      } on AppException catch (error) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(error.message)));
+      }
     }
 
-    return user?.isAdmin == true ? '/admin/dashboard' : '/home';
+    if (!mounted) return;
+    context.go(user?.isAdmin == true ? '/admin/dashboard' : '/home');
   }
 
   Future<void> _saveBackendUrl() async {
@@ -248,7 +245,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         textInputAction: TextInputAction.done,
                         decoration: const InputDecoration(
                           labelText: 'Backend URL',
-                          hintText: 'http://192.168.0.103:8000',
+                          hintText: 'http://192.168.0.105:8000',
                           prefixIcon: Icon(Icons.settings_ethernet_outlined),
                         ),
                         onFieldSubmitted: (_) => _saveBackendUrl(),

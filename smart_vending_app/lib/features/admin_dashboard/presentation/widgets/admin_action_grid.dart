@@ -30,8 +30,7 @@ class AdminActionGrid extends StatelessWidget {
   }
 
   List<_TileData> _buildTiles(BuildContext context) {
-    final firstCabinetId =
-        cabinets.isNotEmpty ? cabinets.first.id : null;
+    final firstCabinetId = cabinets.isNotEmpty ? cabinets.first.id : null;
 
     return [
       _TileData(
@@ -49,6 +48,30 @@ class AdminActionGrid extends StatelessWidget {
         bgColor: const Color(0xFFE0F2EC),
         onTap: () => context.push('/admin/cabinets'),
         description: 'View stock',
+      ),
+      _TileData(
+        label: 'Products',
+        icon: Icons.category_rounded,
+        color: const Color(0xFFDB2777),
+        bgColor: const Color(0xFFFDF2F8),
+        onTap: () => context.push('/admin/products'),
+        description: 'Manage catalog',
+      ),
+      _TileData(
+        label: 'Movements',
+        icon: Icons.swap_vert_circle_rounded,
+        color: const Color(0xFF0F766E),
+        bgColor: const Color(0xFFCCFBF1),
+        onTap: () => context.push('/admin/inventory-movements'),
+        description: 'Stock audit',
+      ),
+      _TileData(
+        label: 'Users',
+        icon: Icons.manage_accounts_rounded,
+        color: const Color(0xFF4F46E5),
+        bgColor: const Color(0xFFEEF2FF),
+        onTap: () => context.push('/admin/users'),
+        description: 'Roles & access',
       ),
       _TileData(
         label: 'Refill',
@@ -96,14 +119,6 @@ class AdminActionGrid extends StatelessWidget {
         bgColor: const Color(0xFFECFDF5),
         onTap: () => context.push('/qr-scan'),
         description: 'Scan device',
-      ),
-      _TileData(
-        label: 'QR Access',
-        icon: Icons.qr_code_rounded,
-        color: const Color(0xFF7C3AED),
-        bgColor: const Color(0xFFF5F3FF),
-        onTap: () => context.push('/qr-access'),
-        description: 'Token',
       ),
       _TileData(
         label: 'Profile',
@@ -157,10 +172,7 @@ class _ActionTile extends StatelessWidget {
         child: Container(
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: const Color(0xFFE8EEF0),
-              width: 1,
-            ),
+            border: Border.all(color: const Color(0xFFE8EEF0), width: 1),
             boxShadow: [
               BoxShadow(
                 color: Colors.black.withValues(alpha: 0.04),
@@ -184,11 +196,7 @@ class _ActionTile extends StatelessWidget {
                       color: tile.bgColor,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
-                      tile.icon,
-                      color: tile.color,
-                      size: 24,
-                    ),
+                    child: Icon(tile.icon, color: tile.color, size: 24),
                   ),
                   if (tile.badge != null)
                     Positioned(

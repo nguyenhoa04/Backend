@@ -112,3 +112,14 @@ class PendingUnlockResponse(BaseModel):
     user_id: UUID
     cabinet_id: UUID
     cabinet_code: str
+
+
+class DeviceCurrentSessionResponse(BaseModel):
+    """Active cabinet session returned to a gateway after it restarts."""
+
+    session_id: UUID
+    session_code: str
+    user_id: UUID
+    cabinet_id: UUID
+    cabinet_code: str
+    status: ShoppingSessionStatus

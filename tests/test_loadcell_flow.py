@@ -19,9 +19,51 @@ from uuid import UUID
 import pytest
 
 from app.core.security import create_access_token
+from app.core.demo_product_catalog import AI_CLASS_TO_SKU, DEMO_PRODUCTS
+from app.models.cabinet_inventory import CabinetInventory
+from app.models.inventory_movement import InventoryMovement
+from app.models.product import Product
+from app.models.session_cart import SessionCart
 from app.models.session_cart_snapshot import SessionCartSnapshot
 from app.models.shopping_session import ShoppingSessionStatus
 from app.models.shopping_session import ShoppingSession
+from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
+
+
+def seed_demo_inventory(db_session, cabinet, quantity: int = 10) -> None:
+    for product in DEMO_PRODUCTS:
+        product_model = Product(
+            sku=product["sku"],
+            name=product["name"],
+            ai_class=product["ai_class"],
+            unit="box",
+            unit_price=product["unit_price"],
+            unit_weight_grams=product["unit_weight_grams"],
+        )
+        db_session.add(product_model)
+        db_session.flush()
+        db_session.add(
+            CabinetInventory(
+                cabinet_id=cabinet.id,
+                product_id=product_model.id,
+                sku=product["sku"],
+                product_name=product["name"],
+                unit_price=product["unit_price"],
+                unit_weight_grams=product["unit_weight_grams"],
+                quantity=quantity,
+            )
+        )
+    db_session.commit()
+
+
+def test_demo_catalog_uses_trained_ai_labels() -> None:
+    assert AI_CLASS_TO_SKU == {
+        "milo": "milo",
+        "th_milk": "th_milk",
+        "ovaltine": "ovaltine",
+        "vinamilk_chocolate": "vinamilk_chocolate",
+        "vinamilk_less_sugar": "vinamilk_less_sugar",
+    }
 
 
 # ──────────────────────────────────────────────────────────────────
@@ -92,7 +134,7 @@ def send_device_event(client, cabinet_id: str, session_id: str, event_type: str,
             "cabinet_id": cabinet_id,
             "session_id": session_id,
             "device_type": "raspberry_pi",
-            "device_code": "PI-LC-TEST",
+            "device_code": device_headers.get("X-Device-Code", "PI-LC-TEST"),
             "event_type": event_type,
             "correlation_id": f"lc-{session_id}-{event_type}",
             "payload_json": {"event_type": event_type},
@@ -264,7 +306,10 @@ class TestWeightDeltaTempCartPush:
             "v2",
         )
 
-        latest_resp = client.get(f"/api/v1/device-telemetry/sessions/{session['id']}/temp-cart")
+        latest_resp = client.get(
+            f"/api/v1/device-telemetry/sessions/{session['id']}/temp-cart",
+            headers=auth_headers(str(user.id)),
+        )
         assert latest_resp.status_code == 200, latest_resp.text
         assert latest_resp.json()["subtotal"] == 45_000  # v2: 3 x 15000
 
@@ -622,7 +667,7 @@ class TestLoadcellPaymentE2E:
         assert pay_resp.status_code == 200, pay_resp.text
 
         # Verify session COMPLETED
-        sess_resp = client.get(f"/api/v1/sessions/{sid}")
+        sess_resp = client.get(f"/api/v1/sessions/{sid}", headers=auth_headers(str(user.id)))
         assert sess_resp.status_code == 200
         assert sess_resp.json()["status"] == "completed"
 
@@ -635,3 +680,120 @@ class TestLoadcellPaymentE2E:
         sources = {s.source for s in snapshots}
         assert "pi" in sources
         assert "raspberry_pi_gateway" in sources
+
+
+class TestProductTakeReturnFlow:
+    def test_product_take_return_flow_uses_inventory_as_source_of_truth(
+        self,
+        client,
+        cabinet_factory,
+        device_headers_for_cabinet,
+        user_factory,
+        db_session,
+    ):
+        cabinet = cabinet_factory(cabinet_code="CAB-PRODUCT-001")
+        seed_demo_inventory(db_session, cabinet)
+        user = user_factory()
+        dh = device_headers_for_cabinet(cabinet)
+        session = open_shopping_session(client, cabinet, str(user.id), dh)
+        sid = session["id"]
+
+        catalog_response = client.get(
+            f"/api/v1/cabinets/code/{cabinet.cabinet_code}/inventory",
+            headers=auth_headers(str(user.id)),
+        )
+        assert catalog_response.status_code == 200, catalog_response.text
+        assert {item["sku"] for item in catalog_response.json()["items"]} == {
+            product["sku"] for product in DEMO_PRODUCTS
+        }
+
+        def device_item(sku: str) -> dict:
+            return {
+                "sku": sku,
+                "name": "untrusted device name",
+                "quantity": 1,
+                "unit_price": 1,
+                "unit_weight_grams": 1,
+            }
+
+        snapshots = [
+            [device_item("milo")],
+            [device_item("milo"), device_item("ovaltine")],
+            [device_item("milo"), device_item("ovaltine"), device_item("vinamilk_chocolate")],
+            [device_item("milo"), device_item("vinamilk_chocolate")],
+        ]
+        for version, items in enumerate(snapshots, start=1):
+            response = push_temp_cart(client, sid, dh, items, f"product-v{version}")
+            assert response.status_code == 200, response.text
+
+        live_cart = client.get(
+            f"/api/v1/device-telemetry/sessions/{sid}/temp-cart",
+            headers=auth_headers(str(user.id)),
+        )
+        assert live_cart.status_code == 200, live_cart.text
+        assert live_cart.json()["subtotal"] == 24_000
+        assert [(item["sku"], item["name"]) for item in live_cart.json()["items"]] == [
+            ("milo", "Milo"),
+            ("vinamilk_chocolate", "Vinamilk Chocolate"),
+        ]
+
+        # A backend restart can clear memory; the current cart remains readable from DB.
+        temp_cart_telemetry_store.clear_session(UUID(sid))
+        persisted_cart = client.get(
+            f"/api/v1/device-telemetry/sessions/{sid}/temp-cart",
+            headers=auth_headers(str(user.id)),
+        )
+        assert persisted_cart.status_code == 200, persisted_cart.text
+        assert persisted_cart.json()["snapshot_version"] == "product-v4"
+        assert persisted_cart.json()["subtotal"] == 24_000
+
+        send_device_event(client, str(cabinet.id), sid, "door_closed", dh)
+        send_device_event(client, str(cabinet.id), sid, "cart_ready", dh)
+        finalized = finalize_cart(
+            client,
+            sid,
+            dh,
+            [
+                {"sku": "milo", "name": "spoofed", "quantity": 1, "unit_price": "1.00"},
+                {"sku": "vinamilk_chocolate", "name": "spoofed", "quantity": 1, "unit_price": "1.00"},
+            ],
+            key="product-finalize-001",
+        )
+        assert finalized.status_code == 201, finalized.text
+        order = finalized.json()["order"]
+        assert Decimal(order["final_amount"]) == Decimal("24000.00")
+        assert [(item["sku_snapshot"], item["product_name_snapshot"]) for item in order["items"]] == [
+            ("milo", "Milo"),
+            ("vinamilk_chocolate", "Vinamilk Chocolate"),
+        ]
+
+        inventory = {
+            item.sku: item.quantity
+            for item in db_session.query(CabinetInventory)
+            .filter(CabinetInventory.cabinet_id == cabinet.id)
+            .all()
+        }
+        assert inventory["milo"] == 9
+        assert inventory["vinamilk_chocolate"] == 9
+        assert inventory["ovaltine"] == 10
+
+        stored_cart = (
+            db_session.query(SessionCart)
+            .filter(SessionCart.session_id == UUID(sid))
+            .one()
+        )
+        assert stored_cart.status == "finalized"
+        assert stored_cart.total_quantity == 2
+
+        sale_movements = (
+            db_session.query(InventoryMovement)
+            .filter(
+                InventoryMovement.session_id == UUID(sid),
+                InventoryMovement.movement_type == "sale",
+            )
+            .all()
+        )
+        assert {(movement.product.sku, movement.quantity_delta) for movement in sale_movements} == {
+            ("milo", -1),
+            ("vinamilk_chocolate", -1),
+        }

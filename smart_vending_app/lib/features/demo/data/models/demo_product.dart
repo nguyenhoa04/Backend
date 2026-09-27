@@ -4,6 +4,7 @@ class DemoProduct {
   final String sku;
   final double price;
   final String unitLabel;
+  final double unitWeightGrams;
 
   const DemoProduct({
     required this.id,
@@ -11,5 +12,6 @@ class DemoProduct {
     required this.sku,
     required this.price,
     required this.unitLabel,
+    required this.unitWeightGrams,
   });
 }

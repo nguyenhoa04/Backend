@@ -6,9 +6,9 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentAdminUserDep, CurrentUserDep, DBSessionDep
+from app.api.authorization import ensure_owner_or_admin, ensure_owner_or_staff
 from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
-from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.wallet import (
     WalletCreateRequest,
@@ -24,9 +24,20 @@ from app.services.wallet_service import WalletService
 router = APIRouter()
 
 
-def _ensure_user_scope(user_id: UUID, current_user: CurrentUserDep) -> None:
-    if current_user.id != user_id and current_user.role not in {UserRole.ADMIN, UserRole.OPERATOR}:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="You can only access your own wallet.")
+def _ensure_wallet_read_scope(user_id: UUID, current_user: CurrentUserDep) -> None:
+    ensure_owner_or_staff(
+        owner_id=user_id,
+        current_user=current_user,
+        resource_name="wallet",
+    )
+
+
+def _ensure_wallet_mutation_scope(user_id: UUID, current_user: CurrentUserDep) -> None:
+    ensure_owner_or_admin(
+        owner_id=user_id,
+        current_user=current_user,
+        resource_name="wallet",
+    )
 
 
 @router.post(
@@ -47,7 +58,7 @@ def create_wallet(
     db: DBSessionDep,
     current_user: CurrentUserDep,
 ) -> WalletResponse:
-    _ensure_user_scope(user_id, current_user)
+    _ensure_wallet_mutation_scope(user_id, current_user)
     service = WalletService(db)
     try:
         return service.create_wallet(user_id=user_id, currency=payload.currency)
@@ -65,7 +76,7 @@ def create_wallet(
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
 def get_wallet_by_user(user_id: UUID, db: DBSessionDep, current_user: CurrentUserDep) -> WalletResponse:
-    _ensure_user_scope(user_id, current_user)
+    _ensure_wallet_read_scope(user_id, current_user)
     service = WalletService(db)
     try:
         return service.get_wallet_by_user_id(user_id)
@@ -92,7 +103,7 @@ def topup_wallet(
     request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> WalletTopUpResponse:
-    _ensure_user_scope(user_id, current_user)
+    _ensure_wallet_mutation_scope(user_id, current_user)
     service = WalletService(db)
     idempotency_record = begin_idempotent_request(
         db,
@@ -154,7 +165,7 @@ def list_wallet_transactions(
         wallet = service.wallet_repository.get_by_id(wallet_id)
         if wallet is None:
             raise NotFoundError("Wallet not found.")
-        _ensure_user_scope(wallet.user_id, current_user)
+        _ensure_wallet_read_scope(wallet.user_id, current_user)
         items, total = service.get_wallet_transactions(
             wallet_id,
             offset=offset,

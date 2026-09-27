@@ -2,7 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import DBSessionDep
+from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentAdminUserDep, CurrentUserDep, DBSessionDep
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.cabinet import (
     CabinetCreateRequest,
@@ -10,7 +10,9 @@ from app.schemas.cabinet import (
     CabinetListResponse,
     CabinetResponse,
 )
+from app.schemas.admin_inventory import CabinetInventoryResponse
 from app.schemas.common import ErrorEnvelopeResponse
+from app.services.admin_inventory_service import AdminInventoryService
 from app.services.cabinet_service import CabinetService
 
 
@@ -28,7 +30,11 @@ router = APIRouter()
         422: {"model": ErrorEnvelopeResponse},
     },
 )
-def create_cabinet(payload: CabinetCreateRequest, db: DBSessionDep) -> CabinetResponse:
+def create_cabinet(
+    payload: CabinetCreateRequest,
+    db: DBSessionDep,
+    _: CurrentAdminUserDep,
+) -> CabinetResponse:
     service = CabinetService(db)
     try:
         return service.create_cabinet(payload)
@@ -45,6 +51,7 @@ def create_cabinet(payload: CabinetCreateRequest, db: DBSessionDep) -> CabinetRe
 )
 def list_cabinets(
     db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> CabinetListResponse:
@@ -57,13 +64,49 @@ def list_cabinets(
 
 
 @router.get(
+    "/code/{cabinet_code}/inventory",
+    response_model=CabinetInventoryResponse,
+    summary="Get cabinet product catalog",
+    description="List the products, prices, weights, and available quantities configured for a cabinet.",
+    responses={404: {"model": ErrorEnvelopeResponse}},
+)
+def get_cabinet_inventory_by_code(
+    cabinet_code: str,
+    db: DBSessionDep,
+    _: CurrentUserDep,
+) -> CabinetInventoryResponse:
+    cabinet_service = CabinetService(db)
+    try:
+        cabinet = cabinet_service.get_cabinet_by_code(cabinet_code)
+        _, items, has_active_session = AdminInventoryService(db).list_cabinet_inventory(
+            cabinet.id,
+            active_products_only=True,
+        )
+    except NotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+    return CabinetInventoryResponse(
+        cabinet_id=cabinet.id,
+        cabinet_code=cabinet.cabinet_code,
+        cabinet_name=cabinet.name,
+        cabinet_status=cabinet.status,
+        has_active_session=has_active_session,
+        items=items,
+    )
+
+
+@router.get(
     "/{cabinet_id}",
     response_model=CabinetResponse,
     summary="Get cabinet by ID",
     description="Retrieve a cabinet by UUID.",
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
-def get_cabinet_by_id(cabinet_id: UUID, db: DBSessionDep) -> CabinetResponse:
+def get_cabinet_by_id(
+    cabinet_id: UUID,
+    db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
+) -> CabinetResponse:
     service = CabinetService(db)
     try:
         return service.get_cabinet_by_id(cabinet_id)
@@ -81,7 +124,11 @@ def get_cabinet_by_id(cabinet_id: UUID, db: DBSessionDep) -> CabinetResponse:
         409: {"model": ErrorEnvelopeResponse},
     },
 )
-def rotate_device_credentials(cabinet_id: UUID, db: DBSessionDep) -> CabinetDeviceCredentialsResponse:
+def rotate_device_credentials(
+    cabinet_id: UUID,
+    db: DBSessionDep,
+    _: CurrentAdminUserDep,
+) -> CabinetDeviceCredentialsResponse:
     service = CabinetService(db)
     try:
         cabinet, raw_device_key = service.rotate_device_credentials(cabinet_id)

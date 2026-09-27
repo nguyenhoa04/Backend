@@ -187,11 +187,14 @@ class _CabinetCard extends StatelessWidget {
                     color: theme.colorScheme.primary,
                   ),
                   const SizedBox(width: 8),
-                  Text(
-                    'Open inventory and refill management',
-                    style: theme.textTheme.bodyMedium,
+                  Expanded(
+                    child: Text(
+                      'Open inventory and refill management',
+                      style: theme.textTheme.bodyMedium,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
-                  const Spacer(),
+                  const SizedBox(width: 4),
                   const Icon(Icons.chevron_right),
                 ],
               ),

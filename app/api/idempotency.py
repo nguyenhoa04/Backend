@@ -37,3 +37,18 @@ def complete_idempotent_request(
         status_code=status_code,
     )
     return JSONResponse(status_code=status_code, content=body)
+
+
+def complete_idempotent_error(
+    db: Session,
+    record: IdempotencyKey,
+    *,
+    detail: str,
+    status_code: int,
+) -> JSONResponse:
+    return complete_idempotent_request(
+        db,
+        record,
+        response_body={"detail": detail},
+        status_code=status_code,
+    )

@@ -3,7 +3,7 @@ from decimal import Decimal
 from typing import Optional
 from uuid import UUID
 
-from sqlalchemy import Enum, ForeignKey, JSON, Numeric, String, Text, Uuid
+from sqlalchemy import Enum, ForeignKey, JSON, Numeric, String, Text, UniqueConstraint, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -31,6 +31,13 @@ class WalletTransactionStatus(str, enum.Enum):
 
 class WalletTransaction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "wallet_transactions"
+    __table_args__ = (
+        UniqueConstraint(
+            "order_id",
+            "transaction_type",
+            name="uq_wallet_transactions_order_type",
+        ),
+    )
 
     wallet_id = mapped_column(ForeignKey("wallets.id", ondelete="CASCADE"), index=True, nullable=False)
     user_id = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True)

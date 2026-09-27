@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 
+from ai_weight_fusion import AiWeightFusion
 from backend_client import BackendClient
 from config import Settings
 from esp32_bridge import Esp32Bridge
@@ -27,11 +28,13 @@ class SessionController:
         bridge: Esp32Bridge,
         backend: BackendClient,
         catalog: ProductCatalog,
+        ai_weight_fusion: AiWeightFusion | None = None,
     ) -> None:
         self._settings = settings
         self._bridge = bridge
         self._backend = backend
         self._catalog = catalog
+        self._ai_weight_fusion = ai_weight_fusion
         self._telemetry = TelemetryService(settings, backend)
         self._cart = TempCart()
         self._sessions = SessionContextStore()
@@ -47,6 +50,8 @@ class SessionController:
         self._last_ping_sent_monotonic = 0.0
         self._last_pending_check_monotonic = 0.0  # static QR: throttle polling mỗi 2s
         self._last_direct_product_weight_g: float | None = None
+        self._last_weight_sample_monotonic = 0.0
+        self._finalize_review_logged_for: str | None = None
 
     @property
     def hardware_status(self) -> HardwareStatus:
@@ -59,6 +64,7 @@ class SessionController:
     def bootstrap(self) -> None:
         self._backend.sync_pending_queue()
         self._hardware.cabinet_id = self._backend.resolve_cabinet_id() or self._hardware.cabinet_id
+        self._recover_active_session()
         connected = self._bridge.connect()
         self._hardware.is_online = connected
         self._hardware.touch()
@@ -74,6 +80,30 @@ class SessionController:
             force_status=True,
         )
 
+    def _recover_active_session(self) -> None:
+        recovered = self._backend.get_active_session()
+        if recovered and recovered.status in {"shopping", "unlocked"}:
+            self._sessions.start(recovered)
+            self._hardware.active_session_id = recovered.session_id
+            self._hardware.cabinet_id = recovered.cabinet_id
+            self._cart.clear()
+            if getattr(self, "_ai_weight_fusion", None) is not None:
+                self._ai_weight_fusion.reset()
+            self._weight_engine.reset(
+                initial_baseline_g=self._hardware.stable_weight_g or self._hardware.current_weight_g
+            )
+            logger.warning(
+                "Recovered active backend session after gateway restart | session=%s | status=%s",
+                recovered.session_id,
+                recovered.status,
+            )
+        elif recovered and recovered.status not in {"authorized"}:
+            logger.warning(
+                "Backend has an active session that cannot be safely reconstructed | session=%s | status=%s",
+                recovered.session_id,
+                recovered.status,
+            )
+
     def start_session_from_qr(self, qr_token: str) -> bool:
         if self.session:
             logger.warning("Ignoring QR token because a session is already active")
@@ -88,24 +118,19 @@ class SessionController:
         self._hardware.active_session_id = session.session_id
         self._hardware.cabinet_id = session.cabinet_id
         self._cart.clear()
+        if getattr(self, "_ai_weight_fusion", None) is not None:
+            self._ai_weight_fusion.reset()
         self._weight_engine.reset(
             initial_baseline_g=self._hardware.stable_weight_g or self._hardware.current_weight_g
         )
 
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
-            unlock_sent = self._send_device_event(
+            self._send_device_event(
                 event_type="unlock_sent",
                 session_id=session.session_id,
                 payload_json={"qr_token": qr_token},
             )
-            if unlock_sent:
-                session.door_opened_at = utc_now()
-                self._send_device_event(
-                    event_type="door_opened",
-                    session_id=session.session_id,
-                    payload_json={"source": "unlock_sent_fallback"},
-                )
         else:
             self._hardware.lock_state = "failed"
             self._send_device_event(
@@ -165,24 +190,19 @@ class SessionController:
         self._hardware.active_session_id = session.session_id
         self._hardware.cabinet_id = session.cabinet_id
         self._cart.clear()
+        if getattr(self, "_ai_weight_fusion", None) is not None:
+            self._ai_weight_fusion.reset()
         self._weight_engine.reset(
             initial_baseline_g=self._hardware.stable_weight_g or self._hardware.current_weight_g
         )
 
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
-            unlock_sent = self._send_device_event(
+            self._send_device_event(
                 event_type="unlock_sent",
                 session_id=session.session_id,
                 payload_json={"source": "static_qr"},
             )
-            if unlock_sent:
-                session.door_opened_at = utc_now()
-                self._send_device_event(
-                    event_type="door_opened",
-                    session_id=session.session_id,
-                    payload_json={"source": "static_qr_unlock_sent_fallback"},
-                )
         else:
             self._hardware.lock_state = "failed"
             self._send_device_event(
@@ -209,6 +229,7 @@ class SessionController:
             if message:
                 self._handle_uart_message(message)
 
+        self._resample_quiet_weight()
         self._check_pending_unlock()  # static QR flow
         self._handle_heartbeat()
         self._maybe_finalize_session()
@@ -224,6 +245,20 @@ class SessionController:
             logger.warning("No active session to finalize")
             return
         if current.door_closed_at is None:
+            sent = self._send_device_event(
+                "door_closed",
+                current.session_id,
+                payload_json=self._door_closed_payload(
+                    forced=True,
+                    source="gateway_console",
+                ),
+            )
+            if not sent:
+                logger.warning(
+                    "Cannot force finalize because door_closed could not be queued | session=%s",
+                    current.session_id,
+                )
+                return
             current.door_closed_at = utc_now()
         current.next_finalize_attempt_at = 0.0
         self._maybe_finalize_session(force=True)
@@ -243,6 +278,16 @@ class SessionController:
             return
 
         if message.kind == "weight":
+            shelf_id = message.payload.get("shelf_id")
+            if shelf_id is not None and shelf_id != self._settings.primary_shelf_id:
+                logger.debug(
+                    "Ignoring non-primary shelf weight | shelf=%s | primary=%s | value=%s",
+                    shelf_id,
+                    self._settings.primary_shelf_id,
+                    message.value,
+                )
+                return
+            self._last_weight_sample_monotonic = time.monotonic()
             self._handle_weight(message.value)
             return
 
@@ -261,6 +306,10 @@ class SessionController:
 
         if message.kind == "status":
             self._apply_status_payload(message.payload)
+            return
+
+        if message.kind == "session":
+            self._hardware.mark_event(f"esp32_session_{message.text}")
             return
 
         if message.kind == "error":
@@ -288,6 +337,30 @@ class SessionController:
 
         if detection:
             self._apply_weight_detection(detection)
+
+    def _resample_quiet_weight(self) -> None:
+        """Re-sample a quiet esp32_node_1 weight for stability detection.
+
+        esp32_node_1 emits a shelf line only when its rounded value changes.
+        StableWeightEngine needs several close samples, so repeating the latest
+        primary-shelf value locally lets a silent plateau become stable without
+        weakening the noise/spread checks.
+        """
+        current_weight_g = self._hardware.current_weight_g
+        if current_weight_g is None:
+            return
+
+        interval = self._settings.weight_stability_resample_seconds
+        if interval <= 0:
+            return
+
+        now = time.monotonic()
+        if now - self._last_weight_sample_monotonic < interval:
+            return
+
+        self._last_weight_sample_monotonic = now
+        logger.debug("Re-sampling quiet primary shelf weight | value=%.2fg", current_weight_g)
+        self._handle_weight(current_weight_g)
 
     def _handle_direct_loadcell_cart(self, weight_g: float) -> bool:
         products = self._catalog.all_products()
@@ -370,7 +443,7 @@ class SessionController:
             self._send_device_event(
                 "door_closed",
                 current.session_id,
-                payload_json={"empty_cart": self._cart.is_empty()},
+                payload_json=self._door_closed_payload(),
             )
 
     def _handle_lock(self, state: str) -> None:
@@ -382,14 +455,21 @@ class SessionController:
         if current and normalized == "failed":
             self._send_device_event("unlock_failed", current.session_id, payload_json={"reason": "lock_failed"})
 
-        # Current ESP32 firmware has no door sensor yet, so lock-close is a fallback close signal.
-        if current and normalized == "locked" and self._hardware.active_session_id:
+        # esp32_node_1 has an MC-38 door sensor. Its relay re-locks after five
+        # seconds even while the door remains open, so DOOR: closed must be the
+        # authoritative close signal. Keep this path only for legacy firmware.
+        if (
+            self._settings.lock_close_is_door_close
+            and current
+            and normalized == "locked"
+            and self._hardware.active_session_id
+        ):
             logger.info("Lock re-locked after unlock; treating as door closed and triggering finalize")
             current.door_closed_at = utc_now()
             self._send_device_event(
                 "door_closed",
                 current.session_id,
-                payload_json={"empty_cart": self._cart.is_empty()},
+                payload_json=self._door_closed_payload(source="legacy_lock_fallback"),
             )
 
     def _apply_status_payload(self, payload: dict[str, str]) -> None:
@@ -408,6 +488,10 @@ class SessionController:
 
     def _apply_weight_detection(self, detection: WeightDetection) -> None:
         logger.info("Weight detection | %s", detection.to_dict())
+
+        if self._ai_weight_fusion is not None:
+            detection = self._ai_weight_fusion.fuse(detection, self._cart)
+            logger.info("Fused detection | %s", detection.to_dict())
 
         if detection.confidence == "uncertain" or not detection.sku:
             self._cart.increment_uncertain()
@@ -456,6 +540,38 @@ class SessionController:
             closed_age = utc_now() - current.door_closed_at
             if closed_age.total_seconds() < self._settings.session_finalize_delay_seconds:
                 return
+
+        if (
+            getattr(self._settings, "block_finalize_on_uncertain", True)
+            and self._cart.uncertain_events > 0
+        ):
+            first_review_notice = (
+                getattr(self, "_finalize_review_logged_for", None)
+                != current.session_id
+            )
+            if first_review_notice:
+                logger.error(
+                    "Cart finalization blocked: unresolved physical events require review | "
+                    "session=%s | uncertain_events=%d | items=%d",
+                    current.session_id,
+                    self._cart.uncertain_events,
+                    self._cart.total_quantity,
+                )
+                self._finalize_review_logged_for = current.session_id
+            self._hardware.sync_state = "review_required"
+            self._hardware.sync_message = (
+                f"uncertain_events={self._cart.uncertain_events}; automatic checkout blocked"
+            )
+            if first_review_notice:
+                self._hardware.mark_event("cart_review_required")
+                self._telemetry.push_if_needed(
+                    hardware_status=self._hardware,
+                    session=current,
+                    cart=self._cart,
+                    force_status=True,
+                    force_cart=True,
+                )
+            return
 
         if self._cart.is_empty():
             logger.warning(
@@ -516,9 +632,12 @@ class SessionController:
 
     def _end_session_locally(self) -> None:
         self._cart.clear()
+        if getattr(self, "_ai_weight_fusion", None) is not None:
+            self._ai_weight_fusion.reset()
         self._hardware.active_session_id = None
         self._weight_engine.reset(initial_baseline_g=self._hardware.stable_weight_g)
         self._sessions.clear()
+        self._finalize_review_logged_for = None
         self._telemetry.push_if_needed(
             hardware_status=self._hardware,
             session=None,
@@ -526,6 +645,26 @@ class SessionController:
             force_status=True,
             force_cart=True,
         )
+
+    def _door_closed_payload(
+        self,
+        *,
+        forced: bool = False,
+        source: str | None = None,
+    ) -> dict:
+        uncertain_events = self._cart.uncertain_events
+        payload = {
+            # An empty inferred cart is trustworthy only when every observed
+            # physical delta was resolved. Otherwise backend must keep the
+            # session pending instead of silently completing it.
+            "empty_cart": self._cart.is_empty() and uncertain_events == 0,
+            "uncertain_events": uncertain_events,
+        }
+        if forced:
+            payload["forced"] = True
+        if source:
+            payload["source"] = source
+        return payload
 
     def _emit_online_event_once(self) -> None:
         if self._online_event_sent:

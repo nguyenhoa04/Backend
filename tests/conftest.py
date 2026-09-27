@@ -37,11 +37,19 @@ def override_get_db() -> Generator[Session, None, None]:
 
 @pytest.fixture(autouse=True)
 def setup_database() -> Generator[None, None, None]:
+    previous_legacy_device_auth = settings.ALLOW_LEGACY_SHARED_DEVICE_KEY
+    previous_auto_pay = settings.AUTO_PAY_ON_FINALIZE
     settings.AUTO_CREATE_TABLES = False
+    settings.AUTO_PAY_ON_FINALIZE = False
+    # Older flow tests exercise the deprecated shared-key mode. Dedicated
+    # authorization tests disable it and verify production behavior.
+    settings.ALLOW_LEGACY_SHARED_DEVICE_KEY = True
     Base.metadata.drop_all(bind=test_engine)
     Base.metadata.create_all(bind=test_engine)
     app.dependency_overrides[get_db] = override_get_db
     yield
+    settings.ALLOW_LEGACY_SHARED_DEVICE_KEY = previous_legacy_device_auth
+    settings.AUTO_PAY_ON_FINALIZE = previous_auto_pay
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=test_engine)
 

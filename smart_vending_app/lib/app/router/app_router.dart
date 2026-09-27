@@ -4,6 +4,11 @@ import 'package:go_router/go_router.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
 import 'package:smart_vending_app/features/admin_dashboard/presentation/screens/admin_dashboard_screen.dart';
+import 'package:smart_vending_app/features/admin_inventory_movements/presentation/screens/inventory_movement_screen.dart';
+import 'package:smart_vending_app/features/admin_products/presentation/screens/admin_product_form_screen.dart';
+import 'package:smart_vending_app/features/admin_products/presentation/screens/admin_product_list_screen.dart';
+import 'package:smart_vending_app/features/admin_users/presentation/screens/admin_user_form_screen.dart';
+import 'package:smart_vending_app/features/admin_users/presentation/screens/admin_user_list_screen.dart';
 import 'package:smart_vending_app/features/admin_refill/presentation/screens/admin_cabinet_detail_screen.dart';
 import 'package:smart_vending_app/features/admin_refill/presentation/screens/admin_cabinet_list_screen.dart';
 import 'package:smart_vending_app/features/admin_refill/presentation/screens/admin_refill_form_screen.dart';
@@ -17,7 +22,6 @@ import 'package:smart_vending_app/features/demo/presentation/screens/demo_sessio
 import 'package:smart_vending_app/features/orders/presentation/screens/order_detail_screen.dart';
 import 'package:smart_vending_app/features/orders/presentation/screens/order_history_screen.dart';
 import 'package:smart_vending_app/features/profile/presentation/screens/profile_screen.dart';
-import 'package:smart_vending_app/features/qr_access/presentation/screens/qr_access_screen.dart';
 import 'package:smart_vending_app/features/qr_scan/presentation/screens/mock_scan_screen.dart';
 import 'package:smart_vending_app/features/qr_scan/presentation/screens/qr_result_screen.dart';
 import 'package:smart_vending_app/features/qr_scan/presentation/screens/qr_scanner_screen.dart';
@@ -88,8 +92,6 @@ class AppRouter {
                 'true',
             postAuthRedirect: state.uri.queryParameters['redirect'],
             postAuthCabinetCode: state.uri.queryParameters['cabinet_code'],
-            postAuthAutoGenerate:
-                state.uri.queryParameters['auto_generate'] == 'true',
           ),
         ),
         GoRoute(path: '/home', builder: (_, __) => const HomeScreen()),
@@ -108,14 +110,6 @@ class AppRouter {
         ),
         GoRoute(path: '/wallet', builder: (_, __) => const WalletScreen()),
         GoRoute(path: '/topup', builder: (_, __) => const TopUpScreen()),
-        GoRoute(
-          path: '/qr-access',
-          builder: (_, state) => QrAccessScreen(
-            initialCabinetCode: state.uri.queryParameters['cabinetCode'],
-            autoGenerate: state.uri.queryParameters['autoGenerate'] == 'true',
-            entrySource: state.uri.queryParameters['source'],
-          ),
-        ),
         GoRoute(path: '/qr-scan', builder: (_, __) => const QrScannerScreen()),
         GoRoute(
           path: '/qr-scan/result',
@@ -169,6 +163,39 @@ class AppRouter {
           builder: (_, state) => AdminRefillHistoryScreen(
             cabinetId: state.pathParameters['cabinetId']!,
           ),
+        ),
+        GoRoute(
+          path: '/admin/products',
+          builder: (_, __) => const AdminProductListScreen(),
+        ),
+        GoRoute(
+          path: '/admin/products/new',
+          builder: (_, __) => const AdminProductFormScreen(),
+        ),
+        GoRoute(
+          path: '/admin/products/:productId/edit',
+          builder: (_, state) => AdminProductFormScreen(
+            productId: state.pathParameters['productId']!,
+          ),
+        ),
+        GoRoute(
+          path: '/admin/inventory-movements',
+          builder: (_, state) => InventoryMovementScreen(
+            initialCabinetId: state.uri.queryParameters['cabinetId'],
+          ),
+        ),
+        GoRoute(
+          path: '/admin/users',
+          builder: (_, __) => const AdminUserListScreen(),
+        ),
+        GoRoute(
+          path: '/admin/users/new',
+          builder: (_, __) => const AdminUserFormScreen(),
+        ),
+        GoRoute(
+          path: '/admin/users/:userId/edit',
+          builder: (_, state) =>
+              AdminUserFormScreen(userId: state.pathParameters['userId']!),
         ),
         GoRoute(path: '/profile', builder: (_, __) => const ProfileScreen()),
       ],

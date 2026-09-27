@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
+import 'package:smart_vending_app/shared/presentation/product_visuals.dart';
 import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 
 class SessionActiveScreen extends ConsumerStatefulWidget {
@@ -37,9 +38,12 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
       setState(() => _elapsedSeconds = _calculateElapsedSeconds());
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref
+          .read(sessionProvider)
+          .watchTempCartForSession(widget.session.sessionId);
       _loadTempCart();
       _cartPollTimer = Timer.periodic(
-        const Duration(seconds: 2),
+        const Duration(seconds: 15),
         (_) => _loadTempCart(),
       );
     });
@@ -301,7 +305,7 @@ class _TempCartItemTile extends StatelessWidget {
                     ),
                     _ItemMetaChip(
                       icon: Icons.close,
-                      label: 'Qty ${item.quantity}',
+                      label: '${item.quantity} ${ProductVisuals.unitLabel}',
                     ),
                   ],
                 ),
@@ -341,43 +345,26 @@ class _ProductThumbnail extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isOrangeJuice = sku == 'OJ-330';
+    final productEmoji = ProductVisuals.productEmojiForSku(sku);
 
     return Container(
       width: 64,
       height: 64,
       decoration: BoxDecoration(
-        color: isOrangeJuice
-            ? const Color(0xFFFFE0B2)
-            : theme.colorScheme.secondaryContainer,
+        color: ProductVisuals.backgroundForSku(
+          sku,
+          theme.colorScheme.secondaryContainer,
+        ),
         borderRadius: BorderRadius.circular(8),
       ),
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Icon(
-            isOrangeJuice
-                ? Icons.local_drink_outlined
-                : Icons.inventory_2_outlined,
-            color: isOrangeJuice
-                ? const Color(0xFFE65100)
-                : theme.colorScheme.onSecondaryContainer,
-            size: 34,
-          ),
-          if (isOrangeJuice)
-            Positioned(
-              right: 9,
-              bottom: 9,
-              child: Container(
-                width: 16,
-                height: 16,
-                decoration: const BoxDecoration(
-                  color: Color(0xFFFF9800),
-                  shape: BoxShape.circle,
-                ),
-              ),
-            ),
-        ],
+      child: Center(
+        child: productEmoji == null
+            ? Icon(
+                Icons.inventory_2_outlined,
+                color: theme.colorScheme.onSecondaryContainer,
+                size: 34,
+              )
+            : Text(productEmoji, style: const TextStyle(fontSize: 34)),
       ),
     );
   }

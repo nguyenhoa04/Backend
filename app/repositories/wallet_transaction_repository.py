@@ -23,6 +23,15 @@ class WalletTransactionRepository:
         )
         return self.db.scalar(stmt)
 
+    def get_purchase_by_order_id(self, order_id: UUID) -> WalletTransaction | None:
+        stmt = select(WalletTransaction).where(
+            WalletTransaction.order_id == order_id,
+            WalletTransaction.transaction_type.in_(
+                (WalletTransactionType.PURCHASE, WalletTransactionType.DEBIT)
+            ),
+        )
+        return self.db.scalar(stmt)
+
     def get_by_idempotency_key(self, idempotency_key: str) -> WalletTransaction | None:
         stmt = select(WalletTransaction).where(WalletTransaction.idempotency_key == idempotency_key)
         return self.db.scalar(stmt)

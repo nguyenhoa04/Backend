@@ -104,7 +104,11 @@ For pilot/production, update at least:
 
 - `DATABASE_URL`
 - `SECRET_KEY`
-- `PI_SHARED_API_KEY`
+- cabinet-specific `DEVICE_CODE` and `DEVICE_KEY` on each Raspberry Pi
+
+Keep `ALLOW_LEGACY_SHARED_DEVICE_KEY=false` outside isolated legacy tests. See
+[`docs/API_AUTHORIZATION.md`](docs/API_AUTHORIZATION.md) for the complete role
+and ownership matrix.
 
 Then apply migrations:
 
@@ -118,7 +122,7 @@ Then apply migrations:
 .venv313/bin/uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Use `0.0.0.0` when you want a physical phone on the same Wi-Fi network to reach the backend at your LAN IP, for example `http://192.168.0.103:8000`.
+Use `0.0.0.0` when you want a physical phone on the same Wi-Fi network to reach the backend at your LAN IP, for example `http://192.168.0.105:8000`.
 
 ## Database Migrations
 
@@ -231,19 +235,10 @@ DEVICE_KEY=<cabinet-device-key> \
 scripts/demo_flow.sh
 ```
 
-Or with the shared demo key:
-
-```bash
-BASE_URL=http://127.0.0.1:8000 \
-CABINET_CODE=CAB-DEMO-001 \
-PI_SHARED_API_KEY=demo-pi-key \
-scripts/demo_flow.sh
-```
-
 For the Raspberry Pi demo flow with QR generation, session creation, device events, finalize-cart, order lookup, payment, and retry-safe idempotency handling:
 
 ```bash
-BASE_URL=http://192.168.0.103:8000 \
+BASE_URL=http://192.168.0.105:8000 \
 ./scripts/pi_demo_flow.sh
 ```
 
@@ -258,7 +253,7 @@ The script includes default demo values for:
 You can override any of them at runtime:
 
 ```bash
-BASE_URL=http://192.168.0.103:8000 \
+BASE_URL=http://192.168.0.105:8000 \
 DEVICE_KEY=demo-pi-key \
 RUN_ID=pi-demo-001 \
 ./scripts/pi_demo_flow.sh
@@ -379,8 +374,7 @@ Important:
 
 ## Known Limitations
 
-- Raspberry Pi can use a shared demo API key or cabinet-bound device credentials.
-- Preferred device auth for demo integration is `X-Device-Code` + `X-Device-Key`.
+- Raspberry Pi uses cabinet-bound `X-Device-Code` + `X-Device-Key` credentials.
 - Idempotency is currently applied to QR generation, session creation/finalize-cart, order creation, wallet top-up, payment/refund, and device-event ingestion.
 - There is no real payment gateway yet; only internal wallet payments exist.
 - Product catalog management is not implemented yet.

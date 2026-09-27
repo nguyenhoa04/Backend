@@ -7,6 +7,10 @@ class ApiEndpoints {
   static const String loginUser = '/users/login';
   static String getUserById(String userId) => '/users/$userId';
 
+  // ── Admin Users ──────────────────────────────────────────────
+  static const String adminUsers = '/admin/users';
+  static String adminUser(String userId) => '/admin/users/$userId';
+
   // ── Auth ─────────────────────────────────────────────────────
   static const String authRegister = '/auth/register';
   static const String authLogin = '/auth/login';
@@ -21,23 +25,26 @@ class ApiEndpoints {
   static String walletTransactions(String walletId) =>
       '/wallets/$walletId/transactions';
 
-  // ── QR Access ────────────────────────────────────────────────
-  static const String generateQrToken = '/qr-access/generate';
-  static const String validateQrToken = '/qr-access/validate';
-  static String getQrToken(String token) => '/qr-access/$token';
+  // ── Registration QR ─────────────────────────────────────────
   static const String validateRegistrationQr = '/registration-qr/validate';
 
   // ── Cabinets / Admin Refill ─────────────────────────────────
   static const String listCabinets = '/cabinets';
+  static String getCabinetInventoryByCode(String cabinetCode) =>
+      '/cabinets/code/$cabinetCode/inventory';
   static String getAdminCabinetInventory(String cabinetId) =>
       '/admin/cabinets/$cabinetId/inventory';
   static String refillAdminCabinet(String cabinetId) =>
       '/admin/cabinets/$cabinetId/refill';
   static String getAdminCabinetRefillLogs(String cabinetId) =>
       '/admin/cabinets/$cabinetId/refill-logs';
+  static const String adminInventoryMovements = '/admin/inventory-movements';
+
+  // ── Admin Products ──────────────────────────────────────────
+  static const String adminProducts = '/admin/products';
+  static String adminProduct(String productId) => '/admin/products/$productId';
 
   // ── Shopping Sessions ────────────────────────────────────────
-  static const String createSessionFromQr = '/sessions/from-qr';
   static const String openSession = '/sessions/open';
   static const String requestUnlock = '/sessions/request-unlock';
   static const String listSessions = '/sessions';
@@ -56,6 +63,7 @@ class ApiEndpoints {
       '/device-telemetry/cabinet-codes/$cabinetCode/latest';
   static String getLatestSessionTempCart(String sessionId) =>
       '/device-telemetry/sessions/$sessionId/temp-cart';
+  static const String pushSessionTempCart = '/device-telemetry/temp-cart';
 
   // ── Orders ───────────────────────────────────────────────────
   static const String listOrders = '/orders';
@@ -67,6 +75,8 @@ class ApiEndpoints {
 
   // ── Payments ─────────────────────────────────────────────────
   static String payOrder(String orderId) => '/payments/orders/$orderId/pay';
+  static String paymentAttempts(String orderId) =>
+      '/payments/orders/$orderId/attempts';
   static String refundOrder(String orderId) =>
       '/payments/orders/$orderId/refund';
 }

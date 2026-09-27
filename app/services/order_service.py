@@ -8,11 +8,13 @@ from app.core.config import settings
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.order import Order, OrderPaymentStatus, OrderStatus
 from app.models.order_item import OrderItem
+from app.models.inventory_movement import InventoryMovement
 from app.models.shopping_session import ShoppingSessionStatus
 from app.repositories.order_repository import OrderRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.order import OrderCreateFromCartRequest
+from app.services.cart_inventory_service import CartInventoryService
 from app.services.state_machine import ensure_session_can_create_order, transition_session
 
 
@@ -52,7 +54,12 @@ class OrderService:
         if existing_order:
             raise ConflictError("An order already exists for this shopping session.")
 
-        subtotal = sum(item.unit_price * item.quantity for item in payload.items)
+        resolved_items, inventory_reservations = CartInventoryService(self.db).resolve_order_items(
+            session.cabinet_id,
+            payload.items,
+        )
+
+        subtotal = sum(item.unit_price * item.quantity for item in resolved_items)
         subtotal = Decimal(subtotal)
         if payload.discount_amount > subtotal:
             raise BusinessValidationError("Discount amount cannot exceed subtotal amount.")
@@ -81,7 +88,7 @@ class OrderService:
                 quantity=item.quantity,
                 line_total=item.unit_price * item.quantity,
             )
-            for item in payload.items
+            for item in resolved_items
         ]
 
         transition_session(session, ShoppingSessionStatus.PENDING_CHECKOUT)
@@ -90,6 +97,28 @@ class OrderService:
         try:
             self.order_repository.create(order)
             self.db.add_all(order_items)
+            inventory_movements: list[InventoryMovement] = []
+            for inventory_item, quantity in inventory_reservations:
+                quantity_before = inventory_item.quantity
+                inventory_item.quantity -= quantity
+                self.db.add(inventory_item)
+                inventory_movements.append(
+                    InventoryMovement(
+                        cabinet_id=session.cabinet_id,
+                        cabinet_inventory_id=inventory_item.id,
+                        product_id=inventory_item.product_id,
+                        session_id=session.id,
+                        order_id=order.id,
+                        actor_user_id=session.user_id,
+                        movement_type="sale",
+                        quantity_delta=-quantity,
+                        quantity_before=quantity_before,
+                        quantity_after=inventory_item.quantity,
+                        reference_code=order.order_code,
+                        reason="Order finalized from shopping session.",
+                    )
+                )
+            self.db.add_all(inventory_movements)
             self.session_repository.update(session)
             self.db.commit()
             self.db.refresh(order)

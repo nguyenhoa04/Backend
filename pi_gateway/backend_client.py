@@ -77,19 +77,31 @@ class BackendClient:
             status="authorized",
         )
 
+    def get_active_session(self) -> SessionContext | None:
+        """Recover the cabinet session after the gateway process restarts."""
+        data = self._request("GET", "/device/current-session")
+        if not data:
+            return None
+
+        self._resolved_cabinet_id = data.get("cabinet_id") or self._resolved_cabinet_id
+        return SessionContext(
+            session_id=data["session_id"],
+            session_code=data["session_code"],
+            cabinet_id=data["cabinet_id"],
+            cabinet_code=data.get("cabinet_code") or self._settings.cabinet_code,
+            qr_token=None,
+            status=data["status"],
+        )
+
     def resolve_cabinet_id(self) -> str | None:
         if self._resolved_cabinet_id:
             return self._resolved_cabinet_id
 
-        data = self._request("GET", "/cabinets", params={"offset": 0, "limit": 100}, include_device_auth=False)
+        data = self._request("GET", "/device/cabinet")
         if not data:
             return None
-
-        for item in data.get("items", []):
-            if item.get("cabinet_code") == self._settings.cabinet_code or item.get("device_code") == self._settings.device_code:
-                self._resolved_cabinet_id = item["id"]
-                return self._resolved_cabinet_id
-        return None
+        self._resolved_cabinet_id = data["id"]
+        return self._resolved_cabinet_id
 
     def send_device_event(
         self,

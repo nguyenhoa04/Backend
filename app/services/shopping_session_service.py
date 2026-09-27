@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -18,12 +19,17 @@ from app.schemas.qr_access import QrAccessTokenValidateRequest
 from app.schemas.session import FinalizeCartRequest, ShoppingSessionCreate
 from app.schemas.order import OrderCreateFromCartRequest, OrderItemInput
 from app.services.device_event_service import DeviceEventService
+from app.services.cart_inventory_service import CartInventoryService
 from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
 from app.services.qr_access_service import QrAccessService
 from app.services.session_cart_snapshot_service import SessionCartSnapshotService
+from app.services.session_cart_service import SessionCartService
 from app.services.live_cache_service import LiveCacheService
 from app.services.state_machine import ensure_session_can_finalize
+
+
+logger = logging.getLogger(__name__)
 
 
 class ShoppingSessionService:
@@ -112,6 +118,10 @@ class ShoppingSessionService:
     def get_authorized_session_for_cabinet(self, cabinet_id: UUID) -> ShoppingSession | None:
         """Pi polling: lấy session AUTHORIZED đang chờ unlock cho cabinet này."""
         return self.session_repository.get_authorized_by_cabinet_id(cabinet_id)
+
+    def get_active_session_for_cabinet(self, cabinet_id: UUID) -> ShoppingSession | None:
+        """Return the cabinet session that a restarted gateway must recover."""
+        return self.session_repository.get_active_by_cabinet_id(cabinet_id)
 
     def open_cabinet_mock(self, *, cabinet_code: str, user_id: UUID) -> ShoppingSession:
         cabinet = self.cabinet_repository.get_by_code(cabinet_code)
@@ -218,15 +228,25 @@ class ShoppingSessionService:
         if device_cabinet_id and session.cabinet_id != device_cabinet_id:
             raise ConflictError("Shopping session does not belong to the authenticated device cabinet.")
         self.validate_finalize_cart_request(session, payload)
+        payload = CartInventoryService(self.db).normalize_finalize_request(session.cabinet_id, payload)
         self.cart_snapshot_service.create_from_finalize_cart(session_id, payload, source=payload.source or "pi")
         order = self.create_order_from_cart(session_id, payload, idempotency_key=idempotency_key)
+        SessionCartService(self.db).mark_finalized(session_id)
+        self.db.commit()
 
         if settings.AUTO_PAY_ON_FINALIZE:
-            order, _, _ = self.payment_service.complete_wallet_payment(
-                order_id=order.id,
-                description=f"Auto payment for order {order.order_code}",
-                idempotency_key=f"auto-pay-{order.id}",
-            )
+            try:
+                order, _, _ = self.payment_service.complete_wallet_payment(
+                    order_id=order.id,
+                    description=f"Auto payment for order {order.order_code}",
+                    idempotency_key=f"auto-pay-{order.id}",
+                )
+            except (BusinessValidationError, ConflictError, NotFoundError) as exc:
+                # Cart finalization is authoritative. A payment problem must not
+                # make the cabinet retry finalization or duplicate the order.
+                self.db.rollback()
+                logger.warning("Automatic payment deferred for order %s: %s", order.id, exc)
+                order = self.payment_service.order_repository.get_by_id(order.id)
 
         session = self.get_session_by_id(session_id)
         return order, session

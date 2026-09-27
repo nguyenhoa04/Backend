@@ -109,6 +109,7 @@ def test_validate_qr_token_success(client, cabinet_factory):
     response = client.post(
         "/api/v1/qr-access/validate",
         json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers={"Authorization": f"Bearer {create_access_token(user['id'])}"},
     )
 
     assert response.status_code == 200
@@ -132,6 +133,7 @@ def test_expired_token_should_fail(client, cabinet_factory, db_session):
     response = client.post(
         "/api/v1/qr-access/validate",
         json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers={"Authorization": f"Bearer {create_access_token(user['id'])}"},
     )
 
     assert response.status_code == 400
@@ -154,6 +156,7 @@ def test_used_token_should_fail(client, cabinet_factory, device_headers):
     response = client.post(
         "/api/v1/qr-access/validate",
         json={"token": token_data["token"], "cabinet_code": cabinet.cabinet_code},
+        headers={"Authorization": f"Bearer {create_access_token(user['id'])}"},
     )
 
     assert response.status_code == 400

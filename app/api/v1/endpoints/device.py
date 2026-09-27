@@ -4,11 +4,61 @@ from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import CurrentDeviceCabinetDep, DBSessionDep
 from app.schemas.common import ErrorEnvelopeResponse
-from app.schemas.session import PendingUnlockResponse
+from app.schemas.cabinet import CabinetResponse
+from app.schemas.session import DeviceCurrentSessionResponse, PendingUnlockResponse
 from app.services.shopping_session_service import ShoppingSessionService
 
 
 router = APIRouter()
+
+
+@router.get(
+    "/current-session",
+    response_model=DeviceCurrentSessionResponse | None,
+    summary="Get the authenticated cabinet's current session",
+    description="Allow a Raspberry Pi gateway to recover its session context after a restart.",
+    responses={401: {"model": ErrorEnvelopeResponse}},
+)
+def get_device_current_session(
+    db: DBSessionDep,
+    device_cabinet: CurrentDeviceCabinetDep,
+) -> DeviceCurrentSessionResponse | None:
+    if device_cabinet is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Device cabinet authentication required.",
+        )
+
+    session = ShoppingSessionService(db).get_active_session_for_cabinet(device_cabinet.id)
+    if session is None:
+        return None
+
+    cabinet = session.cabinet
+    return DeviceCurrentSessionResponse(
+        session_id=session.id,
+        session_code=session.session_code,
+        user_id=UUID(str(session.user_id)),
+        cabinet_id=session.cabinet_id,
+        cabinet_code=cabinet.cabinet_code if cabinet else device_cabinet.cabinet_code,
+        status=session.status,
+    )
+
+
+@router.get(
+    "/cabinet",
+    response_model=CabinetResponse,
+    summary="Get authenticated device cabinet",
+    responses={401: {"model": ErrorEnvelopeResponse}},
+)
+def get_device_cabinet(
+    device_cabinet: CurrentDeviceCabinetDep,
+) -> CabinetResponse:
+    if device_cabinet is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Cabinet-bound device authentication required.",
+        )
+    return device_cabinet
 
 
 @router.get(

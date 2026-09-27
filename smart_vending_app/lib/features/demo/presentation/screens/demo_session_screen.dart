@@ -9,6 +9,7 @@ import 'package:smart_vending_app/features/demo/data/models/demo_product.dart';
 import 'package:smart_vending_app/shared/widgets/app_empty_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
 import 'package:smart_vending_app/shared/widgets/app_loading.dart';
+import 'package:smart_vending_app/shared/presentation/product_visuals.dart';
 
 class DemoSessionScreen extends ConsumerStatefulWidget {
   const DemoSessionScreen({super.key});
@@ -339,12 +340,17 @@ class _CatalogCard extends StatelessWidget {
               width: 52,
               height: 52,
               decoration: BoxDecoration(
-                color: theme.colorScheme.primary.withValues(alpha: 0.1),
+                color: ProductVisuals.backgroundForSku(
+                  product.sku,
+                  theme.colorScheme.primary.withValues(alpha: 0.1),
+                ),
                 borderRadius: BorderRadius.circular(16),
               ),
-              child: Icon(
-                Icons.inventory_2_outlined,
-                color: theme.colorScheme.primary,
+              child: Center(
+                child: Text(
+                  ProductVisuals.productEmojiForSku(product.sku) ?? '📦',
+                  style: const TextStyle(fontSize: 30),
+                ),
               ),
             ),
             const SizedBox(width: 14),
@@ -419,6 +425,23 @@ class _CartItemTile extends StatelessWidget {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Container(
+                width: 44,
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: ProductVisuals.backgroundForSku(
+                    item.product.sku,
+                    theme.colorScheme.surfaceContainerHighest,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  ProductVisuals.productEmojiForSku(item.product.sku) ?? '📦',
+                  style: const TextStyle(fontSize: 25),
+                ),
+              ),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -431,7 +454,7 @@ class _CartItemTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${item.product.sku} • Qty ${item.quantity}',
+                      '${item.product.sku} • ${item.quantity} ${item.product.unitLabel}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),

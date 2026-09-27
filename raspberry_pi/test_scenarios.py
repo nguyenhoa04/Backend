@@ -62,54 +62,54 @@ runner = TestRunner()
 
 
 # ─────────────────────────────────────────────
-# Scenario 1 — Pick up 1 Orange Juice
+# Scenario 1 — Pick up 1 Ovaltine
 # ─────────────────────────────────────────────
-print("\n── Scenario 1: Pick 1 Orange Juice (Δ = −350 g) ──")
+print("\n── Scenario 1: Pick 1 Ovaltine (Δ = −183 g) ──")
 cart, snap = make_cart()
-ev = DeltaEvent(1000.0, 650.0)
+ev = DeltaEvent(1000.0, 817.0)
 r = engine.process(ev, snap)
 runner.check("direction == PICKUP",          r.direction == "PICKUP")
-runner.check("product is OJ-330",            r.product and r.product.sku == "OJ-330")
+runner.check("product is ovaltine",          r.product and r.product.sku == "ovaltine")
 runner.check("quantity == 1",                r.quantity == 1)
 runner.check("confidence is HIGH or LOW",    r.confidence in (Confidence.HIGH, Confidence.LOW))
 runner.check("is_actionable == True",        r.is_actionable)
 
 
 # ─────────────────────────────────────────────
-# Scenario 2 — Pick up 2 Orange Juice at once
+# Scenario 2 — Pick up 2 Ovaltine at once
 # ─────────────────────────────────────────────
-print("\n── Scenario 2: Pick 2 Orange Juice at once (Δ = −700 g) ──")
+print("\n── Scenario 2: Pick 2 Ovaltine at once (Δ = −366 g) ──")
 cart, snap = make_cart()
-ev = DeltaEvent(1000.0, 300.0)
+ev = DeltaEvent(1000.0, 634.0)
 r = engine.process(ev, snap)
 runner.check("direction == PICKUP",  r.direction == "PICKUP")
-runner.check("product is OJ-330",   r.product and r.product.sku == "OJ-330")
+runner.check("product is ovaltine", r.product and r.product.sku == "ovaltine")
 runner.check("quantity == 2",        r.quantity == 2)
 runner.check("is_actionable",        r.is_actionable)
 
 
 # ─────────────────────────────────────────────
-# Scenario 3 — Put back 1 OJ that IS in cart
+# Scenario 3 — Put back 1 Ovaltine that IS in cart
 # ─────────────────────────────────────────────
-print("\n── Scenario 3: Put-back 1 OJ (was in cart) (Δ = +350 g) ──")
-cart, snap = make_cart(("OJ-330", 1))
-ev = DeltaEvent(650.0, 1000.0)
+print("\n── Scenario 3: Put-back 1 Ovaltine (was in cart) (Δ = +183 g) ──")
+cart, snap = make_cart(("ovaltine", 1))
+ev = DeltaEvent(817.0, 1000.0)
 r = engine.process(ev, snap)
 runner.check("direction == PUTBACK",  r.direction == "PUTBACK")
-runner.check("product is OJ-330",    r.product and r.product.sku == "OJ-330")
+runner.check("product is ovaltine", r.product and r.product.sku == "ovaltine")
 runner.check("quantity == 1",         r.quantity == 1)
 runner.check("is_actionable",         r.is_actionable)
 
 
 # ─────────────────────────────────────────────
-# Scenario 4 — Pick Sandwich
+# Scenario 4 — Pick Milo
 # ─────────────────────────────────────────────
-print("\n── Scenario 4: Pick 1 Sandwich (Δ = −200 g) ──")
+print("\n── Scenario 4: Pick 1 Milo (Δ = −110 g) ──")
 cart, snap = make_cart()
-ev = DeltaEvent(1000.0, 800.0)
+ev = DeltaEvent(1000.0, 890.0)
 r = engine.process(ev, snap)
 runner.check("direction == PICKUP",    r.direction == "PICKUP")
-runner.check("product is SW-200",     r.product and r.product.sku == "SW-200")
+runner.check("product is milo",       r.product and r.product.sku == "milo")
 runner.check("quantity == 1",          r.quantity == 1)
 
 
@@ -126,9 +126,9 @@ runner.check("is_actionable == False (UNCERTAIN)", not r.is_actionable)
 # ─────────────────────────────────────────────
 # Scenario 6 — Put back item NEVER in cart
 # ─────────────────────────────────────────────
-print("\n── Scenario 6: Put-back Water Bottle — NOT in cart (Δ = +520 g) ──")
-cart, snap = make_cart(("OJ-330", 1))   # only OJ in cart
-ev = DeltaEvent(650.0, 1170.0)
+print("\n── Scenario 6: Put-back Vinamilk Chocolate — NOT in cart (Δ = +188 g) ──")
+cart, snap = make_cart(("milo", 1))
+ev = DeltaEvent(890.0, 1078.0)
 r = engine.process(ev, snap)
 runner.check("is_actionable == False (not in cart)", not r.is_actionable)
 
@@ -147,27 +147,27 @@ runner.check("confidence is UNCERTAIN",           r.confidence == Confidence.UNC
 # ─────────────────────────────────────────────
 # Scenario 8 — Cart mutation integration
 # ─────────────────────────────────────────────
-print("\n── Scenario 8: Integration — pick OJ, pick SW, put-back OJ ──")
+print("\n── Scenario 8: Integration — pick Ovaltine, pick Milo, put-back Ovaltine ──")
 from product_catalog import get_by_sku
 
 cart = TempCart()
-oj = get_by_sku("OJ-330")
-sw = get_by_sku("SW-200")
+ovaltine = get_by_sku("ovaltine")
+milo = get_by_sku("milo")
 
-# Pick OJ
-r1 = engine.process(DeltaEvent(1000.0, 650.0), cart.items_snapshot())
+# Pick Ovaltine
+r1 = engine.process(DeltaEvent(1000.0, 817.0), cart.items_snapshot())
 if r1.is_actionable: cart.add(r1.product, r1.quantity)
 
-# Pick SW
-r2 = engine.process(DeltaEvent(650.0, 450.0), cart.items_snapshot())
+# Pick Milo
+r2 = engine.process(DeltaEvent(817.0, 707.0), cart.items_snapshot())
 if r2.is_actionable: cart.add(r2.product, r2.quantity)
 
-# Put-back OJ
-r3 = engine.process(DeltaEvent(450.0, 800.0), cart.items_snapshot())
+# Put-back Ovaltine
+r3 = engine.process(DeltaEvent(707.0, 890.0), cart.items_snapshot())
 if r3.is_actionable: cart.remove(r3.product.sku, r3.quantity)
 
-runner.check("OJ not in final cart",   not cart.has("OJ-330"))
-runner.check("SW in final cart (×1)",   cart.quantity_of("SW-200") == 1)
+runner.check("Ovaltine not in final cart", not cart.has("ovaltine"))
+runner.check("Milo in final cart (×1)", cart.quantity_of("milo") == 1)
 
 cart.print_receipt()
 
@@ -177,9 +177,9 @@ cart.print_receipt()
 # ─────────────────────────────────────────────
 print("\n── Scenario 9: TempCart remove until empty ──")
 cart2 = TempCart()
-cart2.add(oj, 1)
-cart2.remove("OJ-330", 1)
-runner.check("Cart empty after removing last OJ", cart2.is_empty())
+cart2.add(ovaltine, 1)
+cart2.remove("ovaltine", 1)
+runner.check("Cart empty after removing last Ovaltine", cart2.is_empty())
 
 
 # ─────────────────────────────────────────────
@@ -187,11 +187,11 @@ runner.check("Cart empty after removing last OJ", cart2.is_empty())
 # ─────────────────────────────────────────────
 print("\n── Scenario 10: to_payload structure ──")
 cart3 = TempCart()
-cart3.add(oj, 2)
+cart3.add(ovaltine, 2)
 payload = cart3.to_payload("sess-123")
 runner.check("payload has session_id", payload["session_id"] == "sess-123")
 runner.check("payload has items list", isinstance(payload["items"], list))
-runner.check("first item has sku",     payload["items"][0]["sku"] == "OJ-330")
+runner.check("first item has sku",     payload["items"][0]["sku"] == "ovaltine")
 runner.check("first item qty == 2",    payload["items"][0]["quantity"] == 2)
 runner.check("source field present",   payload["source"] == "raspberry_pi_weight")
 

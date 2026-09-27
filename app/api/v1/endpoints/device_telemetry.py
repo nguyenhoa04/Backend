@@ -2,7 +2,8 @@ from uuid import UUID
 
 from fastapi import APIRouter, HTTPException, Query, status
 
-from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, DBSessionDep
+from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, CurrentUserDep, DBSessionDep
+from app.api.authorization import ensure_owner_or_staff
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse, MessageResponse
 from app.schemas.device_telemetry import (
@@ -17,10 +18,13 @@ from app.schemas.temp_cart_telemetry import (
 )
 from app.repositories.session_repository import SessionRepository
 from app.services.cabinet_service import CabinetService
+from app.services.cart_inventory_service import CartInventoryService
 from app.services.device_telemetry_store import device_telemetry_store
 from app.services.device_telemetry_service import DeviceTelemetryService
 from app.services.live_cache_service import LiveCacheService
 from app.services.session_cart_snapshot_service import SessionCartSnapshotService
+from app.services.session_cart_realtime import session_cart_realtime
+from app.services.session_cart_service import SessionCartService
 from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
 
 
@@ -116,7 +120,7 @@ def post_weight(
         404: {"model": ErrorEnvelopeResponse},
     },
 )
-def post_temp_cart(
+async def post_temp_cart(
     payload: TempCartTelemetryRequest,
     db: DBSessionDep,
     device_cabinet: CurrentDeviceCabinetDep,
@@ -140,8 +144,12 @@ def post_temp_cart(
         )
 
     try:
+        payload = CartInventoryService(db).normalize_temp_cart(device_cabinet.id, payload)
         SessionCartSnapshotService(db).create_from_temp_cart(payload, source="pi")
+        SessionCartService(db).upsert_from_temp_cart(payload, source="pi")
         db.commit()
+    except BusinessValidationError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ConflictError as exc:
@@ -149,6 +157,7 @@ def post_temp_cart(
 
     latest = temp_cart_telemetry_store.upsert(payload)
     LiveCacheService().set_latest_temp_cart(payload.session_id, latest)
+    await session_cart_realtime.broadcast(latest)
     return MessageResponse(message="Temporary cart accepted.")
 
 
@@ -213,7 +222,10 @@ def list_raw_telemetry_for_device(
     description="Return the latest in-memory telemetry snapshot for a cabinet together with an estimated item match based on raw weight.",
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
-def get_latest_cabinet_telemetry(cabinet_id: UUID) -> LatestCabinetTelemetryResponse:
+def get_latest_cabinet_telemetry(
+    cabinet_id: UUID,
+    _: CurrentUserDep,
+) -> LatestCabinetTelemetryResponse:
     snapshot = device_telemetry_store.get_latest(cabinet_id)
     if snapshot is None:
         raise HTTPException(
@@ -233,6 +245,7 @@ def get_latest_cabinet_telemetry(cabinet_id: UUID) -> LatestCabinetTelemetryResp
 def get_latest_cabinet_telemetry_by_code(
     cabinet_code: str,
     db: DBSessionDep,
+    _: CurrentUserDep,
 ) -> LatestCabinetTelemetryResponse:
     cabinet = CabinetService(db).cabinet_repository.get_by_code(cabinet_code)
     if cabinet is None:
@@ -257,8 +270,25 @@ def get_latest_cabinet_telemetry_by_code(
     description="Return the latest in-memory temporary cart snapshot pushed from Raspberry Pi for the session.",
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
-def get_latest_temp_cart_for_session(session_id: UUID) -> TempCartTelemetryResponse:
+def get_latest_temp_cart_for_session(
+    session_id: UUID,
+    db: DBSessionDep,
+    current_user: CurrentUserDep,
+) -> TempCartTelemetryResponse:
+    session = SessionRepository(db).get_by_id(session_id)
+    if session is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail="Shopping session not found.",
+        )
+    ensure_owner_or_staff(
+        owner_id=session.user_id,
+        current_user=current_user,
+        resource_name="shopping cart",
+    )
     snapshot = temp_cart_telemetry_store.get_latest(session_id)
+    if snapshot is None:
+        snapshot = SessionCartService(db).get_response(session_id)
     if snapshot is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

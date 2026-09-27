@@ -59,6 +59,8 @@ class ShoppingSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     order = relationship("Order", back_populates="shopping_session", uselist=False)
     device_events = relationship("DeviceEvent", back_populates="shopping_session")
     cart_snapshots = relationship("SessionCartSnapshot", back_populates="shopping_session")
+    cart = relationship("SessionCart", back_populates="shopping_session", uselist=False, cascade="all, delete-orphan")
+    inventory_movements = relationship("InventoryMovement", back_populates="shopping_session")
 
     @property
     def cabinet_code(self) -> str | None:

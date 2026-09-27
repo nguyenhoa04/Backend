@@ -53,15 +53,6 @@ DEVICE_KEY=<cabinet-device-key> \
 scripts/demo_flow.sh
 ```
 
-If you want to use the shared demo key instead:
-
-```bash
-BASE_URL=http://127.0.0.1:8000 \
-CABINET_CODE=CAB-DEMO-001 \
-PI_SHARED_API_KEY=demo-pi-key \
-scripts/demo_flow.sh
-```
-
 ## What the Script Does
 
 1. creates a user

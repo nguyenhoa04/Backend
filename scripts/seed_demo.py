@@ -1,13 +1,15 @@
-from decimal import Decimal
-
+from app.core.demo_product_catalog import DEMO_PRODUCTS, RETIRED_PRODUCT_SKUS
 from app.core.security import hash_secret
 from app.core.config import settings
 from app.db import base as _db_base  # noqa: F401
 from app.db.session import SessionLocal
 from app.models.cabinet import Cabinet, CabinetStatus
 from app.models.cabinet_inventory import CabinetInventory
+from app.models.inventory_movement import InventoryMovement
+from app.models.product import Product
 from app.models.user import User, UserRole
 from app.repositories.cabinet_repository import CabinetRepository
+from app.repositories.product_repository import ProductRepository
 from app.repositories.user_repository import UserRepository
 from app.repositories.wallet_repository import WalletRepository
 from app.services.user_service import UserService
@@ -114,33 +116,94 @@ def ensure_admin_user(email: str, phone_number: str, password: str):
         db.close()
 
 
-def ensure_demo_inventory(cabinet_code: str) -> CabinetInventory:
+def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
     db = SessionLocal()
     try:
         cabinet_repository = CabinetRepository(db)
+        product_repository = ProductRepository(db)
         cabinet = cabinet_repository.get_by_code(cabinet_code)
         if not cabinet:
             raise RuntimeError(f"Cabinet not found: {cabinet_code}")
 
-        item = (
-            db.query(CabinetInventory)
-            .filter(
-                CabinetInventory.cabinet_id == cabinet.id,
-                CabinetInventory.sku == "OJ-330",
-            )
-            .one_or_none()
-        )
-        if not item:
-            item = CabinetInventory(cabinet_id=cabinet.id, sku="OJ-330")
+        existing_items = {
+            item.sku.strip().lower(): item
+            for item in db.query(CabinetInventory)
+            .filter(CabinetInventory.cabinet_id == cabinet.id)
+            .all()
+        }
+        demo_skus = {product["sku"] for product in DEMO_PRODUCTS}
+        demo_ai_classes = {product["ai_class"] for product in DEMO_PRODUCTS}
+        for sku, item in existing_items.items():
+            if sku not in demo_skus:
+                db.delete(item)
 
-        item.product_name = "Orange Juice 330ml"
-        item.unit_price = Decimal("15000.00")
-        item.unit_weight_grams = 330.0
-        item.quantity = 10
-        db.add(item)
+        for retired_product in (
+            db.query(Product).filter(Product.sku.in_(RETIRED_PRODUCT_SKUS)).all()
+        ):
+            retired_product.is_active = False
+            if retired_product.ai_class in demo_ai_classes:
+                retired_product.ai_class = None
+            db.add(retired_product)
+
+        seeded_items: list[CabinetInventory] = []
+        for product in DEMO_PRODUCTS:
+            product_model = product_repository.get_by_sku(product["sku"])
+            if product_model is None:
+                product_model = Product(
+                    sku=product["sku"],
+                    name=product["name"],
+                    ai_class=product["ai_class"],
+                    unit=product["unit"],
+                    unit_price=product["unit_price"],
+                    unit_weight_grams=product["unit_weight_grams"],
+                    is_active=True,
+                )
+                product_repository.create(product_model)
+            else:
+                product_model.name = product["name"]
+                product_model.ai_class = product["ai_class"]
+                product_model.unit = product["unit"]
+                product_model.unit_price = product["unit_price"]
+                product_model.unit_weight_grams = product["unit_weight_grams"]
+                product_model.is_active = True
+                db.add(product_model)
+
+            item = existing_items.get(product["sku"])
+            is_new = item is None
+            if item is None:
+                item = CabinetInventory(
+                    cabinet_id=cabinet.id,
+                    product_id=product_model.id,
+                    sku=product_model.sku,
+                )
+            quantity_before = item.quantity if not is_new else 0
+            item.product_id = product_model.id
+            item.product_name = product_model.name
+            item.unit_price = product_model.unit_price
+            item.unit_weight_grams = product_model.unit_weight_grams
+            item.quantity = 10
+            db.add(item)
+            db.flush()
+            if is_new:
+                db.add(
+                    InventoryMovement(
+                        cabinet_id=cabinet.id,
+                        cabinet_inventory_id=item.id,
+                        product_id=product_model.id,
+                        movement_type="opening_balance",
+                        quantity_delta=item.quantity - quantity_before,
+                        quantity_before=quantity_before,
+                        quantity_after=item.quantity,
+                        reference_code="seed_demo",
+                        reason="Initial demo inventory.",
+                    )
+                )
+            seeded_items.append(item)
+
         db.commit()
-        db.refresh(item)
-        return item
+        for item in seeded_items:
+            db.refresh(item)
+        return seeded_items
     finally:
         db.close()
 
@@ -161,7 +224,10 @@ def main() -> None:
         phone_number="0908888888",
         password="AdminPass123",
     )
-    demo_inventory_item = ensure_demo_inventory("CAB-DEMO-001")
+    demo_inventory = {
+        cabinet_code: ensure_demo_inventory(cabinet_code)
+        for cabinet_code in ("CAB-DEMO-001", "CAB-DEMO-002")
+    }
 
     print("Demo seed complete.")
     print(f"User ID: {user.id}")
@@ -170,15 +236,17 @@ def main() -> None:
     print(f"Admin User ID: {admin_user.id}")
     print(f"Admin Email: {admin_user.email}")
     print("Admin Password: AdminPass123")
-    print(f"Device API Key: {settings.PI_SHARED_API_KEY}")
-    print(
-        "Demo Inventory: "
-        f"CAB-DEMO-001 {demo_inventory_item.sku} "
-        f"{demo_inventory_item.product_name} "
-        f"price={demo_inventory_item.unit_price} "
-        f"unit_weight={demo_inventory_item.unit_weight_grams}g "
-        f"quantity={demo_inventory_item.quantity}"
-    )
+    if settings.ALLOW_LEGACY_SHARED_DEVICE_KEY:
+        print(f"Legacy shared device API key: {settings.PI_SHARED_API_KEY}")
+    print("Demo product inventory:")
+    for cabinet_code, items in demo_inventory.items():
+        print(f"  {cabinet_code}:")
+        for item in items:
+            print(
+                f"    - {item.sku}: {item.product_name}, "
+                f"price={item.unit_price}, "
+                f"unit_weight={item.unit_weight_grams}g, quantity={item.quantity}"
+            )
     print("Cabinets:")
     for cabinet, raw_device_key in cabinets:
         print(f"  - {cabinet.cabinet_code}: {cabinet.name}")

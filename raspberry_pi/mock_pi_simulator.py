@@ -61,17 +61,18 @@ DEFAULT_CABINET  = "CAB-DEMO-001"
 
 # Device metadata the Pi would report
 PI_DEVICE_TYPE = "raspberry_pi"
+_ACCESS_TOKEN: str | None = None
 
 # ─────────────────────────────────────────────
 # Mock product catalog (mirrors product_catalog.py)
 # ─────────────────────────────────────────────
 
 PRODUCTS: list[dict] = [
-    {"sku": "OJ-330",  "name": "Orange Juice 330ml", "unit_price": 25_000, "unit_weight_grams": 350},
-    {"sku": "SW-200",  "name": "Sandwich",            "unit_price": 35_000, "unit_weight_grams": 200},
-    {"sku": "WB-500",  "name": "Water Bottle 500ml",  "unit_price": 10_000, "unit_weight_grams": 520},
-    {"sku": "YG-150",  "name": "Yogurt 150g",         "unit_price": 15_000, "unit_weight_grams": 165},
-    {"sku": "CB-50",   "name": "Chocolate Bar 50g",   "unit_price": 20_000, "unit_weight_grams": 55},
+    {"sku": "milo",                "ai_class": "milo",                "name": "Milo",                "unit_price": 12_000, "unit_weight_grams": 110},
+    {"sku": "th_milk",             "ai_class": "th_milk",             "name": "TH Milk",             "unit_price": 12_000, "unit_weight_grams": 113},
+    {"sku": "ovaltine",            "ai_class": "ovaltine",            "name": "Ovaltine",            "unit_price": 12_000, "unit_weight_grams": 183},
+    {"sku": "vinamilk_chocolate",  "ai_class": "vinamilk_chocolate",  "name": "Vinamilk Chocolate",  "unit_price": 12_000, "unit_weight_grams": 188},
+    {"sku": "vinamilk_less_sugar", "ai_class": "vinamilk_less_sugar", "name": "Vinamilk Less Sugar", "unit_price": 12_000, "unit_weight_grams": 187},
 ]
 
 
@@ -97,8 +98,26 @@ def _pi_headers(cabinet_code: str) -> dict[str, str]:
     }
 
 
+def _user_headers() -> dict[str, str]:
+    headers = {"Content-Type": "application/json"}
+    if _ACCESS_TOKEN:
+        headers["Authorization"] = f"Bearer {_ACCESS_TOKEN}"
+    return headers
+
+
+def _request_headers(*, use_pi_auth: bool, cabinet_code: str, path: str) -> dict[str, str]:
+    headers = _pi_headers(cabinet_code) if use_pi_auth else _user_headers()
+    normalized_path = path.strip("/").replace("/", "-") or "root"
+    headers["Idempotency-Key"] = f"mock-{normalized_path}-{time.time_ns()}"
+    return headers
+
+
 def _post(path: str, body: dict, *, use_pi_auth: bool = False, cabinet_code: str = DEFAULT_CABINET) -> dict:
-    headers = _pi_headers(cabinet_code) if use_pi_auth else {"Content-Type": "application/json"}
+    headers = _request_headers(
+        use_pi_auth=use_pi_auth,
+        cabinet_code=cabinet_code,
+        path=path,
+    )
     if _USE_REQUESTS:
         r = _http_lib.post(f"{BASE_URL}{path}", json=body, headers=headers, timeout=10)
         ok_response = r.ok
@@ -120,13 +139,22 @@ def _post_raw(
     cabinet_code: str = DEFAULT_CABINET,
 ) -> tuple[dict, int]:
     """Like _post but returns (json, status_code) without raising on 4xx."""
-    headers = _pi_headers(cabinet_code) if use_pi_auth else {"Content-Type": "application/json"}
+    headers = _request_headers(
+        use_pi_auth=use_pi_auth,
+        cabinet_code=cabinet_code,
+        path=path,
+    )
     r = _http_lib.post(f"{BASE_URL}{path}", json=body, headers=headers, timeout=10)
     return r.json(), r.status_code
 
 
 def _get(path: str, params: dict | None = None) -> dict:
-    r = _http_lib.get(f"{BASE_URL}{path}", params=params, timeout=10)
+    r = _http_lib.get(
+        f"{BASE_URL}{path}",
+        params=params,
+        headers=_user_headers(),
+        timeout=10,
+    )
     ok_response = r.ok if _USE_REQUESTS else r.is_success
     if not ok_response:
         raise RuntimeError(f"GET {path} → {r.status_code}: {r.text[:300]}")
@@ -134,13 +162,14 @@ def _get(path: str, params: dict | None = None) -> dict:
 
 
 def _find_active_session(user_id: str) -> dict | None:
-    """Return the first non-terminal session for this user, or None."""
-    data = _get("/sessions", {"limit": 50})
-    for s in data.get("items", []):
-        if (s.get("user_id") == user_id
-                and s.get("status") not in ("completed", "cancelled", "failed")):
-            return s
-    return None
+    """Return the authenticated user's current non-terminal session."""
+    data = _get("/sessions/me/current")
+    session = data.get("session")
+    if not session or session.get("user_id") != user_id:
+        return None
+    if session.get("status") in ("completed", "cancelled", "failed"):
+        return None
+    return session
 
 
 # ─────────────────────────────────────────────
@@ -192,6 +221,18 @@ class TempCart:
                 "sku": v["sku"],
                 "name": v["name"],
                 "unit_price": str(v["unit_price"]),
+                "quantity": v["quantity"],
+            }
+            for v in self._items.values()
+        ]
+
+    def to_telemetry_items(self) -> list[dict]:
+        return [
+            {
+                "sku": v["sku"],
+                "name": v["name"],
+                "unit_price": v["unit_price"],
+                "unit_weight_grams": v["unit_weight_grams"],
                 "quantity": v["quantity"],
             }
             for v in self._items.values()
@@ -250,8 +291,11 @@ def pause(secs: float = 2.0, msg: str = "") -> None:
 # ─────────────────────────────────────────────
 
 def do_login(email: str, password: str) -> dict:
+    global _ACCESS_TOKEN
     step(1, f"Logging in as {email} …")
-    user = _post("/users/login", {"email": email, "password": password})
+    login = _post("/auth/login", {"email": email, "password": password})
+    _ACCESS_TOKEN = login["access_token"]
+    user = login["user"]
     ok(f"Logged in  →  user_id={user['id']}")
     return user
 
@@ -324,7 +368,7 @@ def do_create_session(token: str | None, cabinet_code: str, user_id: str) -> dic
         warn("User already has an active session — reusing it for this demo run")
         existing = _find_active_session(user_id)
         if not existing:
-            raise RuntimeError("Could not find the existing active session via GET /sessions")
+            raise RuntimeError("Could not find the existing active session via GET /sessions/me/current")
         ok(f"Reusing session: {existing['session_code']}  (status: {existing['status'].upper()})")
         info(session_status_line(existing))
         return existing
@@ -360,11 +404,32 @@ def do_device_event(
     ok(f"Device event sent: {c(event_type, 'cyan')}" + (f"  ({label})" if label else ""))
 
 
-def do_interactive_shopping(cart: TempCart, auto: bool) -> None:
+def do_push_temp_cart(session: dict, cart: TempCart, cabinet_code: str) -> None:
+    items = cart.to_telemetry_items()
+    _post(
+        "/device-telemetry/temp-cart",
+        {
+            "session_id": session["id"],
+            "snapshot_version": f"mock-{time.time_ns()}",
+            "total_quantity": sum(item["quantity"] for item in items),
+            "items": items,
+        },
+        use_pi_auth=True,
+        cabinet_code=cabinet_code,
+    )
+    info("Live cart snapshot sent to backend")
+
+
+def do_interactive_shopping(
+    session: dict,
+    cart: TempCart,
+    auto: bool,
+    cabinet_code: str,
+) -> None:
     """Interactive pick/put-back loop or canned scenario in auto mode."""
 
     if auto:
-        _run_auto_scenario(cart)
+        _run_auto_scenario(session, cart, cabinet_code)
         return
 
     print(f"""
@@ -410,6 +475,7 @@ def do_interactive_shopping(cart: TempCart, auto: bool) -> None:
                 if 0 <= idx < len(PRODUCTS):
                     product = PRODUCTS[idx]
                     cart.add(product, qty)
+                    do_push_temp_cart(session, cart, cabinet_code)
                     ok(f"Picked up {c(product['name'], 'green')} ×{qty}")
                     info(f"Cart total: {cart.total():,} VND")
                 else:
@@ -424,6 +490,7 @@ def do_interactive_shopping(cart: TempCart, auto: bool) -> None:
                 if 0 <= idx < len(PRODUCTS):
                     sku = PRODUCTS[idx]["sku"]
                     if cart.remove(sku, qty):
+                        do_push_temp_cart(session, cart, cabinet_code)
                         ok(f"Put back {c(PRODUCTS[idx]['name'], 'yellow')} ×{qty}")
                         info(f"Cart total: {cart.total():,} VND")
                     else:
@@ -437,13 +504,13 @@ def do_interactive_shopping(cart: TempCart, auto: bool) -> None:
             warn("Unknown command. Type 'done' to checkout or 'quit' to cancel.")
 
 
-def _run_auto_scenario(cart: TempCart) -> None:
-    """Canned 3-step scenario for quick demo."""
+def _run_auto_scenario(session: dict, cart: TempCart, cabinet_code: str) -> None:
+    """Run a product TAKE/RETURN scenario and publish every live cart state."""
     scenarios = [
-        ("pick",   "OJ-330",  1),
-        ("pick",   "SW-200",  1),
-        ("pick",   "OJ-330",  1),
-        ("putback","OJ-330",  1),   # put one OJ back
+        ("pick", "milo", 1),
+        ("pick", "ovaltine", 1),
+        ("pick", "vinamilk_chocolate", 1),
+        ("putback", "ovaltine", 1),
     ]
 
     print(c("\n[AUTO MODE] Running canned scenario:", "cyan"))
@@ -456,6 +523,7 @@ def _run_auto_scenario(cart: TempCart) -> None:
         else:
             cart.remove(sku, qty)
             warn(f"AUTO: Put back {c(product['name'], 'yellow')} ×{qty}")
+        do_push_temp_cart(session, cart, cabinet_code)
         info(f"Cart: {cart.total():,} VND")
 
     cart.print_receipt()
@@ -632,13 +700,14 @@ def main() -> None:
         # 6. Interactive shopping (only if in shopping state)
         if current_status == "shopping":
             step(6, "Shopping phase — pick up and put back items")
-            do_interactive_shopping(cart, args.auto)
+            do_push_temp_cart(session, cart, args.cabinet)
+            do_interactive_shopping(session, cart, args.auto, args.cabinet)
         elif args.auto:
             # Reused session already past shopping — still populate the in-memory cart
             # from the canned scenario so finalize-cart has items to submit
             warn(f"Session at {current_status.upper()} — skipping device events, "
                  "but populating mock cart for finalization")
-            _run_auto_scenario(cart)
+            _run_auto_scenario(session, cart, args.cabinet)
         else:
             warn(f"Session status is {current_status.upper()} — skipping shopping phase")
 

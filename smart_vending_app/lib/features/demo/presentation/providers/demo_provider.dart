@@ -58,9 +58,10 @@ class DemoProvider extends ChangeNotifier {
   bool get canCheckout => _session != null && _cart.isNotEmpty && !_isLoading;
 
   List<String> get purchaseApiSteps => [
-    'POST /qr-access/generate',
-    'POST /sessions/from-qr',
+    'GET /cabinets/code/{cabinet_code}/inventory',
+    'POST /sessions/request-unlock',
     'POST /device-events (unlock_sent, door_opened)',
+    'POST /device-telemetry/temp-cart (after every TAKE/RETURN)',
     'POST /device-events (door_closed, cart_ready)',
     'POST /sessions/{session_id}/finalize-cart',
     'POST /payments/orders/{order_id}/pay',
@@ -77,6 +78,7 @@ class DemoProvider extends ChangeNotifier {
 
   Future<void> bootstrap({required String userId}) async {
     await _run(() async {
+      await _service.loadCatalog();
       _walletBalance = await _service.getWalletBalance(userId: userId);
       _orderHistory = await _service.getOrderHistory(userId: userId);
       _hasLoaded = true;
@@ -87,6 +89,7 @@ class DemoProvider extends ChangeNotifier {
     await _run(() async {
       _session = await _service.startSession(userId: userId);
       _cart.clear();
+      await _service.syncTempCart(session: _session!, items: const []);
       _checkoutResult = null;
       _scenarioLabel = 'Manual Demo';
       _infoMessage =
@@ -99,14 +102,15 @@ class DemoProvider extends ChangeNotifier {
       _session = await _service.startSession(userId: userId);
       _cart
         ..clear()
-        ..['coke-zero'] = DemoCartItem(
-          product: catalog.firstWhere((item) => item.id == 'coke-zero'),
-          quantity: 2,
+        ..['milo'] = DemoCartItem(
+          product: _productBySku('milo'),
+          quantity: 1,
         )
-        ..['sandwich'] = DemoCartItem(
-          product: catalog.firstWhere((item) => item.id == 'sandwich'),
+        ..['th_milk'] = DemoCartItem(
+          product: _productBySku('th_milk'),
           quantity: 1,
         );
+      await _service.syncTempCart(session: _session!, items: cartItems);
       _checkoutResult = null;
       _scenarioLabel = 'Normal Purchase';
       _infoMessage =
@@ -119,26 +123,27 @@ class DemoProvider extends ChangeNotifier {
       _session = await _service.startSession(userId: userId);
       _cart
         ..clear()
-        ..['sandwich'] = DemoCartItem(
-          product: catalog.firstWhere((item) => item.id == 'sandwich'),
+        ..['milo'] = DemoCartItem(
+          product: _productBySku('milo'),
           quantity: 1,
         )
-        ..['chips'] = DemoCartItem(
-          product: catalog.firstWhere((item) => item.id == 'chips'),
+        ..['ovaltine'] = DemoCartItem(
+          product: _productBySku('ovaltine'),
           quantity: 1,
         )
-        ..['water'] = DemoCartItem(
-          product: catalog.firstWhere((item) => item.id == 'water'),
+        ..['vinamilk_chocolate'] = DemoCartItem(
+          product: _productBySku('vinamilk_chocolate'),
           quantity: 1,
         );
+      await _service.syncTempCart(session: _session!, items: cartItems);
       _checkoutResult = null;
       _scenarioLabel = 'Put-Back Item';
       _infoMessage =
-          'Put-back scenario loaded. Tap "Put Back" on Sea Salt Chips before checkout so it is removed from the final cart before the real finalize-cart call.';
+          'Put-back scenario loaded. Tap "Put Back" on Ovaltine before checkout so it is removed from the final cart before the real finalize-cart call.';
     });
   }
 
-  void addProduct(DemoProduct product) {
+  Future<void> addProduct(DemoProduct product) async {
     _error = null;
     final current = _cart[product.id];
     if (current == null) {
@@ -147,18 +152,20 @@ class DemoProvider extends ChangeNotifier {
       _cart[product.id] = current.copyWith(quantity: current.quantity + 1);
     }
     notifyListeners();
+    await _syncLiveCart();
   }
 
-  void increaseQuantity(String productId) {
+  Future<void> increaseQuantity(String productId) async {
     final current = _cart[productId];
     if (current == null) {
       return;
     }
     _cart[productId] = current.copyWith(quantity: current.quantity + 1);
     notifyListeners();
+    await _syncLiveCart();
   }
 
-  void decreaseQuantity(String productId) {
+  Future<void> decreaseQuantity(String productId) async {
     final current = _cart[productId];
     if (current == null) {
       return;
@@ -169,9 +176,10 @@ class DemoProvider extends ChangeNotifier {
       _cart[productId] = current.copyWith(quantity: current.quantity - 1);
     }
     notifyListeners();
+    await _syncLiveCart();
   }
 
-  void putBackItem(String productId) {
+  Future<void> putBackItem(String productId) async {
     final removed = _cart.remove(productId);
     if (removed == null) {
       return;
@@ -179,12 +187,14 @@ class DemoProvider extends ChangeNotifier {
     _infoMessage =
         '${removed.product.name} was removed from the final cart. This is a put-back, not a refund.';
     notifyListeners();
+    await _syncLiveCart();
   }
 
-  void clearCart() {
+  Future<void> clearCart() async {
     _cart.clear();
     _infoMessage = 'Cart cleared.';
     notifyListeners();
+    await _syncLiveCart();
   }
 
   Future<DemoCheckoutResult?> checkout({required String userId}) async {
@@ -256,6 +266,23 @@ class DemoProvider extends ChangeNotifier {
     _error = null;
     _infoMessage = null;
     notifyListeners();
+  }
+
+  DemoProduct _productBySku(String sku) {
+    return catalog.firstWhere((product) => product.sku == sku);
+  }
+
+  Future<void> _syncLiveCart() async {
+    final activeSession = _session;
+    if (activeSession == null) {
+      return;
+    }
+    try {
+      await _service.syncTempCart(session: activeSession, items: cartItems);
+    } catch (error) {
+      _error = 'Could not sync live cart: $error';
+      notifyListeners();
+    }
   }
 
   void reset() {

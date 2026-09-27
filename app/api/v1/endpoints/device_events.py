@@ -5,7 +5,7 @@ from typing import Annotated
 from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
-from app.api.deps import CurrentDeviceCabinetDep, DBSessionDep
+from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, DBSessionDep
 from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
@@ -42,6 +42,11 @@ def create_device_event(
             status_code=status.HTTP_409_CONFLICT,
             detail="Requested cabinet does not match the authenticated device cabinet.",
         )
+    if device_cabinet and payload.device_code != device_cabinet.device_code:
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Event device code does not match the authenticated device.",
+        )
     service = DeviceEventService(db)
     idempotency_record = begin_idempotent_request(
         db,
@@ -77,6 +82,7 @@ def create_device_event(
 )
 def list_device_events(
     db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> DeviceEventListResponse:
@@ -98,6 +104,7 @@ def list_device_events(
 def list_device_events_for_session(
     session_id: UUID,
     db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> DeviceEventListResponse:
@@ -119,6 +126,7 @@ def list_device_events_for_session(
 def list_device_events_for_cabinet(
     cabinet_id: UUID,
     db: DBSessionDep,
+    _: CurrentAdminOrOperatorUserDep,
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> DeviceEventListResponse:

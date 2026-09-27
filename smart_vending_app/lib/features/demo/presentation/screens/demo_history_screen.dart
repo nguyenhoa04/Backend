@@ -62,6 +62,7 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
   @override
   Widget build(BuildContext context) {
     final demo = ref.watch(demoProvider);
+    final canRefund = ref.watch(authProvider).user?.isAdmin == true;
 
     return Scaffold(
       appBar: AppBar(
@@ -89,7 +90,7 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
                     const AppInlineMessage(
                       tone: AppInlineMessageTone.info,
                       message:
-                          'Refund is optional in this demo and must only be used for an order that was already paid.',
+                          'Refund requires an admin account and only applies to an order that was already paid.',
                     ),
                     const SizedBox(height: 12),
                     const AppInlineMessage(
@@ -166,7 +167,9 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
                             paymentColor: _paymentColor(order.paymentStatus),
                             isLoading: demo.isLoading,
                             onRefund:
-                                order.paymentStatus == 'paid' && !order.refunded
+                                canRefund &&
+                                    order.paymentStatus == 'paid' &&
+                                    !order.refunded
                                 ? () => _refund(order.id)
                                 : null,
                           ),

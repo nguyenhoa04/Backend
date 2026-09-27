@@ -29,8 +29,7 @@ Feature endpoints used:
 - `POST /wallets/users/{user_id}`
 - `POST /wallets/users/{user_id}/topup`
 - `GET /wallets/{wallet_id}/transactions`
-- `POST /qr-access/generate`
-- `GET /qr-access/{token}`
+- `POST /sessions/request-unlock`
 - `GET /sessions/me/current`
 - `GET /sessions/{session_id}`
 - `GET /device-telemetry/sessions/{session_id}/temp-cart`
@@ -47,7 +46,7 @@ If an authenticated request receives `401`, the API client calls `/auth/refresh`
 Mutation requests that require idempotency send one generated `Idempotency-Key` per user action:
 
 - wallet top-up
-- QR access token generation. The mobile request only sends `cabinet_code`; the backend derives `user_id` from the bearer token.
+- cabinet unlock requests after scanning the static QR attached to a cabinet. The backend derives the user from the bearer token.
 - demo payment/refund/finalize flows when used
 
 ## Prerequisites
@@ -75,10 +74,10 @@ For a physical device, start the FastAPI backend on all interfaces:
 .venv313/bin/uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-On this machine, the current LAN IP is `192.168.0.103`, so the matching command is:
+On this machine, the current LAN IP is `192.168.0.105`, so the matching command is:
 
 ```bash
-flutter run --dart-define=BASE_URL=http://192.168.0.103:8000
+flutter run --dart-define=BASE_URL=http://192.168.0.105:8000
 ```
 
 ## Install and Run
@@ -103,8 +102,8 @@ flutter test
 4. Confirm the profile loads from `/auth/me`.
 5. View wallet balance.
 6. Top up the wallet and verify a transaction appears.
-7. Generate a QR access token and confirm the QR/status are shown.
-8. Let the Raspberry Pi/backend flow create a session, then view current session status from `/sessions/me/current`.
+7. Scan the static QR attached to a cabinet and confirm the app creates an authorized session.
+8. Let the Raspberry Pi/backend flow unlock the cabinet, then view current session status from `/sessions/me/current`.
 9. View order history and open an order detail.
 10. Logout and confirm protected screens redirect to login or fail cleanly.
 
@@ -112,5 +111,5 @@ flutter test
 
 - register a fresh user if you want a clean demo account
 - create or top up the wallet before starting the QR flow
-- the QR screen only generates the token; the backend / Raspberry Pi flow creates the shopping session after scanning
+- the app reads the cabinet code from the static QR and calls `/sessions/request-unlock`; the Raspberry Pi then receives the pending unlock request
 - pull to refresh is supported on wallet, sessions, orders, and profile screens

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
@@ -11,6 +12,7 @@ import 'package:smart_vending_app/shared/widgets/app_empty_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_error_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
 import 'package:smart_vending_app/shared/widgets/app_loading.dart';
+import 'package:smart_vending_app/shared/presentation/product_visuals.dart';
 
 /// Displays full order details including line items.
 class OrderDetailScreen extends ConsumerStatefulWidget {
@@ -52,6 +54,33 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     }
 
     await orders.loadOrder(widget.orderId);
+    final userId = ref.read(authProvider).user?.id;
+    if (userId != null && ref.read(walletProvider).wallet == null) {
+      await ref.read(walletProvider).loadWallet(userId);
+    }
+  }
+
+  Future<void> _pay(OrderModel order) async {
+    final paid = await ref.read(orderProvider).payOrder(order.id);
+    if (!mounted) return;
+    final userId = ref.read(authProvider).user?.id;
+    if (userId != null) {
+      await ref.read(walletProvider).loadWallet(userId, silent: true);
+    }
+    if (!mounted || !paid) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Thanh toán thành công.')));
+  }
+
+  Future<void> _openTopUp() async {
+    await context.push('/topup');
+    if (!mounted) return;
+    final userId = ref.read(authProvider).user?.id;
+    if (userId != null) {
+      await ref.read(walletProvider).loadWallet(userId, silent: true);
+    }
+    await _load(refresh: true);
   }
 
   void _startAutoRefresh() {
@@ -101,6 +130,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final orders = ref.watch(orderProvider);
+    final wallet = ref.watch(walletProvider);
     final selectedOrder = orders.selectedOrder;
     final order = selectedOrder != null && selectedOrder.id == widget.orderId
         ? selectedOrder
@@ -145,6 +175,19 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       formatMoney: (amount) => _formatMoney(order, amount),
                       dateTimeFormat: _dateTimeFormat,
                     ),
+                    if (order.paymentStatus == 'unpaid' ||
+                        order.paymentStatus == 'failed') ...[
+                      const SizedBox(height: 16),
+                      _PaymentActionCard(
+                        order: order,
+                        walletBalance: wallet.wallet?.balance,
+                        isPaying: orders.isPaying,
+                        paymentError: orders.paymentError,
+                        formatMoney: (amount) => _formatMoney(order, amount),
+                        onPay: () => _pay(order),
+                        onTopUp: _openTopUp,
+                      ),
+                    ],
                     if (orders.error != null) ...[
                       const SizedBox(height: 16),
                       AppInlineMessage(message: orders.error!),
@@ -177,6 +220,83 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                   ],
                 ),
               ),
+      ),
+    );
+  }
+}
+
+class _PaymentActionCard extends StatelessWidget {
+  final OrderModel order;
+  final double? walletBalance;
+  final bool isPaying;
+  final String? paymentError;
+  final String Function(double amount) formatMoney;
+  final VoidCallback onPay;
+  final VoidCallback onTopUp;
+
+  const _PaymentActionCard({
+    required this.order,
+    required this.walletBalance,
+    required this.isPaying,
+    required this.paymentError,
+    required this.formatMoney,
+    required this.onPay,
+    required this.onTopUp,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasEnoughBalance =
+        walletBalance != null && walletBalance! >= order.finalAmount;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              order.paymentStatus == 'failed'
+                  ? 'Thử lại thanh toán'
+                  : 'Thanh toán đơn hàng',
+              style: Theme.of(
+                context,
+              ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 10),
+            Text('Cần thanh toán: ${formatMoney(order.finalAmount)}'),
+            Text(
+              walletBalance == null
+                  ? 'Đang tải số dư ví...'
+                  : 'Số dư ví: ${formatMoney(walletBalance!)}',
+            ),
+            if (paymentError != null) ...[
+              const SizedBox(height: 12),
+              AppInlineMessage(message: paymentError!),
+            ],
+            const SizedBox(height: 16),
+            FilledButton.icon(
+              onPressed: isPaying || !hasEnoughBalance ? null : onPay,
+              icon: isPaying
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.account_balance_wallet_outlined),
+              label: Text(
+                isPaying ? 'Đang thanh toán...' : 'Thanh toán bằng ví',
+              ),
+            ),
+            if (!hasEnoughBalance) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: isPaying ? null : onTopUp,
+                icon: const Icon(Icons.add_card_outlined),
+                label: const Text('Nạp thêm tiền'),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
@@ -286,6 +406,12 @@ class _OrderItemCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final assetImage = ProductVisuals.assetImageForSku(item.skuSnapshot);
+    final emoji = ProductVisuals.productEmojiForSku(item.skuSnapshot);
+    final bgColor = ProductVisuals.backgroundForSku(
+      item.skuSnapshot,
+      theme.colorScheme.surfaceContainerHighest,
+    );
 
     return Card(
       child: Padding(
@@ -293,18 +419,48 @@ class _OrderItemCard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              item.productNameSnapshot,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 6),
-            Text(
-              'SKU: ${item.skuSnapshot}',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.productNameSnapshot,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        'SKU: ${item.skuSnapshot}',
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Container(
+                  width: 72,
+                  height: 72,
+                  decoration: BoxDecoration(
+                    color: bgColor,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  clipBehavior: Clip.antiAlias,
+                  child: assetImage != null
+                      ? Image.asset(assetImage, fit: BoxFit.contain)
+                      : Center(
+                          child: Text(
+                            emoji ?? '📦',
+                            style: const TextStyle(fontSize: 36),
+                          ),
+                        ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Row(

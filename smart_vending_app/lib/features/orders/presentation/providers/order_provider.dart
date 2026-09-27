@@ -15,7 +15,9 @@ class OrderProvider extends ChangeNotifier {
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _hasLoaded = false;
+  bool _isPaying = false;
   String? _error;
+  String? _paymentError;
 
   /// Session ID → order cache. Populated by [loadOrderBySession].
   final Map<String, OrderModel> _sessionOrderCache = {};
@@ -25,11 +27,14 @@ class OrderProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
   bool get hasLoaded => _hasLoaded;
+  bool get isPaying => _isPaying;
   String? get error => _error;
+  String? get paymentError => _paymentError;
   bool get hasOrders => _orders.isNotEmpty;
 
   /// Return the cached order for a given session, or null if not yet loaded.
-  OrderModel? orderForSession(String sessionId) => _sessionOrderCache[sessionId];
+  OrderModel? orderForSession(String sessionId) =>
+      _sessionOrderCache[sessionId];
 
   Future<void> loadOrders({String? userId, bool silent = false}) async {
     if (silent) {
@@ -120,6 +125,34 @@ class OrderProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> payOrder(String orderId) async {
+    if (_isPaying) return false;
+    _isPaying = true;
+    _paymentError = null;
+    notifyListeners();
+    try {
+      final result = await _repo.payOrder(
+        orderId,
+        idempotencyKey:
+            'order-payment-$orderId-${DateTime.now().microsecondsSinceEpoch}',
+      );
+      _upsertOrder(result.order);
+      _selectedOrder = result.order;
+      return true;
+    } on AppException catch (e) {
+      _paymentError = e.message;
+      return false;
+    } finally {
+      _isPaying = false;
+      notifyListeners();
+    }
+  }
+
+  void clearPaymentError() {
+    _paymentError = null;
+    notifyListeners();
+  }
+
   void clearSelection() {
     _selectedOrder = null;
     notifyListeners();
@@ -132,7 +165,9 @@ class OrderProvider extends ChangeNotifier {
     _isLoading = false;
     _isRefreshing = false;
     _hasLoaded = false;
+    _isPaying = false;
     _error = null;
+    _paymentError = null;
     notifyListeners();
   }
 

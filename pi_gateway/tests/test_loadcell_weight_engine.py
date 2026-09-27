@@ -19,7 +19,7 @@ import pytest
 from dataclasses import replace
 
 from models import ProductCatalogItem, WeightDetection
-from product_catalog import ProductCatalog, CatalogMatch
+from product_catalog import CatalogMatch, ProductCatalog, load_default_catalog
 from temp_cart import TempCart
 from stable_weight import StableWeightEngine
 
@@ -27,6 +27,22 @@ from stable_weight import StableWeightEngine
 # ──────────────────────────────────────────────────────────────────
 # Fixtures chung
 # ──────────────────────────────────────────────────────────────────
+
+
+def test_default_catalog_maps_trained_ai_labels_to_business_skus():
+    catalog = load_default_catalog()
+    expected = {
+        "milo": "milo",
+        "th_milk": "th_milk",
+        "ovaltine": "ovaltine",
+        "vinamilk_chocolate": "vinamilk_chocolate",
+        "vinamilk_less_sugar": "vinamilk_less_sugar",
+    }
+
+    assert {
+        ai_class: catalog.get_by_ai_class(ai_class).sku
+        for ai_class in expected
+    } == expected
 
 
 class MockSettings:

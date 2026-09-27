@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 from threading import Lock
 from uuid import UUID
 
+from app.core.demo_product_catalog import DEMO_PRODUCTS
 from app.schemas.device_telemetry import (
     EstimatedWeightPriceResponse,
     HardwareStatusTelemetryRequest,
@@ -48,40 +49,13 @@ class DeviceTelemetryStore:
         self._by_cabinet_id: dict[UUID, CabinetTelemetrySnapshot] = {}
         self._catalog = [
             DemoWeightCatalogItem(
-                sku="OJ-330",
-                name="Orange",
-                unit_price=10000,
-                unit_weight_grams=350.0,
-                tolerance_grams=20.0,
-            ),
-            DemoWeightCatalogItem(
-                sku="SW-200",
-                name="Sandwich",
-                unit_price=35000,
-                unit_weight_grams=200.0,
-                tolerance_grams=15.0,
-            ),
-            DemoWeightCatalogItem(
-                sku="WB-500",
-                name="Water Bottle 500ml",
-                unit_price=10000,
-                unit_weight_grams=520.0,
-                tolerance_grams=25.0,
-            ),
-            DemoWeightCatalogItem(
-                sku="YG-150",
-                name="Yogurt 150g",
-                unit_price=15000,
-                unit_weight_grams=165.0,
-                tolerance_grams=12.0,
-            ),
-            DemoWeightCatalogItem(
-                sku="CB-50",
-                name="Chocolate Bar 50g",
-                unit_price=20000,
-                unit_weight_grams=55.0,
-                tolerance_grams=8.0,
-            ),
+                sku=product["sku"],
+                name=product["name"],
+                unit_price=int(product["unit_price"]),
+                unit_weight_grams=product["unit_weight_grams"],
+                tolerance_grams=product["tolerance_grams"],
+            )
+            for product in DEMO_PRODUCTS
         ]
 
     def upsert_hardware_status(

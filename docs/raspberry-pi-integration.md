@@ -139,9 +139,9 @@ Request:
   "items": [
     {
       "product_id": null,
-      "sku": "SKU-100",
-      "name": "Orange Juice",
-      "unit_price": "25000.00",
+      "sku": "milo",
+      "name": "Milo",
+      "unit_price": "12000.00",
       "quantity": 2
     }
   ],
@@ -163,7 +163,7 @@ Successful response:
     "order_code": "ORD-XYZ123456789",
     "payment_status": "unpaid",
     "status": "confirmed",
-    "final_amount": "50000.00"
+    "final_amount": "24000.00"
   }
 }
 ```
@@ -224,18 +224,7 @@ PI-CAB-001
 
 For a graduation project, the most practical option is per-device API key authentication.
 
-Recommended header:
-
-```text
-X-Device-Key: <secret>
-```
-
-Current demo configuration:
-
-- header name: `X-Device-Key`
-- environment variable: `PI_SHARED_API_KEY`
-
-Preferred cabinet-bound device headers:
+Required cabinet-bound device headers:
 
 ```text
 X-Device-Code: PI-CAB-001
@@ -249,21 +238,10 @@ Recommended setup flow:
 3. configure `X-Device-Code` and `X-Device-Key` on Raspberry Pi
 4. use those headers on all Pi-facing session/event/finalize-cart calls
 
-Recommended approach:
-
-- one API key per Raspberry Pi
-- map device key to cabinet/device identity
-- store only hashed device keys in the backend later
-
-Simpler demo alternative:
-
-- shared bearer token for all demo Raspberry Pi devices
-
-Example:
-
-```text
-Authorization: Bearer demo-pi-token
-```
+Use one API key per Raspberry Pi and bind it to exactly one cabinet. The
+backend stores only the key hash and returns the plain key once when an admin
+rotates credentials. `ALLOW_LEGACY_SHARED_DEVICE_KEY` defaults to `false`, so
+the old global shared key is rejected in normal runs.
 
 ## Retry and Idempotency Rules
 

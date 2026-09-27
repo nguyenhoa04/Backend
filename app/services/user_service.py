@@ -50,7 +50,7 @@ class UserService:
         if limit < 1 or limit > 100:
             raise BusinessValidationError("Limit must be between 1 and 100.")
         users = self.user_repository.list_users(offset=offset, limit=limit)
-        return users, len(users)
+        return users, self.user_repository.count_users()
 
     def authenticate_user(self, email: str, password: str) -> User | None:
         user = self.user_repository.get_by_email(email)

@@ -25,6 +25,7 @@ class Product:
     unit_price: int           # local currency (e.g. VND)
     unit_weight_grams: float  # expected weight of ONE unit
     tolerance_grams: float    # acceptable ± variance for matching
+    ai_class: str | None = None  # exact label emitted by the AI model
 
 
 # ─────────────────────────────────────────────
@@ -33,39 +34,44 @@ class Product:
 
 CATALOG: list[Product] = [
     Product(
-        sku="OJ-330",
-        name="Orange Juice 330ml",
-        unit_price=25_000,
-        unit_weight_grams=350.0,
-        tolerance_grams=20.0,
+        sku="milo",
+        ai_class="milo",
+        name="Milo",
+        unit_price=12_000,
+        unit_weight_grams=110.0,
+        tolerance_grams=10.0,
     ),
     Product(
-        sku="SW-200",
-        name="Sandwich",
-        unit_price=35_000,
-        unit_weight_grams=200.0,
-        tolerance_grams=15.0,
+        sku="th_milk",
+        ai_class="th_milk",
+        name="TH Milk",
+        unit_price=12_000,
+        unit_weight_grams=113.0,
+        tolerance_grams=10.0,
     ),
     Product(
-        sku="WB-500",
-        name="Water Bottle 500ml",
-        unit_price=10_000,
-        unit_weight_grams=520.0,
-        tolerance_grams=25.0,
+        sku="ovaltine",
+        ai_class="ovaltine",
+        name="Ovaltine",
+        unit_price=12_000,
+        unit_weight_grams=183.0,
+        tolerance_grams=10.0,
     ),
     Product(
-        sku="YG-150",
-        name="Yogurt 150g",
-        unit_price=15_000,
-        unit_weight_grams=165.0,
-        tolerance_grams=12.0,
+        sku="vinamilk_chocolate",
+        ai_class="vinamilk_chocolate",
+        name="Vinamilk Chocolate",
+        unit_price=12_000,
+        unit_weight_grams=188.0,
+        tolerance_grams=10.0,
     ),
     Product(
-        sku="CB-50",
-        name="Chocolate Bar 50g",
-        unit_price=20_000,
-        unit_weight_grams=55.0,
-        tolerance_grams=8.0,
+        sku="vinamilk_less_sugar",
+        ai_class="vinamilk_less_sugar",
+        name="Vinamilk Less Sugar",
+        unit_price=12_000,
+        unit_weight_grams=187.0,
+        tolerance_grams=10.0,
     ),
 ]
 
@@ -79,6 +85,15 @@ def get_by_sku(sku: str) -> Optional[Product]:
     for p in CATALOG:
         if p.sku == sku:
             return p
+    return None
+
+
+def get_by_ai_class(ai_class: str) -> Optional[Product]:
+    """Map an exact model label to its business product."""
+    normalized = ai_class.strip().lower()
+    for product in CATALOG:
+        if product.ai_class and product.ai_class.lower() == normalized:
+            return product
     return None
 
 
@@ -161,14 +176,14 @@ def best_candidate(
 
 if __name__ == "__main__":
     print("=== Product Catalog Self-Test ===\n")
-    print(f"{'SKU':<10} {'Name':<25} {'Weight':>8} {'±':>5} {'Price':>8}")
-    print("-" * 62)
+    print(f"{'SKU':<24} {'Name':<25} {'Weight':>8} {'±':>5} {'Price':>8}")
+    print("-" * 76)
     for p in CATALOG:
-        print(f"{p.sku:<10} {p.name:<25} {p.unit_weight_grams:>7.0f}g "
+        print(f"{p.sku:<24} {p.name:<25} {p.unit_weight_grams:>7.0f}g "
               f"{p.tolerance_grams:>4.0f}g {p.unit_price:>8,}")
 
     print("\n=== find_candidates demo ===")
-    test_deltas = [350.0, 700.0, 200.0, 1040.0, 30.0, 999.0]
+    test_deltas = [110.0, 113.0, 183.0, 188.0, 187.0, 999.0]
     for d in test_deltas:
         matches = find_candidates(d)
         if matches:
