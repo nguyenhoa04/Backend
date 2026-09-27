@@ -1,0 +1,3 @@
+[submodule "smart-vending-external"]
+	path = smart-vending-external
+	url = https://github.com/hi3rdt/smart-vending.git
