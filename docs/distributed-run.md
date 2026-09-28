@@ -2,7 +2,7 @@
 
 This guide matches the deployment model:
 
-- Raspberry Pi: `gateway + UART reader + temp cart inference`
+- Raspberry Pi: `gateway + latest-frame Edge Impulse inference + motion tracking + sensor fusion + durable delivery`
 - Laptop / server / VPS: `FastAPI backend`
 - Phone: `Flutter app`
 - ESP32: `separate firmware`
@@ -19,8 +19,9 @@ This single process already contains:
 
 - gateway logic
 - UART reader
-- temporary cart inference
-- backend sync
+- latest-frame camera capture and Edge Impulse inference
+- `ProductMotionTracker` and shelf/load-cell sensor fusion
+- event ledger, temporary cart reducer, and durable backend queue
 
 ### Backend host
 
@@ -99,7 +100,7 @@ On the Pi:
 cd ~/Backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r pi_gateway/requirements.txt
+pip install -r pi_gateway/requirements.txt -r pi_gateway/requirements-ai.txt
 cp pi_gateway/.env.example pi_gateway/.env
 ```
 
@@ -113,6 +114,15 @@ DEVICE_KEY=demo-key-cab-demo-001
 SERIAL_PORT=/dev/ttyUSB0
 BAUD_RATE=115200
 LOG_LEVEL=INFO
+AI_FUSION_ENABLED=true
+AI_MODEL_PATH=/home/pi/models/products.eim
+AI_CAMERA_DEVICE=0
+AI_TRACKING_ENABLED=true
+AI_ROI_CONFIG_PATH=/home/pi/Backend/pi_gateway/shelf_config.json
+SENSOR_FUSION_ENABLED=true
+SHELF_CONFIG_PATH=/home/pi/Backend/pi_gateway/shelf_config.json
+EVENT_LEDGER_DB_PATH=/home/pi/data/edge_event_ledger.db
+BACKGROUND_SYNC_ENABLED=true
 ```
 
 Start the Pi process:
@@ -127,6 +137,9 @@ Notes:
 - `BACKEND_BASE_URL` must point to the remote backend, not to the Pi itself.
 - `DEVICE_KEY` should match the cabinet/device credentials stored in the backend.
 - `SERIAL_PORT` is commonly `/dev/ttyUSB0` or `/dev/ttyACM0`.
+- `AI_MODEL_PATH` must point to the deployed Edge Impulse `.eim` model.
+- Keep the model labels, `AI_CLASS_TO_SKU`, and shelf configuration synchronized with the backend catalog.
+- The current firmware and shelf configuration use `SHELF_1` and `SHELF_2`.
 
 Check the serial port:
 
@@ -156,16 +169,18 @@ The app also has runtime backend URL configuration in the login flow, so the pho
 
 ## 5. Request flow
 
-1. Phone requests a QR token from the backend.
-2. Pi scans or receives that QR token.
-3. Pi calls `POST /api/v1/sessions/from-qr`.
-4. Backend authorizes the session.
-5. Pi sends UART commands to ESP32.
-6. ESP32 sends door and weight data back to the Pi over UART.
-7. Pi infers cart changes locally.
-8. Pi sends device events and final cart to the backend.
-9. Backend creates the order and handles payment state.
-10. Phone reads session and order state from the backend.
+1. The phone scans the cabinet's static QR and requests an unlock from the backend.
+2. The Pi polls `GET /api/v1/device/pending-unlock`, receives the authorized session, and unlocks through the ESP32.
+3. The camera publishes only its latest frame; Edge Impulse returns all detections for that frame.
+4. `ProductMotionTracker` assigns tracks, votes on labels, applies ROI/gate rules, and emits pickup/return candidates.
+5. ESP32 sends door events and two-shelf weight readings over UART.
+6. Sensor fusion combines product identity, shelf, weight delta, and timing.
+7. Confirmed results enter the ledger, update the Pi temporary cart, and are durably queued as `product_interaction` events. Unresolved results stay local and block finalization.
+8. The backend applies each confirmed interaction idempotently and broadcasts cart updates over WebSocket; Flutter has a REST fallback.
+9. After the door closes and evidence settles, the Pi sends `cart_ready` and finalizes the reconciled cart.
+10. The backend creates the order and handles payment state.
+
+The dynamic QR endpoint remains as a compatibility path. MQTT and server-side inference are not part of the current runtime.
 
 ## 6. Optional: run as services
 

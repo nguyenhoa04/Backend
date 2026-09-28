@@ -9,7 +9,7 @@ import httpx
 
 from config import Settings
 from durable_queue import DurableQueue, QueueItem
-from models import HardwareStatus, SessionContext
+from models import FusionResult, HardwareStatus, SessionContext
 
 
 logger = logging.getLogger(__name__)
@@ -110,6 +110,8 @@ class BackendClient:
         session_id: str | None,
         payload_json: dict[str, Any] | None = None,
         correlation_id: str | None = None,
+        idempotency_key: str | None = None,
+        event_id: str | None = None,
     ) -> bool:
         cabinet_id = self.resolve_cabinet_id()
         if not cabinet_id:
@@ -133,7 +135,22 @@ class BackendClient:
             session_id=session_id,
             cabinet_id=cabinet_id,
             correlation_id=resolved_correlation_id,
+            idempotency_key=idempotency_key,
+            event_id=event_id,
+            send_immediately=not self._settings.background_sync_enabled,
         ).queued
+
+    def send_product_event(self, *, session_id: str, result: FusionResult) -> bool:
+        if result.status.value != "CONFIRMED":
+            return False
+        return self.send_device_event(
+            event_type="product_interaction",
+            session_id=session_id,
+            payload_json=result.to_dict(),
+            correlation_id=result.event_id,
+            idempotency_key=f"product-event:{result.event_id}",
+            event_id=result.event_id,
+        )
 
     def send_hardware_status(self, status: HardwareStatus) -> bool:
         payload = status.to_hardware_status_payload()
@@ -237,6 +254,8 @@ class BackendClient:
         correlation_id: str | None = None,
         idempotency_key: str | None = None,
         dedupe_by_idempotency: bool = True,
+        event_id: str | None = None,
+        send_immediately: bool | None = None,
     ) -> "_QueueRequestResult":
         resolved_correlation_id = correlation_id or self._new_correlation_id(item_type, session_id)
         resolved_idempotency_key = idempotency_key or f"{item_type}:{resolved_correlation_id}"
@@ -259,9 +278,15 @@ class BackendClient:
             correlation_id=resolved_correlation_id,
             idempotency_key=resolved_idempotency_key,
             max_attempts=self._settings.queue_max_attempts,
+            event_id=event_id,
         )
 
-        sent = self._send_queue_item(item)
+        should_send = (
+            not self._settings.background_sync_enabled
+            if send_immediately is None
+            else send_immediately
+        )
+        sent = self._send_queue_item(item) if should_send else False
         refreshed = self._queue.get_by_id(item.id)
         return _QueueRequestResult(
             queued=True,

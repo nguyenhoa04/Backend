@@ -5,6 +5,8 @@ from app.db import base as _db_base  # noqa: F401
 from app.db.session import SessionLocal
 from app.models.cabinet import Cabinet, CabinetStatus
 from app.models.cabinet_inventory import CabinetInventory
+from app.models.cabinet_shelf import CabinetShelf
+from app.models.cabinet_slot import CabinetSlot
 from app.models.inventory_movement import InventoryMovement
 from app.models.product import Product
 from app.models.user import User, UserRole
@@ -146,6 +148,7 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
             db.add(retired_product)
 
         seeded_items: list[CabinetInventory] = []
+        seeded_products: dict[str, Product] = {}
         for product in DEMO_PRODUCTS:
             product_model = product_repository.get_by_sku(product["sku"])
             if product_model is None:
@@ -156,6 +159,7 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
                     unit=product["unit"],
                     unit_price=product["unit_price"],
                     unit_weight_grams=product["unit_weight_grams"],
+                    weight_tolerance_grams=product["tolerance_grams"],
                     is_active=True,
                 )
                 product_repository.create(product_model)
@@ -165,8 +169,11 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
                 product_model.unit = product["unit"]
                 product_model.unit_price = product["unit_price"]
                 product_model.unit_weight_grams = product["unit_weight_grams"]
+                product_model.weight_tolerance_grams = product["tolerance_grams"]
                 product_model.is_active = True
                 db.add(product_model)
+            db.flush()
+            seeded_products[product["sku"]] = product_model
 
             item = existing_items.get(product["sku"])
             is_new = item is None
@@ -181,7 +188,7 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
             item.product_name = product_model.name
             item.unit_price = product_model.unit_price
             item.unit_weight_grams = product_model.unit_weight_grams
-            item.quantity = 10
+            item.quantity = product["initial_quantity"]
             db.add(item)
             db.flush()
             if is_new:
@@ -199,6 +206,59 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
                     )
                 )
             seeded_items.append(item)
+
+        shelves: dict[str, CabinetShelf] = {}
+        for sort_order, shelf_code in enumerate(("shelf_1", "shelf_2"), start=1):
+            shelf = (
+                db.query(CabinetShelf)
+                .filter(
+                    CabinetShelf.cabinet_id == cabinet.id,
+                    CabinetShelf.shelf_code == shelf_code,
+                )
+                .one_or_none()
+            )
+            if shelf is None:
+                shelf = CabinetShelf(
+                    cabinet_id=cabinet.id,
+                    shelf_code=shelf_code,
+                    name=f"Shelf {sort_order}",
+                )
+            shelf.sort_order = sort_order
+            shelf.is_active = True
+            db.add(shelf)
+            db.flush()
+            shelves[shelf_code] = shelf
+
+        configured_skus = {product["sku"] for product in DEMO_PRODUCTS}
+        expected_shelf_by_sku = {
+            product["sku"]: product["expected_shelf"] for product in DEMO_PRODUCTS
+        }
+        for shelf in shelves.values():
+            for slot in list(shelf.slots):
+                if slot.product is not None and (
+                    slot.product.sku not in configured_skus
+                    or expected_shelf_by_sku[slot.product.sku] != shelf.shelf_code
+                ):
+                    db.delete(slot)
+
+        for product in DEMO_PRODUCTS:
+            shelf = shelves[product["expected_shelf"]]
+            slot_code = f"slot_{product['sku']}"
+            slot = (
+                db.query(CabinetSlot)
+                .filter(
+                    CabinetSlot.shelf_id == shelf.id,
+                    CabinetSlot.slot_code == slot_code,
+                )
+                .one_or_none()
+            )
+            if slot is None:
+                slot = CabinetSlot(shelf_id=shelf.id, slot_code=slot_code)
+            slot.product_id = seeded_products[product["sku"]].id
+            slot.sensor_channel = product["expected_shelf"]
+            slot.capacity = product["initial_quantity"]
+            slot.is_active = True
+            db.add(slot)
 
         db.commit()
         for item in seeded_items:

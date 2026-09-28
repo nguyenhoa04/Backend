@@ -119,9 +119,13 @@ class SessionCartRealtimeService {
       final decoded = jsonDecode(raw.toString());
       if (decoded is! Map<String, dynamic>) return;
       final type = decoded['type'];
-      if (type != 'temp_cart.updated' && type != 'temp_cart.snapshot') return;
+      if (type != 'temp_cart.updated' &&
+          type != 'temp_cart.snapshot' &&
+          type != 'cart.updated') {
+        return;
+      }
 
-      final data = decoded['data'];
+      final data = decoded['cart'] ?? decoded['data'];
       if (data is! Map<String, dynamic>) return;
       final snapshot = LiveTempCartModel.fromJson(data);
       if (snapshot.sessionId == sessionId) {

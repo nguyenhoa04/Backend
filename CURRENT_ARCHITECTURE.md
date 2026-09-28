@@ -1,4 +1,8 @@
-# Current System Architecture
+# Current System Architecture (historical audit)
+
+> This document captures the pre-sensor-fusion implementation. It is retained
+> for audit history, not as runtime guidance. See
+> `docs/sensor_fusion_architecture.md` for the current design.
 
 This report describes the implementation present in this repository on 2026-09-05. Generated files, dependency directories, build outputs, caches, and IDE artifacts are excluded. Source code and executable configuration are treated as authoritative; documentation is not used to fill implementation gaps.
 

@@ -24,11 +24,18 @@ These Pi-to-backend writes are queued before HTTP send:
 - `POST /device-telemetry/temp-cart`
 - `POST /sessions/{session_id}/finalize-cart`
 
+Confirmed sensor-fusion results use `device_event:product_interaction`; unresolved
+results stay in the separate fusion event ledger and are not sent to the backend.
+
 Session creation from QR and cabinet lookup remain synchronous because the Pi needs their response before it can unlock a cabinet or associate events with the backend cabinet/session.
 
 ## Replay Behavior
 
-The gateway attempts to send a queued item immediately after enqueue. If the request fails or times out, the item remains `pending` with `last_error` and `next_attempt_at`. `SessionController.bootstrap()` and `SessionController.poll_once()` call `sync_pending_queue()` so pending items are replayed after restart and during normal operation.
+With the default `BACKGROUND_SYNC_ENABLED=true`, enqueue returns immediately and
+`BackendEventSync` drains the queue on a background thread. If background sync is
+disabled, enqueue attempts immediate delivery and `SessionController.bootstrap()` /
+`poll_once()` replay pending items. Failed requests remain `pending` with
+`last_error` and `next_attempt_at`.
 
 Successful backend responses mark the item `sent` and store response status/body for audit. Failed items remain retryable unless `PI_QUEUE_MAX_ATTEMPTS` is configured and exhausted.
 
@@ -36,7 +43,11 @@ Successful backend responses mark the item `sent` and store response status/body
 
 Each queued write carries an `Idempotency-Key` header. Final cart submission uses the existing `finalize-{session_id}` key and deduplicates pending/sent queue records by that key, preventing repeated local rows when the Pi loses the backend response and retries.
 
-Telemetry and device event writes get generated keys derived from the item type and correlation ID. Backend idempotency remains the final guard against duplicate effects on protected endpoints.
+Telemetry and lifecycle-event writes get generated keys derived from the item type and
+correlation ID. A product interaction uses its deterministic fusion event ID for the
+queue event/correlation identity and `product-event:<event_id>` for request
+idempotency. Backend idempotency plus the unique cabinet/correlation index remain the
+final guards against duplicate cart effects.
 
 ## Correlation IDs
 
@@ -46,4 +57,5 @@ Each queued item carries an `X-Correlation-ID` header. Device events also includ
 
 - The backend does not yet persist `X-Correlation-ID` headers for every telemetry/order/payment/wallet record.
 - The Pi queue is a local SQLite outbox, not a distributed broker.
-- Camera/AI evidence, Redis live streams, and Raspberry Pi local hardware event compaction are future layers.
+- Full camera/weight fusion evidence is durable in the separate Pi `EventLedger`;
+  it is not copied into every outbox row or a dedicated backend evidence table.

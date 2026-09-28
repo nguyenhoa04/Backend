@@ -7,7 +7,8 @@ from collections import deque
 from pathlib import Path
 from typing import Any
 
-from models import AiObservation
+from camera_pipeline import FrameGrabber, LatestFrameBuffer
+from models import AiObservation, EventAction, VisionCandidate
 from product_motion_tracker import MotionDetection, ProductMotionTracker
 from vision_preview import VisionPreviewServer
 
@@ -59,6 +60,24 @@ class AiObservationStore:
             self._history.clear()
 
 
+class VisionCandidateStore:
+    """Bounded handoff from the vision thread to the fusion/controller thread."""
+
+    def __init__(self, maxlen: int = 64) -> None:
+        self._lock = threading.Lock()
+        self._items: deque[VisionCandidate] = deque(maxlen=maxlen)
+
+    def publish(self, candidate: VisionCandidate) -> None:
+        with self._lock:
+            self._items.append(candidate)
+
+    def drain(self) -> list[VisionCandidate]:
+        with self._lock:
+            items = list(self._items)
+            self._items.clear()
+        return items
+
+
 class VisionRunner:
     def __init__(
         self,
@@ -72,6 +91,7 @@ class VisionRunner:
         preview_host: str = "0.0.0.0",
         preview_port: int = 8765,
         motion_tracker: ProductMotionTracker | None = None,
+        candidate_store: VisionCandidateStore | None = None,
         latest_frame_capture_enabled: bool = False,
         motion_shadow_mode: bool = True,
     ) -> None:
@@ -85,8 +105,14 @@ class VisionRunner:
         self._candidate_label: str | None = None
         self._candidate_frames = 0
         self._motion_tracker = motion_tracker
+        self._candidate_store = candidate_store
         self._latest_frame_capture_enabled = latest_frame_capture_enabled
         self._motion_shadow_mode = motion_shadow_mode
+        self._sequential_frame_seq = 0
+        self._inference_count = 0
+        self._inference_total_seconds = 0.0
+        self._started_at_monotonic = 0.0
+        self._camera_capture_fps = 0.0
         self._preview = (
             VisionPreviewServer(
                 host=preview_host,
@@ -101,6 +127,7 @@ class VisionRunner:
         if self._thread and self._thread.is_alive():
             return
         self._stop_event.clear()
+        self._started_at_monotonic = time.monotonic()
         if self._preview:
             self._preview.start()
         self._thread = threading.Thread(
@@ -168,47 +195,77 @@ class VisionRunner:
             logger.exception("Edge Impulse vision runner stopped unexpectedly")
 
     def _run_latest_frames(self, runner: Any) -> None:
-        capture = _LatestFrameCapture(self._camera_device)
-        capture.start()
+        buffer = LatestFrameBuffer()
+        grabber = FrameGrabber(self._camera_device, buffer)
+        grabber.start()
         try:
             last_sequence = 0
             while not self._stop_event.is_set():
-                sample = capture.latest_after(last_sequence, timeout_seconds=0.5)
-                if sample is None:
+                frame = buffer.latest_after(
+                    last_sequence,
+                    timeout_seconds=0.5,
+                    copy_image=False,
+                )
+                if frame is None:
                     continue
-                last_sequence, captured_at, image = sample
+                last_sequence = frame.frame_seq
+                self._camera_capture_fps = grabber.capture_fps
                 self._process_frame(
                     runner,
-                    image,
-                    captured_at_monotonic=captured_at,
+                    frame.image,
+                    frame_seq=frame.frame_seq,
+                    captured_at_monotonic=frame.capture_timestamp_monotonic,
                 )
         finally:
-            capture.stop()
+            grabber.stop()
 
     def _process_frame(
         self,
         runner: Any,
         image: Any,
         *,
+        frame_seq: int | None = None,
         captured_at_monotonic: float,
     ) -> None:
+        started_at = time.monotonic()
         features, cropped_image = runner.get_features_from_image(image)
         result = runner.classify(features)
+        elapsed = time.monotonic() - started_at
+        self._inference_count += 1
+        self._inference_total_seconds += elapsed
+        if frame_seq is None:
+            self._sequential_frame_seq += 1
+            frame_seq = self._sequential_frame_seq
         height, width = cropped_image.shape[:2]
         self._handle_result(
             result,
             frame_size=(int(width), int(height)),
+            frame_seq=frame_seq,
             observed_at_monotonic=captured_at_monotonic,
         )
         if self._preview:
             overlay = self._motion_tracker.overlay() if self._motion_tracker else None
             self._preview.publish(cropped_image, result, overlay=overlay)
 
+    def metrics(self) -> dict[str, float | int]:
+        elapsed = time.monotonic() - self._started_at_monotonic
+        return {
+            "inference_ms": round(
+                1000.0 * self._inference_total_seconds / self._inference_count, 2
+            ) if self._inference_count else 0.0,
+            "camera_capture_fps": round(self._camera_capture_fps, 2),
+            "inference_fps": round(self._inference_count / elapsed, 2)
+            if elapsed > 0 else 0.0,
+            "active_tracks": self._motion_tracker.active_track_count
+            if self._motion_tracker else 0,
+        }
+
     def _handle_result(
         self,
         result: dict[str, Any],
         *,
         frame_size: tuple[int, int] | None = None,
+        frame_seq: int = 0,
         observed_at_monotonic: float | None = None,
     ) -> None:
         payload = result.get("result", {})
@@ -229,6 +286,8 @@ class VisionRunner:
                         key: int(box.get(key, 0))
                         for key in ("x", "y", "width", "height")
                     },
+                    frame_seq=frame_seq,
+                    timestamp_monotonic=observed_at,
                 )
                 for box in payload.get("bounding_boxes", []) or []
                 if float(box.get("value", 0.0)) >= self._confidence_threshold
@@ -239,6 +298,7 @@ class VisionRunner:
                 frame_width=frame_size[0],
                 frame_height=frame_size[1],
                 observed_at_monotonic=observed_at,
+                frame_seq=frame_seq,
             )
             for event in events:
                 logger.info(
@@ -254,6 +314,33 @@ class VisionRunner:
                 )
                 if self._motion_shadow_mode:
                     continue
+                if self._candidate_store is not None:
+                    self._candidate_store.publish(
+                        VisionCandidate(
+                            candidate_id=event.event_id,
+                            action=(
+                                EventAction.PICKUP
+                                if event.direction == "pickup"
+                                else EventAction.RETURN
+                            ),
+                            track_id=event.track_id,
+                            sku_id=event.label if event.confirmed else None,
+                            stable_label_confidence=event.confidence,
+                            source_shelf=event.source_shelf,
+                            destination_shelf=event.destination_shelf,
+                            trajectory=event.trajectory,
+                            timestamp_monotonic=event.observed_at_monotonic,
+                            frame_seq=event.frame_seq,
+                            label_scores=event.label_scores,
+                            evidence={
+                                "bbox": event.bounding_box,
+                                "identity_reason": event.reason,
+                                "source_product_zone": event.source_product_zone,
+                                "destination_product_zone": event.destination_product_zone,
+                                "product_zone_expected_sku": event.product_zone_expected_sku,
+                            },
+                        )
+                    )
                 self._store.update(
                     AiObservation(
                         label=event.label or "__uncertain__",
@@ -334,77 +421,3 @@ class VisionRunner:
         if confidence < self._confidence_threshold:
             return None
         return str(label).strip().lower(), confidence, None
-
-
-class _LatestFrameCapture:
-    """Continuously replace one frame so inference never drains a stale FIFO."""
-
-    def __init__(self, camera_device: int) -> None:
-        self._camera_device = camera_device
-        self._condition = threading.Condition()
-        self._stop_event = threading.Event()
-        self._thread: threading.Thread | None = None
-        self._capture: Any = None
-        self._sequence = 0
-        self._latest: tuple[int, float, Any] | None = None
-
-    def start(self) -> None:
-        import cv2
-
-        self._capture = cv2.VideoCapture(self._camera_device)
-        self._capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-        if not self._capture.isOpened():
-            self._capture.release()
-            self._capture = None
-            raise RuntimeError(f"Cannot open camera index {self._camera_device}")
-        self._stop_event.clear()
-        self._thread = threading.Thread(
-            target=self._capture_loop,
-            name="latest-camera-frame",
-            daemon=True,
-        )
-        self._thread.start()
-
-    def stop(self) -> None:
-        self._stop_event.set()
-        capture = self._capture
-        if capture is not None:
-            capture.release()
-        with self._condition:
-            self._condition.notify_all()
-        if self._thread:
-            self._thread.join(timeout=2.0)
-        self._capture = None
-
-    def latest_after(
-        self,
-        sequence: int,
-        *,
-        timeout_seconds: float,
-    ) -> tuple[int, float, Any] | None:
-        deadline = time.monotonic() + timeout_seconds
-        with self._condition:
-            while not self._stop_event.is_set():
-                if self._latest is not None and self._latest[0] > sequence:
-                    frame_sequence, captured_at, image = self._latest
-                    return frame_sequence, captured_at, image.copy()
-                remaining = deadline - time.monotonic()
-                if remaining <= 0:
-                    return None
-                self._condition.wait(timeout=remaining)
-        return None
-
-    def _capture_loop(self) -> None:
-        while not self._stop_event.is_set():
-            capture = self._capture
-            if capture is None:
-                return
-            ok, image = capture.read()
-            if not ok:
-                if self._stop_event.wait(0.05):
-                    return
-                continue
-            with self._condition:
-                self._sequence += 1
-                self._latest = (self._sequence, time.monotonic(), image)
-                self._condition.notify_all()

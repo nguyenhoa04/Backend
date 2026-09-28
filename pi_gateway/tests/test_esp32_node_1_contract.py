@@ -5,7 +5,6 @@ from models import HardwareStatus, SessionContext, UartMessage
 from product_catalog import load_default_catalog
 from session_context import SessionContextStore
 from session_controller import SessionController
-from stable_weight import StableWeightEngine
 from temp_cart import TempCart
 
 
@@ -147,7 +146,7 @@ def test_uncertain_event_blocks_automatic_checkout() -> None:
     controller._settings.block_finalize_on_uncertain = True
     controller._settings.session_finalize_delay_seconds = 0.0
     controller._cart = TempCart()
-    controller._cart.add_item(load_default_catalog().get_by_sku("ovaltine"), 1)
+    controller._cart.add_item(load_default_catalog().get_by_sku("milo_180ml"), 1)
     controller._cart.increment_uncertain()
     controller._sessions.start(
         SessionContext(
@@ -197,7 +196,7 @@ def test_gateway_recovers_shopping_session_after_restart() -> None:
     )
     controller._backend = SimpleNamespace(get_active_session=lambda: recovered)
     controller._cart = TempCart()
-    controller._cart.add_item(load_default_catalog().get_by_sku("ovaltine"), 1)
+    controller._cart.add_item(load_default_catalog().get_by_sku("milo_180ml"), 1)
     reset_weights: list[float | None] = []
     controller._weight_engine = SimpleNamespace(
         reset=lambda initial_baseline_g=None: reset_weights.append(initial_baseline_g)
@@ -209,39 +208,28 @@ def test_gateway_recovers_shopping_session_after_restart() -> None:
     assert controller.session is recovered
     assert controller.hardware_status.active_session_id == "session-recovered"
     assert controller._cart.is_empty()
-    assert reset_weights == [337.0]
+    # Legacy weight-only state is not restored because it is no longer allowed
+    # to identify products or mutate the cart.
+    assert reset_weights == []
 
 
-def test_sparse_esp32_weight_stream_detects_pickup_and_return_after_resampling() -> None:
-    settings = SimpleNamespace(
-        stable_window_size=5,
-        stable_max_spread_g=6.0,
-        min_significant_delta_g=25.0,
-        max_delta_g=3000.0,
-        detection_cooldown_seconds=0.0,
-        min_noise_delta_g=8.0,
-        max_match_quantity=1,
+def test_gateway_recovers_pending_checkout_after_restart() -> None:
+    controller = build_minimal_controller()
+    recovered = SessionContext(
+        session_id="session-pending-checkout",
+        session_code="SESSION-PENDING-CHECKOUT",
+        cabinet_id="cabinet-1",
+        cabinet_code="CAB-DEMO-001",
+        qr_token=None,
+        status="pending_checkout",
     )
-    catalog = load_default_catalog()
-    cart = TempCart()
-    engine = StableWeightEngine(settings, catalog)
-    engine.reset(initial_baseline_g=183.0)
+    controller._backend = SimpleNamespace(get_active_session=lambda: recovered)
+    controller._edge_event_processor = None
+    controller._weight_event_detector = None
+    controller._cart = TempCart()
 
-    pickup = None
-    for weight in [160.0, 90.0, 6.0, 0.0, 0.0, 0.0, 0.0, 0.0]:
-        pickup = engine.process_weight(weight, cart) or pickup
+    controller._recover_active_session()
 
-    assert pickup is not None
-    assert pickup.direction == "pickup"
-    assert pickup.delta_g == -181.8
-    # Weight alone is intentionally ambiguous for the three similar cartons;
-    # AiWeightFusion replaces this preliminary match with the Ovaltine label.
-    cart.add_item(catalog.get_by_sku("ovaltine"), 1)
-
-    put_back = None
-    for weight in [30.0, 90.0, 150.0, 195.0, 188.0, 184.0, 183.0, 183.0, 183.0, 183.0]:
-        put_back = engine.process_weight(weight, cart) or put_back
-
-    assert put_back is not None
-    assert put_back.direction == "put_back"
-    assert put_back.sku == "ovaltine"
+    assert controller.session is recovered
+    assert controller.hardware_status.active_session_id == "session-pending-checkout"
+    assert controller.session.door_closed_at is not None

@@ -30,7 +30,7 @@ router = APIRouter()
         422: {"model": ErrorEnvelopeResponse},
     },
 )
-def create_device_event(
+async def create_device_event(
     payload: DeviceEventCreate,
     db: DBSessionDep,
     device_cabinet: CurrentDeviceCabinetDep,
@@ -65,6 +65,13 @@ def create_device_event(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    if payload.event_type.value == "product_interaction" and payload.session_id:
+        from app.services.session_cart_realtime import session_cart_realtime
+        from app.services.session_cart_service import SessionCartService
+
+        snapshot = SessionCartService(db).get_response(payload.session_id)
+        if snapshot is not None:
+            await session_cart_realtime.broadcast(snapshot, event_type="cart.updated")
     return complete_idempotent_request(
         db,
         idempotency_record,

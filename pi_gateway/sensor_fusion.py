@@ -1,0 +1,289 @@
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+from uuid import NAMESPACE_URL, uuid5
+
+from models import (
+    EventAction,
+    FusionResult,
+    FusionStatus,
+    PlacementStatus,
+    VisionCandidate,
+    WeightEvent,
+)
+from product_catalog import ProductCatalog
+from shelf_config import ShelfConfiguration
+
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class SensorFusionConfig:
+    fusion_time_window_ms: int = 2500
+    min_vision_confidence: float = 0.75
+    max_pending_evidence: int = 128
+
+
+class SensorFusionEngine:
+    """Correlates independent vision and weight evidence; neither mutates cart."""
+
+    def __init__(
+        self,
+        *,
+        catalog: ProductCatalog,
+        shelves: ShelfConfiguration,
+        config: SensorFusionConfig,
+    ) -> None:
+        self.catalog = catalog
+        self.shelves = shelves
+        self.config = config
+        self._vision: list[VisionCandidate] = []
+        self._weights: list[WeightEvent] = []
+
+    def reset_pending(self) -> None:
+        self._vision.clear()
+        self._weights.clear()
+
+    def ingest_vision(self, candidate: VisionCandidate) -> list[FusionResult]:
+        match = self._closest_weight(candidate)
+        if match is None:
+            overflow: list[FusionResult] = []
+            if len(self._vision) >= self.config.max_pending_evidence:
+                overflow.append(
+                    self._unresolved(
+                        self._vision.pop(0), None, "vision_evidence_buffer_overflow"
+                    )
+                )
+            self._vision.append(candidate)
+            return overflow
+        self._weights.remove(match)
+        return [self.fuse(candidate, match)]
+
+    def ingest_weight(self, event: WeightEvent) -> list[FusionResult]:
+        match = self._closest_vision(event)
+        if match is None:
+            overflow: list[FusionResult] = []
+            if len(self._weights) >= self.config.max_pending_evidence:
+                overflow.append(
+                    self._unresolved(
+                        None, self._weights.pop(0), "weight_evidence_buffer_overflow"
+                    )
+                )
+            self._weights.append(event)
+            return overflow
+        self._vision.remove(match)
+        return [self.fuse(match, event)]
+
+    def expire(self, now_monotonic: float) -> list[FusionResult]:
+        cutoff_seconds = self.config.fusion_time_window_ms / 1000.0
+        results: list[FusionResult] = []
+        expired_vision = [
+            candidate
+            for candidate in self._vision
+            if now_monotonic - candidate.timestamp_monotonic > cutoff_seconds
+        ]
+        for candidate in expired_vision:
+            self._vision.remove(candidate)
+            results.append(self._unresolved(candidate, None, "weight_evidence_missing"))
+        expired_weights = [
+            event
+            for event in self._weights
+            if now_monotonic - event.timestamp_monotonic > cutoff_seconds
+        ]
+        for event in expired_weights:
+            self._weights.remove(event)
+            results.append(self._unresolved(None, event, "vision_evidence_missing"))
+        return results
+
+    def fuse(self, vision: VisionCandidate, weight: WeightEvent) -> FusionResult:
+        expected_sign = -1 if vision.action == EventAction.PICKUP else 1
+        actual_shelf = (
+            vision.source_shelf
+            if vision.action == EventAction.PICKUP
+            else vision.destination_shelf
+        )
+        time_delta_ms = abs(
+            vision.timestamp_monotonic - weight.timestamp_monotonic
+        ) * 1000.0
+
+        if time_delta_ms > self.config.fusion_time_window_ms:
+            return self._unresolved(vision, weight, "outside_fusion_time_window")
+        if actual_shelf is None or actual_shelf != weight.shelf_id:
+            return self._unresolved(vision, weight, "shelf_evidence_conflict")
+        if weight.delta_weight_g * expected_sign <= 0:
+            return self._unresolved(vision, weight, "weight_direction_conflict")
+        if vision.sku_id is None:
+            return self._unresolved(vision, weight, "ambiguous_or_missing_vision_identity")
+        if vision.stable_label_confidence < self.config.min_vision_confidence:
+            return self._unresolved(vision, weight, "vision_confidence_below_threshold")
+
+        product = self.catalog.get_by_sku(vision.sku_id)
+        if product is None:
+            return self._unresolved(vision, weight, "vision_label_not_in_catalog")
+        expected_shelf = self.shelves.shelf_for_sku(product.sku)
+        if expected_shelf is None:
+            return self._unresolved(vision, weight, "sku_shelf_mapping_missing_or_ambiguous")
+        residual = abs(abs(weight.delta_weight_g) - product.unit_weight_grams)
+        if residual > product.tolerance_grams:
+            return self._unresolved(vision, weight, "weight_not_compatible_with_vision_sku")
+
+        if vision.action == EventAction.PICKUP and expected_shelf != actual_shelf:
+            return self._unresolved(vision, weight, "pickup_source_conflicts_catalog")
+
+        placement = PlacementStatus.CORRECT
+        if vision.action == EventAction.RETURN and expected_shelf != actual_shelf:
+            placement = PlacementStatus.WRONG_SHELF
+
+        score = max(0.0, 1.0 - residual / max(product.tolerance_grams, 1e-6))
+        result = FusionResult(
+            event_id=self._event_id(vision, weight),
+            action=vision.action,
+            status=FusionStatus.CONFIRMED,
+            sku_id=product.sku,
+            track_id=vision.track_id,
+            source_shelf=vision.source_shelf,
+            destination_shelf=vision.destination_shelf,
+            expected_shelf=expected_shelf,
+            placement_status=placement,
+            vision_confidence=vision.stable_label_confidence,
+            weight_delta_g=weight.delta_weight_g,
+            expected_weight_g=product.unit_weight_grams,
+            weight_match_score=round(score, 4),
+            timestamp_monotonic=max(
+                vision.timestamp_monotonic, weight.timestamp_monotonic
+            ),
+            evidence=self._evidence(vision, weight, reason="confirmed"),
+        )
+        logger.info(
+            "FUSION status=CONFIRMED event_id=%s action=%s sku=%s shelf=%s "
+            "placement=%s vision_confidence=%.3f delta_g=%.2f weight_score=%.3f",
+            result.event_id,
+            result.action.value,
+            result.sku_id,
+            actual_shelf,
+            result.placement_status.value,
+            result.vision_confidence,
+            result.weight_delta_g,
+            result.weight_match_score,
+        )
+        return result
+
+    def _closest_weight(self, vision: VisionCandidate) -> WeightEvent | None:
+        expected_shelf = (
+            vision.source_shelf
+            if vision.action == EventAction.PICKUP
+            else vision.destination_shelf
+        )
+        expected_sign = -1 if vision.action == EventAction.PICKUP else 1
+        compatible = [
+            event
+            for event in self._weights
+            if event.shelf_id == expected_shelf
+            and event.delta_weight_g * expected_sign > 0
+            and self._within_window(vision.timestamp_monotonic, event.timestamp_monotonic)
+        ]
+        return min(
+            compatible,
+            key=lambda event: abs(event.timestamp_monotonic - vision.timestamp_monotonic),
+            default=None,
+        )
+
+    def _closest_vision(self, event: WeightEvent) -> VisionCandidate | None:
+        compatible = []
+        for vision in self._vision:
+            shelf_id = (
+                vision.source_shelf
+                if vision.action == EventAction.PICKUP
+                else vision.destination_shelf
+            )
+            expected_sign = -1 if vision.action == EventAction.PICKUP else 1
+            if (
+                shelf_id == event.shelf_id
+                and event.delta_weight_g * expected_sign > 0
+                and self._within_window(vision.timestamp_monotonic, event.timestamp_monotonic)
+            ):
+                compatible.append(vision)
+        return min(
+            compatible,
+            key=lambda vision: abs(event.timestamp_monotonic - vision.timestamp_monotonic),
+            default=None,
+        )
+
+    def _within_window(self, left: float, right: float) -> bool:
+        return abs(left - right) * 1000.0 <= self.config.fusion_time_window_ms
+
+    def _unresolved(
+        self,
+        vision: VisionCandidate | None,
+        weight: WeightEvent | None,
+        reason: str,
+    ) -> FusionResult:
+        event_id = (
+            self._event_id(vision, weight)
+            if vision is not None and weight is not None
+            else str(uuid5(NAMESPACE_URL, f"{vision or ''}|{weight or ''}|{reason}"))
+        )
+        action = vision.action if vision else (
+            EventAction.PICKUP
+            if weight and weight.delta_weight_g < 0
+            else EventAction.RETURN if weight else None
+        )
+        product = self.catalog.get_by_sku(vision.sku_id) if vision and vision.sku_id else None
+        expected_shelf = self.shelves.shelf_for_sku(product.sku) if product else None
+        result = FusionResult(
+            event_id=event_id,
+            action=action,
+            status=FusionStatus.UNRESOLVED,
+            sku_id=vision.sku_id if vision else None,
+            track_id=vision.track_id if vision else None,
+            source_shelf=vision.source_shelf if vision else (weight.shelf_id if weight and action == EventAction.PICKUP else None),
+            destination_shelf=vision.destination_shelf if vision else (weight.shelf_id if weight and action == EventAction.RETURN else None),
+            expected_shelf=expected_shelf,
+            placement_status=PlacementStatus.UNKNOWN,
+            vision_confidence=vision.stable_label_confidence if vision else None,
+            weight_delta_g=weight.delta_weight_g if weight else None,
+            expected_weight_g=product.unit_weight_grams if product else None,
+            weight_match_score=None,
+            timestamp_monotonic=max(
+                vision.timestamp_monotonic if vision else 0.0,
+                weight.timestamp_monotonic if weight else 0.0,
+            ),
+            evidence=self._evidence(vision, weight, reason=reason),
+        )
+        logger.warning(
+            "FUSION status=UNRESOLVED event_id=%s reason=%s track=%s shelf=%s delta_g=%s",
+            result.event_id,
+            reason,
+            result.track_id,
+            result.source_shelf or result.destination_shelf,
+            result.weight_delta_g,
+        )
+        return result
+
+    @staticmethod
+    def _event_id(vision: VisionCandidate, weight: WeightEvent) -> str:
+        return str(uuid5(NAMESPACE_URL, f"{vision.candidate_id}|{weight.event_id}"))
+
+    @staticmethod
+    def _evidence(
+        vision: VisionCandidate | None,
+        weight: WeightEvent | None,
+        *,
+        reason: str,
+    ) -> dict:
+        return {
+            "reason": reason,
+            "vision_candidate_id": vision.candidate_id if vision else None,
+            "weight_event_id": weight.event_id if weight else None,
+            "trajectory": list(vision.trajectory) if vision else None,
+            "label_scores": vision.label_scores if vision else None,
+            "vision": vision.evidence if vision else None,
+            "weight": {
+                "shelf_id": weight.shelf_id,
+                "before_weight_g": weight.before_weight_g,
+                "after_weight_g": weight.after_weight_g,
+                "sample_count": weight.sample_count,
+            } if weight else None,
+        }

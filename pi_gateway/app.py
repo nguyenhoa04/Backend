@@ -6,15 +6,21 @@ import threading
 import time
 from pathlib import Path
 
-from ai_weight_fusion import AiWeightFusion
 from backend_client import BackendClient
+from backend_event_sync import BackendEventSync
 from config import load_settings
+from edge_event_processor import EdgeEventProcessor
 from esp32_bridge import Esp32Bridge
+from event_ledger import EventLedger
 from product_catalog import load_default_catalog
 from product_motion_tracker import MotionTrackerConfig, ProductMotionTracker
+from sensor_fusion import SensorFusionConfig, SensorFusionEngine
 from session_controller import SessionController
+from shelf_config import ShelfConfiguration, load_default_shelf_configuration
+from temp_cart import TempCartReducer
 from utils import setup_logging
-from vision_runner import AiObservationStore, VisionRunner
+from vision_runner import AiObservationStore, VisionCandidateStore, VisionRunner
+from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 
 
 logger = logging.getLogger(__name__)
@@ -31,9 +37,47 @@ def main() -> None:
         reconnect_delay_seconds=settings.serial_reconnect_delay_seconds,
     )
     backend = BackendClient(settings)
-    catalog = load_default_catalog()
+    shelf_configuration = (
+        ShelfConfiguration.from_json_file(settings.shelf_config_path)
+        if settings.shelf_config_path
+        else load_default_shelf_configuration()
+    )
+    catalog = load_default_catalog(shelf_configuration)
     vision_runner: VisionRunner | None = None
-    ai_weight_fusion: AiWeightFusion | None = None
+    vision_candidates = VisionCandidateStore()
+    edge_processor: EdgeEventProcessor | None = None
+    weight_event_detector: WeightEventDetector | None = None
+
+    if settings.sensor_fusion_enabled:
+        ledger = EventLedger(settings.event_ledger_db_path)
+        fusion = SensorFusionEngine(
+            catalog=catalog,
+            shelves=shelf_configuration,
+            config=SensorFusionConfig(
+                fusion_time_window_ms=settings.fusion_time_window_ms,
+                min_vision_confidence=settings.ai_confidence_threshold,
+                max_pending_evidence=settings.fusion_max_pending_evidence,
+            ),
+        )
+        edge_processor = EdgeEventProcessor(
+            fusion=fusion,
+            ledger=ledger,
+            reducer=TempCartReducer(catalog),
+            on_confirmed=lambda session_id, result: backend.send_product_event(
+                session_id=session_id,
+                result=result,
+            ),
+        )
+        weight_event_detector = WeightEventDetector(
+            WeightEventDetectorConfig(
+                stable_window_size=settings.stable_window_size,
+                stable_max_spread_g=settings.stable_max_spread_g,
+                settling_time_ms=settings.weight_settling_time_ms,
+                minimum_delta_g=settings.min_significant_delta_g,
+                maximum_delta_g=settings.max_delta_g,
+                cooldown_ms=int(settings.detection_cooldown_seconds * 1000),
+            )
+        )
 
     if settings.ai_fusion_enabled:
         if not settings.ai_model_path:
@@ -65,25 +109,20 @@ def main() -> None:
             preview_host=settings.ai_preview_host,
             preview_port=settings.ai_preview_port,
             motion_tracker=motion_tracker,
+            candidate_store=vision_candidates,
             latest_frame_capture_enabled=settings.ai_latest_frame_capture_enabled,
             motion_shadow_mode=settings.ai_tracking_shadow_mode,
-        )
-        ai_weight_fusion = AiWeightFusion(
-            catalog=catalog,
-            observations=observations,
-            observation_ttl_seconds=settings.ai_observation_ttl_seconds,
-            max_match_quantity=settings.max_match_quantity,
-            reset_motion_state=(
-                motion_tracker.reset if motion_tracker is not None else None
-            ),
         )
     controller = SessionController(
         settings=settings,
         bridge=bridge,
         backend=backend,
         catalog=catalog,
-        ai_weight_fusion=ai_weight_fusion,
+        edge_event_processor=edge_processor,
+        weight_event_detector=weight_event_detector,
+        vision_candidate_store=vision_candidates,
     )
+    backend_sync = BackendEventSync(backend)
 
     commands: queue.Queue[str] = queue.Queue()
     input_thread = threading.Thread(target=_console_input_loop, args=(commands,), daemon=True)
@@ -92,6 +131,8 @@ def main() -> None:
     logger.info("Starting Raspberry Pi gateway")
     if vision_runner:
         vision_runner.start()
+    if settings.background_sync_enabled:
+        backend_sync.start()
     logger.info("Type 'qr <token>' to create a session, 'status', 'unlock', 'finalize', or 'quit'")
     controller.bootstrap()
 
@@ -106,6 +147,8 @@ def main() -> None:
     finally:
         if vision_runner:
             vision_runner.stop()
+        if settings.background_sync_enabled:
+            backend_sync.stop()
         bridge.close()
         backend.close()
 

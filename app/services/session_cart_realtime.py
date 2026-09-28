@@ -38,6 +38,8 @@ class SessionCartRealtimeService:
     async def broadcast(
         self,
         snapshot: TempCartTelemetryResponse,
+        *,
+        event_type: str = "temp_cart.updated",
     ) -> None:
         async with self._lock:
             subscribers = tuple(self._connections.get(snapshot.session_id, ()))
@@ -46,7 +48,9 @@ class SessionCartRealtimeService:
             return
 
         event = {
-            "type": "temp_cart.updated",
+            "type": event_type,
+            "session_id": str(snapshot.session_id),
+            "cart": snapshot.model_dump(mode="json"),
             "data": snapshot.model_dump(mode="json"),
         }
         disconnected: list[WebSocket] = []

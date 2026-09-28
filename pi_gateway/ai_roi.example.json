@@ -1,23 +1,30 @@
 {
-  "visible_roi": [
-    [0.04, 0.32],
-    [0.96, 0.32],
-    [0.96, 0.78],
-    [0.04, 0.78]
-  ],
-  "gate_roi": [
-    [0.04, 0.70],
-    [0.96, 0.70],
-    [0.96, 0.96],
-    [0.04, 0.96]
-  ],
-  "pickup_min_vertical_travel": 0.08,
-  "return_min_vertical_travel": 0.08,
+  "shelves": {
+    "shelf_1": {
+      "roi": [[0.05, 0.05], [0.95, 0.05], [0.95, 0.32], [0.05, 0.32]],
+      "product_zones": [
+        {"zone_id": "zone_a", "sku_id": "nabati_cheese_50g", "polygon": [[0.05, 0.05], [0.34, 0.05], [0.34, 0.32], [0.05, 0.32]]},
+        {"zone_id": "zone_b", "sku_id": "pocky_strawberry_38g", "polygon": [[0.34, 0.05], [0.66, 0.05], [0.66, 0.32], [0.34, 0.32]]},
+        {"zone_id": "zone_c", "sku_id": "th_true_milk_110ml", "polygon": [[0.66, 0.05], [0.95, 0.05], [0.95, 0.32], [0.66, 0.32]]}
+      ]
+    },
+    "shelf_2": {
+      "roi": [[0.05, 0.32], [0.95, 0.32], [0.95, 0.58], [0.05, 0.58]],
+      "product_zones": [
+        {"zone_id": "zone_d", "sku_id": "milo_180ml", "polygon": [[0.05, 0.32], [0.52, 0.32], [0.52, 0.58], [0.05, 0.58]]},
+        {"zone_id": "zone_e", "sku_id": "pepsi_can_330ml", "polygon": [[0.52, 0.32], [0.95, 0.32], [0.95, 0.58], [0.52, 0.58]]}
+      ]
+    }
+  },
+  "transition_roi": [[0.04, 0.58], [0.96, 0.58], [0.96, 0.74], [0.04, 0.74]],
+  "gate_roi": [[0.04, 0.74], [0.96, 0.74], [0.96, 0.90], [0.04, 0.90]],
   "max_match_distance": 0.22,
+  "min_match_iou": 0.02,
   "max_missed_seconds": 0.8,
   "min_track_observations": 3,
   "min_label_average_confidence": 0.75,
   "min_label_margin": 0.12,
-  "return_gate_progress": 0.55,
+  "label_vote_window": 12,
+  "history_size": 24,
   "duplicate_iou_threshold": 0.7
 }

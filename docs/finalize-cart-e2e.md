@@ -4,7 +4,8 @@ This document describes the current backend and Raspberry Pi flow from final car
 
 ## Flow
 
-1. Raspberry Pi infers a cart from cabinet sensor data.
+1. Raspberry Pi rebuilds the cart from confirmed fusion events in its local ledger;
+   raw detections and raw weight readings never enter the cart directly.
 2. Pi writes `POST /sessions/{session_id}/finalize-cart` to its local SQLite durable queue.
 3. Pi sends the queued request with:
    - `Idempotency-Key`
@@ -79,4 +80,6 @@ If the Pi resends finalize-cart after losing a backend response:
 ## Known Limitations
 
 - `X-Correlation-ID` is stored in the Pi queue and sent to backend, but backend-wide persistence of correlation headers across orders/payments/wallet ledger is not yet implemented.
-- Backend currently trusts finalized cart item price/name snapshots from the caller. A future inventory-pricing hardening step should validate SKU against cabinet inventory and price from backend data.
+- Backend normalizes finalized SKU, product identity, name, price and unit weight
+  against cabinet inventory. Full camera/weight evidence remains in the Pi ledger and
+  is not attached to the final order.

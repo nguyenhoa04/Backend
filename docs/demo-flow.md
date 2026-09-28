@@ -1,6 +1,8 @@
 # Demo Flow Walkthrough
 
-This document is a practical walkthrough for demoing the backend in front of an examiner or supervisor.
+> **Historical synthetic demo:** this walkthrough exercises backend lifecycle and payment APIs with `curl`. It does not demonstrate the current camera, motion tracking, load-cell sensor fusion, durable edge ledger, or realtime cart path. Use [sensor_fusion_architecture.md](sensor_fusion_architecture.md) and [distributed-run.md](distributed-run.md) for the current end-to-end system.
+
+This document is retained as a practical backend-only walkthrough for an examiner or supervisor.
 
 ## Goal
 
@@ -18,7 +20,7 @@ Show the complete backend flow:
 
 ## Preconditions
 
-- PostgreSQL is running
+- the configured database is available
 - migrations are applied
 - backend server is running
 - demo cabinets and device credentials are available
@@ -42,6 +44,8 @@ From the seed output, note:
 You will use those values as environment variables when running the demo script.
 
 ## Demo Script
+
+`scripts/demo_flow.sh` predates the current product catalog and sensor-fusion event flow. It currently submits the retired `milo` SKU directly during finalization, so treat it as a historical harness until that script is migrated; it is not evidence that the production Pi flow works.
 
 Run:
 
@@ -73,7 +77,7 @@ scripts/demo_flow.sh
 - QR tokens are short-lived and single-use
 - Raspberry Pi is only a gateway
 - device events update session state in a controlled order
-- the backend creates the order from the final cart
+- this synthetic script supplies a final cart directly
 - the backend decides payment outcome
 - successful payment completes the session
 - idempotency exists for retry-sensitive endpoints

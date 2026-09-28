@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
+from enum import Enum
 from typing import Any
 
 
@@ -18,6 +19,112 @@ class ProductCatalogItem:
     tolerance_grams: float
     ai_class: str | None = None
     product_id: str | None = None
+    expected_shelf: str | None = None
+    calibration_mean_g: float | None = None
+    calibration_std_dev_g: float | None = None
+    calibration_min_g: float | None = None
+    calibration_max_g: float | None = None
+    calibration_sample_count: int = 0
+
+
+@dataclass(frozen=True)
+class BoundingBox:
+    x: int
+    y: int
+    width: int
+    height: int
+
+    @property
+    def center(self) -> tuple[float, float]:
+        return self.x + self.width / 2.0, self.y + self.height / 2.0
+
+    def to_dict(self) -> dict[str, int]:
+        return asdict(self)
+
+
+@dataclass(frozen=True)
+class Detection:
+    label: str
+    confidence: float
+    bbox: BoundingBox
+    frame_seq: int
+    timestamp_monotonic: float
+
+
+class EventAction(str, Enum):
+    PICKUP = "PICKUP"
+    RETURN = "RETURN"
+
+
+class FusionStatus(str, Enum):
+    CONFIRMED = "CONFIRMED"
+    UNRESOLVED = "UNRESOLVED"
+
+
+class PlacementStatus(str, Enum):
+    CORRECT = "CORRECT"
+    WRONG_SHELF = "WRONG_SHELF"
+    UNKNOWN = "UNKNOWN"
+
+
+@dataclass(frozen=True)
+class VisionCandidate:
+    candidate_id: str
+    action: EventAction
+    track_id: int
+    sku_id: str | None
+    stable_label_confidence: float
+    source_shelf: str | None
+    destination_shelf: str | None
+    trajectory: tuple[str, ...]
+    timestamp_monotonic: float
+    frame_seq: int
+    label_scores: dict[str, float] = field(default_factory=dict)
+    evidence: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class WeightReading:
+    shelf_id: str
+    weight_g: float
+    timestamp_monotonic: float
+
+
+@dataclass(frozen=True)
+class WeightEvent:
+    event_id: str
+    shelf_id: str
+    before_weight_g: float
+    after_weight_g: float
+    delta_weight_g: float
+    timestamp_monotonic: float
+    sample_count: int
+
+
+@dataclass(frozen=True)
+class FusionResult:
+    event_id: str
+    action: EventAction | None
+    status: FusionStatus
+    sku_id: str | None
+    track_id: int | None
+    source_shelf: str | None
+    destination_shelf: str | None
+    expected_shelf: str | None
+    placement_status: PlacementStatus
+    vision_confidence: float | None
+    weight_delta_g: float | None
+    expected_weight_g: float | None
+    weight_match_score: float | None
+    timestamp_monotonic: float
+    evidence: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        payload = asdict(self)
+        payload["action"] = self.action.value if self.action else None
+        payload["status"] = self.status.value
+        payload["placement_status"] = self.placement_status.value
+        return payload
 
 
 @dataclass(frozen=True)
@@ -159,22 +266,3 @@ class UartMessage:
     value: float | None = None
     text: str | None = None
     payload: dict[str, Any] = field(default_factory=dict)
-
-
-@dataclass
-class WeightDetection:
-    direction: str
-    confidence: str
-    delta_g: float
-    matched_weight_g: float | None
-    residual_g: float | None
-    reason: str
-    sku: str | None = None
-    product_name: str | None = None
-    product_id: str | None = None
-    unit_price: int | None = None
-    quantity: int = 0
-    applied: bool = False
-
-    def to_dict(self) -> dict[str, Any]:
-        return asdict(self)

@@ -14,8 +14,11 @@ The database remains authoritative for:
 - device events
 - raw device telemetry
 - session cart snapshots
+- the current session cart and confirmed `product_interaction` device events
 
 Redis stores only latest live values. If Redis is unavailable, telemetry and cart writes still persist to the database.
+
+The Pi's SQLite event ledger and durable HTTP queue are separate from Redis. They provide edge evidence and retry/restart recovery; Redis never replaces them.
 
 ## Cached Data
 

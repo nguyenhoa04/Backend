@@ -1,20 +1,23 @@
 from __future__ import annotations
 
 import logging
+import threading
 import time
 
-from ai_weight_fusion import AiWeightFusion
 from backend_client import BackendClient
 from config import Settings
+from edge_event_processor import EdgeEventProcessor
 from esp32_bridge import Esp32Bridge
-from models import HardwareStatus, SessionContext, UartMessage, WeightDetection
+from models import HardwareStatus, SessionContext, UartMessage, WeightReading
 from product_catalog import ProductCatalog
 from session_context import SessionContextStore
-from stable_weight import StableWeightEngine
+from shelf_config import normalize_shelf_id
 from telemetry_service import TelemetryService
 from temp_cart import TempCart
 from uart_parser import parse_uart_line
 from utils import utc_now
+from vision_runner import VisionCandidateStore
+from weight_event_detector import WeightEventDetector
 
 
 logger = logging.getLogger(__name__)
@@ -28,17 +31,20 @@ class SessionController:
         bridge: Esp32Bridge,
         backend: BackendClient,
         catalog: ProductCatalog,
-        ai_weight_fusion: AiWeightFusion | None = None,
+        edge_event_processor: EdgeEventProcessor | None = None,
+        weight_event_detector: WeightEventDetector | None = None,
+        vision_candidate_store: VisionCandidateStore | None = None,
     ) -> None:
         self._settings = settings
         self._bridge = bridge
         self._backend = backend
         self._catalog = catalog
-        self._ai_weight_fusion = ai_weight_fusion
+        self._edge_event_processor = edge_event_processor
+        self._weight_event_detector = weight_event_detector
+        self._vision_candidate_store = vision_candidate_store
         self._telemetry = TelemetryService(settings, backend)
         self._cart = TempCart()
         self._sessions = SessionContextStore()
-        self._weight_engine = StableWeightEngine(settings, catalog)
         self._hardware = HardwareStatus(
             cabinet_code=settings.cabinet_code,
             cabinet_id=settings.cabinet_id,
@@ -49,8 +55,12 @@ class SessionController:
         self._last_device_seen_monotonic = 0.0
         self._last_ping_sent_monotonic = 0.0
         self._last_pending_check_monotonic = 0.0  # static QR: throttle polling mỗi 2s
-        self._last_direct_product_weight_g: float | None = None
+        self._pending_unlock_lock = threading.Lock()
+        self._pending_unlock_in_flight = False
+        self._pending_unlock_result: SessionContext | None = None
         self._last_weight_sample_monotonic = 0.0
+        self._latest_shelf_weights: dict[str, float] = {}
+        self._last_shelf_sample_monotonic: dict[str, float] = {}
         self._finalize_review_logged_for: str | None = None
 
     @property
@@ -62,7 +72,8 @@ class SessionController:
         return self._sessions.current
 
     def bootstrap(self) -> None:
-        self._backend.sync_pending_queue()
+        if not self._settings.background_sync_enabled:
+            self._backend.sync_pending_queue()
         self._hardware.cabinet_id = self._backend.resolve_cabinet_id() or self._hardware.cabinet_id
         self._recover_active_session()
         connected = self._bridge.connect()
@@ -82,16 +93,24 @@ class SessionController:
 
     def _recover_active_session(self) -> None:
         recovered = self._backend.get_active_session()
-        if recovered and recovered.status in {"shopping", "unlocked"}:
+        if recovered and recovered.status in {
+            "shopping",
+            "unlocked",
+            "pending_checkout",
+        }:
             self._sessions.start(recovered)
             self._hardware.active_session_id = recovered.session_id
             self._hardware.cabinet_id = recovered.cabinet_id
-            self._cart.clear()
-            if getattr(self, "_ai_weight_fusion", None) is not None:
-                self._ai_weight_fusion.reset()
-            self._weight_engine.reset(
-                initial_baseline_g=self._hardware.stable_weight_g or self._hardware.current_weight_g
-            )
+            self._restore_or_clear_cart(recovered.session_id)
+            self._reset_weight_state()
+            if (
+                recovered.status == "pending_checkout"
+                and recovered.door_closed_at is None
+            ):
+                # The backend state is authoritative after a restart. The
+                # recovery response does not currently include closed_at, so
+                # start the local finalization delay from recovery time.
+                recovered.door_closed_at = utc_now()
             logger.warning(
                 "Recovered active backend session after gateway restart | session=%s | status=%s",
                 recovered.session_id,
@@ -117,12 +136,8 @@ class SessionController:
         self._sessions.start(session)
         self._hardware.active_session_id = session.session_id
         self._hardware.cabinet_id = session.cabinet_id
-        self._cart.clear()
-        if getattr(self, "_ai_weight_fusion", None) is not None:
-            self._ai_weight_fusion.reset()
-        self._weight_engine.reset(
-            initial_baseline_g=self._hardware.stable_weight_g or self._hardware.current_weight_g
-        )
+        self._restore_or_clear_cart(session.session_id)
+        self._reset_weight_state()
 
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
@@ -171,15 +186,42 @@ class SessionController:
         if self.session:
             return  # đã có session đang chạy
 
+        if not hasattr(self, "_pending_unlock_lock"):
+            self._pending_unlock_lock = threading.Lock()
+            self._pending_unlock_in_flight = False
+            self._pending_unlock_result = None
+
+        with self._pending_unlock_lock:
+            pending = self._pending_unlock_result
+            self._pending_unlock_result = None
+        if pending is not None:
+            logger.info("Pending unlock detected | session=%s", pending.session_id)
+            self._start_session_from_pending(pending)
+            return
+
         now = time.monotonic()
         if now - self._last_pending_check_monotonic < 2.0:
             return  # throttle: chỉ check mỗi 2 giây
-        self._last_pending_check_monotonic = now
+        with self._pending_unlock_lock:
+            if self._pending_unlock_in_flight:
+                return
+            self._pending_unlock_in_flight = True
+            self._last_pending_check_monotonic = now
+        threading.Thread(
+            target=self._poll_pending_unlock_worker,
+            name="pending-unlock-poll",
+            daemon=True,
+        ).start()
 
-        pending = self._backend.get_pending_unlock()
-        if pending:
-            logger.info("Pending unlock detected | session=%s", pending.session_id)
-            self._start_session_from_pending(pending)
+    def _poll_pending_unlock_worker(self) -> None:
+        try:
+            pending = self._backend.get_pending_unlock()
+        except Exception:
+            logger.exception("Pending unlock poll failed")
+            pending = None
+        with self._pending_unlock_lock:
+            self._pending_unlock_result = pending
+            self._pending_unlock_in_flight = False
 
     def _start_session_from_pending(self, session: SessionContext) -> None:
         """
@@ -189,12 +231,8 @@ class SessionController:
         self._sessions.start(session)
         self._hardware.active_session_id = session.session_id
         self._hardware.cabinet_id = session.cabinet_id
-        self._cart.clear()
-        if getattr(self, "_ai_weight_fusion", None) is not None:
-            self._ai_weight_fusion.reset()
-        self._weight_engine.reset(
-            initial_baseline_g=self._hardware.stable_weight_g or self._hardware.current_weight_g
-        )
+        self._restore_or_clear_cart(session.session_id)
+        self._reset_weight_state()
 
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
@@ -222,7 +260,8 @@ class SessionController:
         logger.info("Session started (static QR) | session_id=%s", session.session_id)
 
     def poll_once(self) -> None:
-        self._backend.sync_pending_queue()
+        if not self._settings.background_sync_enabled:
+            self._backend.sync_pending_queue()
         raw_line = self._bridge.read_line()
         if raw_line:
             message = parse_uart_line(raw_line)
@@ -230,6 +269,11 @@ class SessionController:
                 self._handle_uart_message(message)
 
         self._resample_quiet_weight()
+        self._drain_vision_candidates()
+        if self._edge_event_processor is not None:
+            committed = self._edge_event_processor.expire(time.monotonic())
+            if committed:
+                self._push_cart_after_fusion()
         self._check_pending_unlock()  # static QR flow
         self._handle_heartbeat()
         self._maybe_finalize_session()
@@ -279,16 +323,23 @@ class SessionController:
 
         if message.kind == "weight":
             shelf_id = message.payload.get("shelf_id")
-            if shelf_id is not None and shelf_id != self._settings.primary_shelf_id:
-                logger.debug(
-                    "Ignoring non-primary shelf weight | shelf=%s | primary=%s | value=%s",
-                    shelf_id,
-                    self._settings.primary_shelf_id,
+            normalized_shelf = normalize_shelf_id(shelf_id or self._settings.primary_shelf_id)
+            now = time.monotonic()
+            self._last_weight_sample_monotonic = now
+            if not hasattr(self, "_last_shelf_sample_monotonic"):
+                self._last_shelf_sample_monotonic = {}
+            self._last_shelf_sample_monotonic[normalized_shelf] = now
+            try:
+                self._handle_weight(
                     message.value,
+                    shelf_id=normalized_shelf,
+                    timestamp_monotonic=now,
                 )
-                return
-            self._last_weight_sample_monotonic = time.monotonic()
-            self._handle_weight(message.value)
+            except TypeError:
+                # Compatibility for small test/hardware adapters that implement
+                # the original single-argument hook.
+                if normalized_shelf == normalize_shelf_id(self._settings.primary_shelf_id):
+                    self._handle_weight(message.value)
             return
 
         if message.kind == "door":
@@ -318,113 +369,87 @@ class SessionController:
             self._hardware.mark_event("hardware_error")
             logger.warning("ESP32 error: %s", message.text)
 
-    def _handle_weight(self, weight_g: float | None) -> None:
+    def _handle_weight(
+        self,
+        weight_g: float | None,
+        *,
+        shelf_id: str = "shelf_1",
+        timestamp_monotonic: float | None = None,
+    ) -> None:
         if weight_g is None:
             return
 
-        self._hardware.current_weight_g = round(weight_g, 2)
+        if not hasattr(self, "_latest_shelf_weights"):
+            self._latest_shelf_weights = {}
+        self._latest_shelf_weights[shelf_id] = round(weight_g, 2)
+        primary_shelf = normalize_shelf_id(self._settings.primary_shelf_id)
+        if shelf_id == primary_shelf:
+            self._hardware.current_weight_g = round(weight_g, 2)
 
-        if self._settings.direct_loadcell_cart_enabled and self._handle_direct_loadcell_cart(weight_g):
-            self._hardware.stable_weight_g = self._weight_engine.current_stable_weight_g
-            self._hardware.baseline_weight_g = self._weight_engine.baseline_weight_g
-            self._hardware.is_weight_stable = self._weight_engine.is_weight_stable
+        if self._edge_event_processor is not None and self._weight_event_detector is not None:
+            event = self._weight_event_detector.process(
+                WeightReading(
+                    shelf_id=shelf_id,
+                    weight_g=weight_g,
+                    timestamp_monotonic=timestamp_monotonic or time.monotonic(),
+                )
+            )
+            if shelf_id == primary_shelf:
+                self._hardware.stable_weight_g = self._weight_event_detector.stable_weight(shelf_id)
+                self._hardware.is_weight_stable = self._weight_event_detector.is_stable(shelf_id)
+            if event is not None:
+                committed = self._edge_event_processor.handle_weight(event)
+                if committed:
+                    self._push_cart_after_fusion()
             return
 
-        detection = self._weight_engine.process_weight(weight_g, self._cart)
-        self._hardware.stable_weight_g = self._weight_engine.current_stable_weight_g
-        self._hardware.baseline_weight_g = self._weight_engine.baseline_weight_g
-        self._hardware.is_weight_stable = self._weight_engine.is_weight_stable
-
-        if detection:
-            self._apply_weight_detection(detection)
+        # Raw load-cell telemetry is never allowed to identify a SKU or mutate
+        # commerce state. A disabled/missing fusion pipeline therefore degrades
+        # safely to telemetry-only operation.
+        logger.warning(
+            "Weight telemetry ignored for cart mutation because sensor fusion is unavailable | shelf=%s",
+            shelf_id,
+        )
 
     def _resample_quiet_weight(self) -> None:
         """Re-sample a quiet esp32_node_1 weight for stability detection.
 
         esp32_node_1 emits a shelf line only when its rounded value changes.
-        StableWeightEngine needs several close samples, so repeating the latest
-        primary-shelf value locally lets a silent plateau become stable without
+        WeightEventDetector needs several close samples, so repeating the latest
+        shelf value locally lets a silent plateau become stable without
         weakening the noise/spread checks.
         """
-        current_weight_g = self._hardware.current_weight_g
-        if current_weight_g is None:
-            return
-
         interval = self._settings.weight_stability_resample_seconds
         if interval <= 0:
             return
 
         now = time.monotonic()
-        if now - self._last_weight_sample_monotonic < interval:
-            return
-
-        self._last_weight_sample_monotonic = now
-        logger.debug("Re-sampling quiet primary shelf weight | value=%.2fg", current_weight_g)
-        self._handle_weight(current_weight_g)
-
-    def _handle_direct_loadcell_cart(self, weight_g: float) -> bool:
-        products = self._catalog.all_products()
-        if not products:
-            return False
-
-        product = products[0]
-        normalized_weight_g = abs(weight_g)
-        product_min_g = product.unit_weight_grams - product.tolerance_grams
-        product_max_g = product.unit_weight_grams + product.tolerance_grams
-        product_on_shelf = product_min_g <= normalized_weight_g <= product_max_g
-        shelf_empty = normalized_weight_g <= self._settings.direct_loadcell_empty_threshold_g
-
-        current = self.session
-
-        if not product_on_shelf and not shelf_empty:
-            return False
-
-        if product_on_shelf:
-            self._last_direct_product_weight_g = round(normalized_weight_g, 2)
-            if current and self._cart.quantity_of(product.sku) > 0:
-                if self._cart.remove_item(product.sku, 1):
-                    logger.info(
-                        "Direct loadcell cart remove | weight=%.2fg | sku=%s",
-                        normalized_weight_g,
-                        product.sku,
-                    )
-                    self._hardware.mark_event("temp_cart_put_back")
-                    self._telemetry.push_if_needed(
-                        hardware_status=self._hardware,
-                        session=current,
-                        cart=self._cart,
-                        force_weight=True,
-                        force_cart=True,
-                    )
-            return True
-
-        if shelf_empty and current and self._cart.quantity_of(product.sku) == 0:
-            if self._last_direct_product_weight_g is None:
-                logger.info(
-                    "Direct loadcell cart waiting for product baseline | empty_weight=%.2fg | sku=%s",
-                    normalized_weight_g,
-                    product.sku,
+        latest_shelf_weights = getattr(self, "_latest_shelf_weights", None)
+        if latest_shelf_weights is None:
+            current = self._hardware.current_weight_g
+            if current is None:
+                return
+            latest_shelf_weights = {
+                normalize_shelf_id(self._settings.primary_shelf_id): current
+            }
+        if not hasattr(self, "_last_shelf_sample_monotonic"):
+            self._last_shelf_sample_monotonic = {
+                shelf_id: self._last_weight_sample_monotonic
+                for shelf_id in latest_shelf_weights
+            }
+        for shelf_id, weight_g in tuple(latest_shelf_weights.items()):
+            last_sample = self._last_shelf_sample_monotonic.get(shelf_id, 0.0)
+            if now - last_sample < interval:
+                continue
+            self._last_shelf_sample_monotonic[shelf_id] = now
+            logger.debug("Re-sampling quiet shelf weight | shelf=%s value=%.2fg", shelf_id, weight_g)
+            self._last_weight_sample_monotonic = now
+            try:
+                self._handle_weight(
+                    weight_g, shelf_id=shelf_id, timestamp_monotonic=now
                 )
-                return True
-
-            self._cart.add_item(product, 1)
-            logger.info(
-                "Direct loadcell cart add | last_product_weight=%.2fg | current_weight=%.2fg | sku=%s",
-                self._last_direct_product_weight_g,
-                normalized_weight_g,
-                product.sku,
-            )
-            self._hardware.mark_event("temp_cart_pickup")
-            self._telemetry.push_if_needed(
-                hardware_status=self._hardware,
-                session=current,
-                cart=self._cart,
-                force_weight=True,
-                force_cart=True,
-            )
-            return True
-
-        return True
+            except TypeError:
+                self._handle_weight(weight_g)
 
     def _handle_door(self, state: str) -> None:
         self._hardware.door_state = state
@@ -485,46 +510,6 @@ class SessionController:
             except ValueError:
                 logger.warning("Invalid weight in STATUS payload: %s", payload["weight"])
         self._hardware.mark_event("status_sync")
-
-    def _apply_weight_detection(self, detection: WeightDetection) -> None:
-        logger.info("Weight detection | %s", detection.to_dict())
-
-        if self._ai_weight_fusion is not None:
-            detection = self._ai_weight_fusion.fuse(detection, self._cart)
-            logger.info("Fused detection | %s", detection.to_dict())
-
-        if detection.confidence == "uncertain" or not detection.sku:
-            self._cart.increment_uncertain()
-            self._hardware.mark_event("uncertain_weight_delta")
-            self._telemetry.push_if_needed(
-                hardware_status=self._hardware,
-                session=self.session,
-                cart=self._cart,
-                force_weight=True,
-            )
-            return
-
-        product = self._catalog.get_by_sku(detection.sku)
-        if not product:
-            self._cart.increment_uncertain()
-            return
-
-        applied = False
-        if detection.direction == "pickup":
-            self._cart.add_item(product, detection.quantity)
-            applied = True
-        elif detection.direction == "put_back":
-            applied = self._cart.remove_item(product.sku, detection.quantity)
-
-        detection.applied = applied
-        self._hardware.mark_event(f"temp_cart_{detection.direction}")
-        self._telemetry.push_if_needed(
-            hardware_status=self._hardware,
-            session=self.session,
-            cart=self._cart,
-            force_weight=True,
-            force_cart=True,
-        )
 
     def _maybe_finalize_session(self, force: bool = False) -> None:
         current = self.session
@@ -632,10 +617,9 @@ class SessionController:
 
     def _end_session_locally(self) -> None:
         self._cart.clear()
-        if getattr(self, "_ai_weight_fusion", None) is not None:
-            self._ai_weight_fusion.reset()
+        if self._edge_event_processor is not None:
+            self._edge_event_processor.end_session()
         self._hardware.active_session_id = None
-        self._weight_engine.reset(initial_baseline_g=self._hardware.stable_weight_g)
         self._sessions.clear()
         self._finalize_review_logged_for = None
         self._telemetry.push_if_needed(
@@ -643,6 +627,38 @@ class SessionController:
             session=None,
             cart=self._cart,
             force_status=True,
+            force_cart=True,
+        )
+
+    def _restore_or_clear_cart(self, session_id: str) -> None:
+        edge_processor = getattr(self, "_edge_event_processor", None)
+        if edge_processor is None:
+            self._cart.clear()
+            return
+        self._cart = edge_processor.start_session(session_id)
+
+    def _reset_weight_state(self) -> None:
+        detector = getattr(self, "_weight_event_detector", None)
+        if detector is not None:
+            detector.reset(dict(getattr(self, "_latest_shelf_weights", {})))
+
+    def _drain_vision_candidates(self) -> None:
+        if self._vision_candidate_store is None or self._edge_event_processor is None:
+            return
+        changed = False
+        for candidate in self._vision_candidate_store.drain():
+            if self._edge_event_processor.handle_vision(candidate):
+                changed = True
+        if changed:
+            self._push_cart_after_fusion()
+
+    def _push_cart_after_fusion(self) -> None:
+        self._hardware.mark_event("fusion_event_committed")
+        self._telemetry.push_if_needed(
+            hardware_status=self._hardware,
+            session=self.session,
+            cart=self._cart,
+            force_weight=True,
             force_cart=True,
         )
 

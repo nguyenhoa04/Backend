@@ -1,9 +1,9 @@
 # Admin Product Management
 
 The product catalog is the source of truth for product identity, customer-facing
-names, AI labels, price, unit weight, image URL, and availability. The current
-`products` table already contains every required field, so this feature does not
-require a database migration.
+names, AI labels, price, unit weight, weight calibration metadata, image URL,
+and availability. Migration `20260928_0013` added tolerance, mean, standard
+deviation, minimum, maximum, and sample-count fields used for calibration.
 
 ## Admin API
 
@@ -37,8 +37,8 @@ Open **Admin Dashboard → Products**. The admin can:
 - filter all, active, or inactive products;
 - create or edit any catalog product;
 - activate or deactivate a product without deleting history;
-- set the Vietnamese display name, `box` unit, VND price, load-cell unit weight,
-  future AI class, and image URL.
+- set the Vietnamese display name, product unit, VND price, load-cell unit weight,
+  AI class, calibration fields, and image URL.
 
 Cabinet refill now treats an existing product record as authoritative. Refill
 adds stock but cannot silently change its name, price, weight, or active state.

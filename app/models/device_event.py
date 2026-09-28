@@ -1,7 +1,7 @@
 import enum
 from typing import Optional
 
-from sqlalchemy import Enum, ForeignKey, JSON, String
+from sqlalchemy import Enum, ForeignKey, Index, JSON, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -15,10 +15,19 @@ class DeviceEventType(str, enum.Enum):
     CART_READY = "cart_ready"
     DEVICE_ONLINE = "device_online"
     DEVICE_OFFLINE = "device_offline"
+    PRODUCT_INTERACTION = "product_interaction"
 
 
 class DeviceEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "device_events"
+    __table_args__ = (
+        Index(
+            "uq_device_events_cabinet_correlation",
+            "cabinet_id",
+            "correlation_id",
+            unique=True,
+        ),
+    )
 
     cabinet_id = mapped_column(ForeignKey("cabinets.id", ondelete="CASCADE"), nullable=False)
     session_id = mapped_column(ForeignKey("shopping_sessions.id", ondelete="SET NULL"), nullable=True)

@@ -1,70 +1,57 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 from models import ProductCatalogItem
+from shelf_config import ShelfConfiguration, load_default_shelf_configuration
 
 
 PRODUCT_CATALOG = {
-    "milo": {
-        "sku": "milo",
-        "ai_class": "milo",
-        "name": "Milo",
-        "unit_price": 12000,
-        "unit_weight_grams": 110.0,
-        "tare_weight_grams": 0.0,
-        "tolerance_grams": 10.0,
-    },
-    "th_milk": {
-        "sku": "th_milk",
-        "ai_class": "th_milk",
-        "name": "TH Milk",
-        "unit_price": 12000,
+    "th_true_milk_110ml": {
+        "sku": "th_true_milk_110ml",
+        "ai_class": "th_true_milk_110ml",
+        "name": "TH true MILK 110ml",
+        "unit_price": 12_000,
         "unit_weight_grams": 113.0,
-        "tare_weight_grams": 0.0,
         "tolerance_grams": 10.0,
     },
-    "ovaltine": {
-        "sku": "ovaltine",
-        "ai_class": "ovaltine",
-        "name": "Ovaltine",
-        "unit_price": 12000,
-        "unit_weight_grams": 183.0,
-        "tare_weight_grams": 0.0,
-        "tolerance_grams": 10.0,
+    "milo_180ml": {
+        "sku": "milo_180ml",
+        "ai_class": "milo_180ml",
+        "name": "Milo 180ml",
+        "unit_price": 12_000,
+        "unit_weight_grams": 190.0,
+        "tolerance_grams": 12.0,
     },
-    "vinamilk_chocolate": {
-        "sku": "vinamilk_chocolate",
-        "ai_class": "vinamilk_chocolate",
-        "name": "Vinamilk Chocolate",
-        "unit_price": 12000,
-        "unit_weight_grams": 188.0,
-        "tare_weight_grams": 0.0,
-        "tolerance_grams": 10.0,
+    "pepsi_can_330ml": {
+        "sku": "pepsi_can_330ml",
+        "ai_class": "pepsi_can_330ml",
+        "name": "Pepsi lon 330ml",
+        "unit_price": 12_000,
+        "unit_weight_grams": 345.0,
+        "tolerance_grams": 15.0,
     },
-    "vinamilk_less_sugar": {
-        "sku": "vinamilk_less_sugar",
-        "ai_class": "vinamilk_less_sugar",
-        "name": "Vinamilk Less Sugar",
-        "unit_price": 12000,
-        "unit_weight_grams": 187.0,
-        "tare_weight_grams": 0.0,
-        "tolerance_grams": 10.0,
+    "pocky_strawberry_38g": {
+        "sku": "pocky_strawberry_38g",
+        "ai_class": "pocky_strawberry_38g",
+        "name": "Pocky dâu 38g",
+        "unit_price": 12_000,
+        "unit_weight_grams": 48.0,
+        "tolerance_grams": 7.0,
+    },
+    "nabati_cheese_50g": {
+        "sku": "nabati_cheese_50g",
+        "ai_class": "nabati_cheese_50g",
+        "name": "Nabati Wafer phô mai 50g",
+        "unit_price": 12_000,
+        "unit_weight_grams": 52.0,
+        "tolerance_grams": 7.0,
     },
 }
-
-
-@dataclass(frozen=True)
-class CatalogMatch:
-    product: ProductCatalogItem
-    quantity: int
-    residual_g: float
 
 
 class ProductCatalog:
     def __init__(self, products: list[ProductCatalogItem]) -> None:
         self._products = list(products)
-        self._by_sku = {product.sku: product for product in products}
+        self._by_sku = {product.sku.strip().lower(): product for product in products}
         self._by_ai_class = {
             product.ai_class.strip().lower(): product
             for product in products
@@ -75,35 +62,18 @@ class ProductCatalog:
         return list(self._products)
 
     def get_by_sku(self, sku: str) -> ProductCatalogItem | None:
-        return self._by_sku.get(sku)
+        return self._by_sku.get(sku.strip().lower())
 
     def get_by_ai_class(self, ai_class: str) -> ProductCatalogItem | None:
         return self._by_ai_class.get(ai_class.strip().lower())
 
-    def find_best_match(
-        self,
-        abs_delta_g: float,
-        *,
-        max_quantity: int = 3,
-        candidate_products: list[ProductCatalogItem] | None = None,
-    ) -> CatalogMatch | None:
-        products = candidate_products or self._products
-        best: CatalogMatch | None = None
+    def products_for_shelf(self, shelf_id: str) -> list[ProductCatalogItem]:
+        return [product for product in self._products if product.expected_shelf == shelf_id]
 
-        for product in products:
-            for quantity in range(1, max_quantity + 1):
-                expected = product.unit_weight_grams * quantity
-                residual = abs(abs_delta_g - expected)
-                if residual > product.tolerance_grams:
-                    continue
-                match = CatalogMatch(product=product, quantity=quantity, residual_g=round(residual, 2))
-                if best is None or (match.residual_g, match.quantity) < (best.residual_g, best.quantity):
-                    best = match
-
-        return best
-
-
-def load_default_catalog() -> ProductCatalog:
+def load_default_catalog(
+    shelves: ShelfConfiguration | None = None,
+) -> ProductCatalog:
+    shelf_configuration = shelves or load_default_shelf_configuration()
     return ProductCatalog(
         [
             ProductCatalogItem(
@@ -113,6 +83,7 @@ def load_default_catalog() -> ProductCatalog:
                 unit_weight_grams=item["unit_weight_grams"],
                 tolerance_grams=item["tolerance_grams"],
                 ai_class=item["ai_class"],
+                expected_shelf=shelf_configuration.shelf_for_sku(item["sku"]),
             )
             for item in PRODUCT_CATALOG.values()
         ]

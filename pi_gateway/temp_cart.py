@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from models import ProductCatalogItem, TempCartItem
+from models import EventAction, FusionResult, FusionStatus, ProductCatalogItem, TempCartItem
+from product_catalog import ProductCatalog
 
 
 logger = logging.getLogger(__name__)
@@ -64,6 +65,15 @@ class TempCart:
             logger.warning("TEMP CART remove ignored | sku=%s not in cart", sku)
             return False
 
+        if quantity > item.quantity:
+            logger.warning(
+                "TEMP CART remove ignored | sku=%s requested=%d available=%d",
+                sku,
+                quantity,
+                item.quantity,
+            )
+            return False
+
         item.quantity -= quantity
         if item.quantity <= 0:
             logger.info("TEMP CART remove | %s x%d | item removed", item.name, quantity)
@@ -103,3 +113,29 @@ class TempCart:
             "items": self.snapshot(),
             "total_quantity": self.total_quantity,
         }
+
+
+class TempCartReducer:
+    """Pure event-to-cart policy: only confirmed fusion results are actionable."""
+
+    def __init__(self, catalog: ProductCatalog) -> None:
+        self._catalog = catalog
+
+    def apply_event(self, cart: TempCart, event: FusionResult) -> bool:
+        if event.status != FusionStatus.CONFIRMED or not event.sku_id:
+            return False
+        product = self._catalog.get_by_sku(event.sku_id)
+        if product is None:
+            return False
+        if event.action == EventAction.PICKUP:
+            cart.add_item(product, 1)
+            return True
+        if event.action == EventAction.RETURN:
+            return cart.remove_item(product.sku, 1)
+        return False
+
+    def rebuild(self, events: list[FusionResult]) -> TempCart:
+        cart = TempCart()
+        for event in events:
+            self.apply_event(cart, event)
+        return cart

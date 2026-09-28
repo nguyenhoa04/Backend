@@ -27,6 +27,7 @@ Enforced behavior:
 
 Stored states:
 
+- `active` (legacy mock-session compatibility)
 - `created`
 - `authorized`
 - `unlocked`
@@ -55,7 +56,15 @@ Enforced behavior:
 - Cart finalization requires `pending_checkout`.
 - Completed, cancelled, and failed sessions cannot be finalized again.
 - Session completion requires a successful order payment flow.
-- Current device-door granularity uses `unlocked`, `shopping`, and `pending_checkout`. Future states such as `unlock_requested`, `door_opened`, `door_closed`, `finalizing`, and `needs_review` are planned but not added in this phase to avoid an enum migration.
+- `unlock_sent` currently moves an `authorized` session directly to `shopping`;
+  a later `door_opened` is accepted idempotently for that shopping session.
+- `door_closed` moves `shopping` or `unlocked` to `pending_checkout`. A trusted
+  empty-cart payload may complete the session immediately.
+- Confirmed `product_interaction` is accepted only in `shopping` or
+  `pending_checkout`, so late edge reconciliation can finish before cart finalization.
+- `cart_ready` is valid only in `pending_checkout` and does not itself complete the session.
+- Review-required state is currently represented by edge hardware sync status and
+  unresolved ledger entries; it is not a shopping-session enum value.
 
 ## Orders
 
@@ -94,13 +103,15 @@ Allowed transitions:
 
 - `unpaid -> paid`
 - `unpaid -> failed`
+- `failed -> paid`
 - `paid -> refunded`
 
 Enforced behavior:
 
-- Paying requires `unpaid`.
+- Paying requires `unpaid` or `failed`.
 - A paid order cannot be paid again except through the same completed idempotency response.
-- A failed payment cannot later become paid on the same order; create a new payment attempt model in a future phase if retryable attempts are needed.
+- A failed payment can transition to `paid` after the user tops up and retries
+  with a new idempotency key; each call is recorded in `payment_attempts`.
 - Refunding requires `paid`.
 - A refunded order cannot be refunded again except through the same completed idempotency response.
 

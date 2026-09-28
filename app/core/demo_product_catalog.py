@@ -11,56 +11,41 @@ class DemoProductDefinition(TypedDict):
     unit_price: Decimal
     unit_weight_grams: float
     tolerance_grams: float
+    expected_shelf: str
+    initial_quantity: int
     unit: str
 
 
-# Demo data only. Runtime cart/order logic reads products from cabinet_inventory
-# and does not assume that this collection always contains exactly five items.
 DEMO_PRODUCTS: Final[tuple[DemoProductDefinition, ...]] = (
     {
-        "sku": "milo",
-        "ai_class": "milo",
-        "name": "Milo",
-        "unit_price": Decimal("12000.00"),
-        "unit_weight_grams": 110.0,
-        "tolerance_grams": 10.0,
-        "unit": "box",
+        "sku": "th_true_milk_110ml", "ai_class": "th_true_milk_110ml",
+        "name": "TH true MILK 110ml", "unit_price": Decimal("12000.00"),
+        "unit_weight_grams": 113.0, "tolerance_grams": 10.0,
+        "expected_shelf": "shelf_1", "initial_quantity": 3, "unit": "box",
     },
     {
-        "sku": "th_milk",
-        "ai_class": "th_milk",
-        "name": "TH Milk",
-        "unit_price": Decimal("12000.00"),
-        "unit_weight_grams": 113.0,
-        "tolerance_grams": 10.0,
-        "unit": "box",
+        "sku": "milo_180ml", "ai_class": "milo_180ml",
+        "name": "Milo 180ml", "unit_price": Decimal("12000.00"),
+        "unit_weight_grams": 190.0, "tolerance_grams": 12.0,
+        "expected_shelf": "shelf_2", "initial_quantity": 4, "unit": "box",
     },
     {
-        "sku": "ovaltine",
-        "ai_class": "ovaltine",
-        "name": "Ovaltine",
-        "unit_price": Decimal("12000.00"),
-        "unit_weight_grams": 183.0,
-        "tolerance_grams": 10.0,
-        "unit": "box",
+        "sku": "pepsi_can_330ml", "ai_class": "pepsi_can_330ml",
+        "name": "Pepsi lon 330ml", "unit_price": Decimal("12000.00"),
+        "unit_weight_grams": 345.0, "tolerance_grams": 15.0,
+        "expected_shelf": "shelf_2", "initial_quantity": 2, "unit": "can",
     },
     {
-        "sku": "vinamilk_chocolate",
-        "ai_class": "vinamilk_chocolate",
-        "name": "Vinamilk Chocolate",
-        "unit_price": Decimal("12000.00"),
-        "unit_weight_grams": 188.0,
-        "tolerance_grams": 10.0,
-        "unit": "box",
+        "sku": "pocky_strawberry_38g", "ai_class": "pocky_strawberry_38g",
+        "name": "Pocky dâu 38g", "unit_price": Decimal("12000.00"),
+        "unit_weight_grams": 48.0, "tolerance_grams": 7.0,
+        "expected_shelf": "shelf_1", "initial_quantity": 3, "unit": "box",
     },
     {
-        "sku": "vinamilk_less_sugar",
-        "ai_class": "vinamilk_less_sugar",
-        "name": "Vinamilk Less Sugar",
-        "unit_price": Decimal("12000.00"),
-        "unit_weight_grams": 187.0,
-        "tolerance_grams": 10.0,
-        "unit": "box",
+        "sku": "nabati_cheese_50g", "ai_class": "nabati_cheese_50g",
+        "name": "Nabati Wafer phô mai 50g", "unit_price": Decimal("12000.00"),
+        "unit_weight_grams": 52.0, "tolerance_grams": 7.0,
+        "expected_shelf": "shelf_1", "initial_quantity": 3, "unit": "pack",
     },
 )
 
@@ -70,22 +55,12 @@ AI_CLASS_TO_SKU: Final[dict[str, str]] = {
 
 RETIRED_PRODUCT_SKUS: Final[frozenset[str]] = frozenset(
     {
-        "banana",
-        "orange",
-        "red_apple",
-        "dragon_fruit",
-        "kiwi",
-        "fanta_orange",
-        "coca_cola",
-        "mirinda",
-        "pepsi",
-        "th_true_milk",
-        "pocky_strawberry",
+        "banana", "orange", "red_apple", "dragon_fruit", "kiwi",
+        "fanta_orange", "coca_cola", "mirinda", "pepsi",
+        "th_true_milk", "pocky_strawberry", "milo", "th_milk",
+        "ovaltine", "vinamilk_chocolate", "vinamilk_less_sugar",
     }
 )
 
-# Backward-compatible import name for older seed scripts.
 LEGACY_FRUIT_SKUS = RETIRED_PRODUCT_SKUS
-
-# Backward-compatible import name. The values are the current product catalog.
 DEMO_FRUIT_PRODUCTS = DEMO_PRODUCTS

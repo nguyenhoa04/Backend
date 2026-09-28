@@ -1,0 +1,205 @@
+from __future__ import annotations
+
+import json
+import sqlite3
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from pathlib import Path
+
+from models import EventAction, FusionResult, FusionStatus, PlacementStatus
+
+
+def _utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+@dataclass(frozen=True)
+class LedgerEntry:
+    sequence_no: int
+    session_id: str
+    result: FusionResult
+    sync_status: str
+    created_at: str
+
+
+class EventLedger:
+    """Persistent edge source of truth for confirmed and unresolved interactions."""
+
+    def __init__(self, db_path: str | Path) -> None:
+        self.db_path = Path(db_path)
+        if self.db_path.parent and str(self.db_path.parent) != ".":
+            self.db_path.parent.mkdir(parents=True, exist_ok=True)
+        self._init_db()
+
+    def append(self, session_id: str, result: FusionResult) -> bool:
+        now = _utc_now_iso()
+        with self._connect() as connection:
+            cursor = connection.execute(
+                """
+                INSERT OR IGNORE INTO fusion_event_ledger (
+                    event_id, session_id, action, status, sku_id, track_id,
+                    source_shelf, destination_shelf, expected_shelf,
+                    placement_status, vision_confidence, weight_delta_g,
+                    expected_weight_g, weight_match_score,
+                    timestamp_monotonic, evidence_json, sync_status,
+                    created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """,
+                (
+                    result.event_id,
+                    session_id,
+                    result.action.value if result.action else None,
+                    result.status.value,
+                    result.sku_id,
+                    result.track_id,
+                    result.source_shelf,
+                    result.destination_shelf,
+                    result.expected_shelf,
+                    result.placement_status.value,
+                    result.vision_confidence,
+                    result.weight_delta_g,
+                    result.expected_weight_g,
+                    result.weight_match_score,
+                    result.timestamp_monotonic,
+                    json.dumps(result.evidence, sort_keys=True, separators=(",", ":")),
+                    "pending" if result.status == FusionStatus.CONFIRMED else "not_applicable",
+                    now,
+                    now,
+                ),
+            )
+            connection.commit()
+            return cursor.rowcount == 1
+
+    def list_session(
+        self,
+        session_id: str,
+        *,
+        status: FusionStatus | None = None,
+    ) -> list[LedgerEntry]:
+        sql = "SELECT * FROM fusion_event_ledger WHERE session_id = ?"
+        params: list[object] = [session_id]
+        if status is not None:
+            sql += " AND status = ?"
+            params.append(status.value)
+        sql += " ORDER BY sequence_no ASC"
+        with self._connect() as connection:
+            rows = connection.execute(sql, params).fetchall()
+        return [self._row_to_entry(row) for row in rows]
+
+    def list_pending_confirmed(self, *, limit: int = 100) -> list[LedgerEntry]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM fusion_event_ledger
+                WHERE status = 'CONFIRMED' AND sync_status = 'pending'
+                ORDER BY sequence_no ASC LIMIT ?
+                """,
+                (limit,),
+            ).fetchall()
+        return [self._row_to_entry(row) for row in rows]
+
+    def list_pending_confirmed_for_session(
+        self, session_id: str, *, limit: int = 100
+    ) -> list[LedgerEntry]:
+        with self._connect() as connection:
+            rows = connection.execute(
+                """
+                SELECT * FROM fusion_event_ledger
+                WHERE session_id = ? AND status = 'CONFIRMED'
+                  AND sync_status = 'pending'
+                ORDER BY sequence_no ASC LIMIT ?
+                """,
+                (session_id, limit),
+            ).fetchall()
+        return [self._row_to_entry(row) for row in rows]
+
+    def mark_queued(self, event_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE fusion_event_ledger
+                SET sync_status = 'queued', updated_at = ?
+                WHERE event_id = ?
+                """,
+                (_utc_now_iso(), event_id),
+            )
+            connection.commit()
+
+    def count(self, *, status: FusionStatus | None = None) -> int:
+        sql = "SELECT COUNT(*) AS count FROM fusion_event_ledger"
+        params: tuple[object, ...] = ()
+        if status is not None:
+            sql += " WHERE status = ?"
+            params = (status.value,)
+        with self._connect() as connection:
+            row = connection.execute(sql, params).fetchone()
+        return int(row["count"])
+
+    def _init_db(self) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS fusion_event_ledger (
+                    sequence_no INTEGER PRIMARY KEY AUTOINCREMENT,
+                    event_id TEXT UNIQUE NOT NULL,
+                    session_id TEXT NOT NULL,
+                    action TEXT,
+                    status TEXT NOT NULL,
+                    sku_id TEXT,
+                    track_id INTEGER,
+                    source_shelf TEXT,
+                    destination_shelf TEXT,
+                    expected_shelf TEXT,
+                    placement_status TEXT NOT NULL,
+                    vision_confidence REAL,
+                    weight_delta_g REAL,
+                    expected_weight_g REAL,
+                    weight_match_score REAL,
+                    timestamp_monotonic REAL NOT NULL,
+                    evidence_json TEXT NOT NULL,
+                    sync_status TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS ix_fusion_ledger_session ON fusion_event_ledger(session_id, sequence_no)"
+            )
+            connection.execute(
+                "CREATE INDEX IF NOT EXISTS ix_fusion_ledger_sync ON fusion_event_ledger(sync_status, sequence_no)"
+            )
+            connection.commit()
+
+    def _connect(self) -> sqlite3.Connection:
+        connection = sqlite3.connect(self.db_path)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    @staticmethod
+    def _row_to_entry(row: sqlite3.Row) -> LedgerEntry:
+        action = EventAction(row["action"]) if row["action"] else None
+        result = FusionResult(
+            event_id=row["event_id"],
+            action=action,
+            status=FusionStatus(row["status"]),
+            sku_id=row["sku_id"],
+            track_id=row["track_id"],
+            source_shelf=row["source_shelf"],
+            destination_shelf=row["destination_shelf"],
+            expected_shelf=row["expected_shelf"],
+            placement_status=PlacementStatus(row["placement_status"]),
+            vision_confidence=row["vision_confidence"],
+            weight_delta_g=row["weight_delta_g"],
+            expected_weight_g=row["expected_weight_g"],
+            weight_match_score=row["weight_match_score"],
+            timestamp_monotonic=float(row["timestamp_monotonic"]),
+            evidence=json.loads(row["evidence_json"]),
+        )
+        return LedgerEntry(
+            sequence_no=int(row["sequence_no"]),
+            session_id=row["session_id"],
+            result=result,
+            sync_status=row["sync_status"],
+            created_at=row["created_at"],
+        )

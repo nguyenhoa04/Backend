@@ -58,11 +58,11 @@ def seed_demo_inventory(db_session, cabinet, quantity: int = 10) -> None:
 
 def test_demo_catalog_uses_trained_ai_labels() -> None:
     assert AI_CLASS_TO_SKU == {
-        "milo": "milo",
-        "th_milk": "th_milk",
-        "ovaltine": "ovaltine",
-        "vinamilk_chocolate": "vinamilk_chocolate",
-        "vinamilk_less_sugar": "vinamilk_less_sugar",
+        "th_true_milk_110ml": "th_true_milk_110ml",
+        "milo_180ml": "milo_180ml",
+        "pepsi_can_330ml": "pepsi_can_330ml",
+        "pocky_strawberry_38g": "pocky_strawberry_38g",
+        "nabati_cheese_50g": "nabati_cheese_50g",
     }
 
 
@@ -717,10 +717,10 @@ class TestProductTakeReturnFlow:
             }
 
         snapshots = [
-            [device_item("milo")],
-            [device_item("milo"), device_item("ovaltine")],
-            [device_item("milo"), device_item("ovaltine"), device_item("vinamilk_chocolate")],
-            [device_item("milo"), device_item("vinamilk_chocolate")],
+            [device_item("milo_180ml")],
+            [device_item("milo_180ml"), device_item("pepsi_can_330ml")],
+            [device_item("milo_180ml"), device_item("pepsi_can_330ml"), device_item("pocky_strawberry_38g")],
+            [device_item("milo_180ml"), device_item("pocky_strawberry_38g")],
         ]
         for version, items in enumerate(snapshots, start=1):
             response = push_temp_cart(client, sid, dh, items, f"product-v{version}")
@@ -733,8 +733,8 @@ class TestProductTakeReturnFlow:
         assert live_cart.status_code == 200, live_cart.text
         assert live_cart.json()["subtotal"] == 24_000
         assert [(item["sku"], item["name"]) for item in live_cart.json()["items"]] == [
-            ("milo", "Milo"),
-            ("vinamilk_chocolate", "Vinamilk Chocolate"),
+            ("milo_180ml", "Milo 180ml"),
+            ("pocky_strawberry_38g", "Pocky dâu 38g"),
         ]
 
         # A backend restart can clear memory; the current cart remains readable from DB.
@@ -754,8 +754,8 @@ class TestProductTakeReturnFlow:
             sid,
             dh,
             [
-                {"sku": "milo", "name": "spoofed", "quantity": 1, "unit_price": "1.00"},
-                {"sku": "vinamilk_chocolate", "name": "spoofed", "quantity": 1, "unit_price": "1.00"},
+                {"sku": "milo_180ml", "name": "spoofed", "quantity": 1, "unit_price": "1.00"},
+                {"sku": "pocky_strawberry_38g", "name": "spoofed", "quantity": 1, "unit_price": "1.00"},
             ],
             key="product-finalize-001",
         )
@@ -763,8 +763,8 @@ class TestProductTakeReturnFlow:
         order = finalized.json()["order"]
         assert Decimal(order["final_amount"]) == Decimal("24000.00")
         assert [(item["sku_snapshot"], item["product_name_snapshot"]) for item in order["items"]] == [
-            ("milo", "Milo"),
-            ("vinamilk_chocolate", "Vinamilk Chocolate"),
+            ("milo_180ml", "Milo 180ml"),
+            ("pocky_strawberry_38g", "Pocky dâu 38g"),
         ]
 
         inventory = {
@@ -773,9 +773,9 @@ class TestProductTakeReturnFlow:
             .filter(CabinetInventory.cabinet_id == cabinet.id)
             .all()
         }
-        assert inventory["milo"] == 9
-        assert inventory["vinamilk_chocolate"] == 9
-        assert inventory["ovaltine"] == 10
+        assert inventory["milo_180ml"] == 9
+        assert inventory["pocky_strawberry_38g"] == 9
+        assert inventory["pepsi_can_330ml"] == 10
 
         stored_cart = (
             db_session.query(SessionCart)
@@ -794,6 +794,6 @@ class TestProductTakeReturnFlow:
             .all()
         )
         assert {(movement.product.sku, movement.quantity_delta) for movement in sale_movements} == {
-            ("milo", -1),
-            ("vinamilk_chocolate", -1),
+            ("milo_180ml", -1),
+            ("pocky_strawberry_38g", -1),
         }

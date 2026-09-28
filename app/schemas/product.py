@@ -28,6 +28,12 @@ class ProductCreateRequest(BaseModel):
     unit: str = Field(default="box", min_length=1, max_length=30)
     unit_price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     unit_weight_grams: float = Field(default=0, ge=0)
+    weight_tolerance_grams: float = Field(default=10, gt=0)
+    weight_mean_grams: float | None = Field(default=None, ge=0)
+    weight_std_dev_grams: float | None = Field(default=None, ge=0)
+    weight_min_grams: float | None = Field(default=None, ge=0)
+    weight_max_grams: float | None = Field(default=None, ge=0)
+    weight_sample_count: int = Field(default=0, ge=0)
     image_url: str | None = Field(default=None, max_length=500)
     is_active: bool = True
 
@@ -60,6 +66,12 @@ class ProductUpdateRequest(BaseModel):
     unit: str | None = Field(default=None, min_length=1, max_length=30)
     unit_price: Decimal | None = Field(default=None, ge=0, max_digits=12, decimal_places=2)
     unit_weight_grams: float | None = Field(default=None, ge=0)
+    weight_tolerance_grams: float | None = Field(default=None, gt=0)
+    weight_mean_grams: float | None = Field(default=None, ge=0)
+    weight_std_dev_grams: float | None = Field(default=None, ge=0)
+    weight_min_grams: float | None = Field(default=None, ge=0)
+    weight_max_grams: float | None = Field(default=None, ge=0)
+    weight_sample_count: int | None = Field(default=None, ge=0)
     image_url: str | None = Field(default=None, max_length=500)
     is_active: bool | None = None
 
@@ -99,6 +111,12 @@ class ProductResponse(ORMBaseSchema):
     unit: str
     unit_price: Decimal
     unit_weight_grams: float
+    weight_tolerance_grams: float
+    weight_mean_grams: float | None
+    weight_std_dev_grams: float | None
+    weight_min_grams: float | None
+    weight_max_grams: float | None
+    weight_sample_count: int
     image_url: str | None
     is_active: bool
     created_at: datetime

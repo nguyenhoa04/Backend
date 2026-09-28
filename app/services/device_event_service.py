@@ -13,6 +13,7 @@ from app.repositories.device_event_repository import DeviceEventRepository
 from app.repositories.session_repository import SessionRepository
 from app.schemas.device_event import DeviceEventCreate
 from app.services.state_machine import transition_session
+from app.services.session_cart_service import SessionCartService
 
 
 class DeviceEventService:
@@ -52,6 +53,12 @@ class DeviceEventService:
             if session.cabinet_id != cabinet.id:
                 raise ConflictError("Shopping session does not belong to this cabinet.")
             self._apply_session_transition(session, payload.event_type, payload.payload_json)
+            if payload.event_type == DeviceEventType.PRODUCT_INTERACTION:
+                SessionCartService(self.db).apply_confirmed_product_event(
+                    session_id=session.id,
+                    cabinet_id=cabinet.id,
+                    payload=payload.payload_json or {},
+                )
 
         event = DeviceEvent(
             cabinet_id=payload.cabinet_id,
@@ -157,4 +164,12 @@ class DeviceEventService:
             return
 
         if event_type in {DeviceEventType.DEVICE_ONLINE, DeviceEventType.DEVICE_OFFLINE}:
+            return
+
+        if event_type == DeviceEventType.PRODUCT_INTERACTION:
+            if session.status not in {
+                ShoppingSessionStatus.SHOPPING,
+                ShoppingSessionStatus.PENDING_CHECKOUT,
+            }:
+                raise ConflictError("product_interaction is only valid during shopping or checkout reconciliation.")
             return

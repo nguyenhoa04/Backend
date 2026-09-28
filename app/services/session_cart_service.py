@@ -6,6 +6,9 @@ from uuid import UUID
 from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
+from app.core.exceptions import BusinessValidationError, NotFoundError
+from app.models.cabinet_inventory import CabinetInventory
+from app.models.product import Product
 from app.models.session_cart import SessionCart, SessionCartItem
 from app.schemas.temp_cart_telemetry import (
     TempCartTelemetryItem,
@@ -97,6 +100,81 @@ class SessionCartService:
         if cart is not None:
             cart.status = "finalized"
             self.db.add(cart)
+
+    def apply_confirmed_product_event(
+        self,
+        *,
+        session_id: UUID,
+        cabinet_id: UUID,
+        payload: dict,
+    ) -> SessionCart:
+        if payload.get("status") != "CONFIRMED":
+            raise BusinessValidationError("Only CONFIRMED product events may mutate a cart.")
+        action = str(payload.get("action", "")).upper()
+        if action not in {"PICKUP", "RETURN"}:
+            raise BusinessValidationError("Product event action must be PICKUP or RETURN.")
+        sku = str(payload.get("sku_id") or "").strip().lower()
+        if not sku:
+            raise BusinessValidationError("Confirmed product event requires sku_id.")
+        event_id = str(payload.get("event_id") or "").strip()
+        if not event_id:
+            raise BusinessValidationError("Confirmed product event requires event_id.")
+
+        product = self.db.scalar(select(Product).where(Product.sku == sku))
+        if product is None or not product.is_active:
+            raise NotFoundError(f"Active product not found for SKU: {sku}.")
+        inventory = self.db.scalar(
+            select(CabinetInventory).where(
+                CabinetInventory.cabinet_id == cabinet_id,
+                CabinetInventory.product_id == product.id,
+            )
+        )
+        if inventory is None:
+            raise BusinessValidationError(f"SKU is not configured for this cabinet: {sku}.")
+
+        cart = self._get_model(session_id)
+        if cart is None:
+            cart = SessionCart(
+                session_id=session_id,
+                snapshot_version=f"event:{event_id}",
+                source="pi_event",
+                status="open",
+            )
+            self.db.add(cart)
+            self.db.flush()
+
+        item = next((item for item in cart.items if item.sku_snapshot == sku), None)
+        if action == "PICKUP":
+            if item is None:
+                item = SessionCartItem(
+                    product_id=product.id,
+                    sku_snapshot=product.sku,
+                    product_name_snapshot=product.name,
+                    unit_price=product.unit_price,
+                    unit_weight_grams=product.unit_weight_grams,
+                    quantity=0,
+                    line_total=Decimal("0.00"),
+                )
+                cart.items.append(item)
+            item.quantity += 1
+            item.line_total = item.unit_price * item.quantity
+        elif item is not None:
+            item.quantity -= 1
+            if item.quantity <= 0:
+                cart.items.remove(item)
+            else:
+                item.line_total = item.unit_price * item.quantity
+
+        cart.snapshot_version = f"event:{event_id}"
+        cart.source = "pi_event"
+        cart.total_quantity = sum(item.quantity for item in cart.items)
+        cart.subtotal = sum(
+            (item.unit_price * item.quantity for item in cart.items),
+            Decimal("0.00"),
+        )
+        self.db.add(cart)
+        self.db.flush()
+        return cart
 
     def _get_model(self, session_id: UUID) -> SessionCart | None:
         stmt = (
