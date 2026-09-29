@@ -5,12 +5,12 @@ import queue
 import threading
 import time
 
-from backend_client import BackendClient
-from config import load_settings
-from esp32_bridge import Esp32Bridge
-from product_catalog import load_default_catalog
-from session_controller import SessionController
-from utils import setup_logging
+from .backend_client import BackendClient
+from .config import load_settings
+from .esp32_bridge import Esp32Bridge
+from .product_catalog import load_default_catalog
+from .session_controller import SessionController
+from .utils import setup_logging
 
 
 logger = logging.getLogger(__name__)

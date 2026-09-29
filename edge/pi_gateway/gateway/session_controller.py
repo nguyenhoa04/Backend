@@ -3,17 +3,17 @@ from __future__ import annotations
 import logging
 import time
 
-from backend_client import BackendClient
-from config import Settings
-from esp32_bridge import Esp32Bridge
-from models import HardwareStatus, SessionContext, UartMessage, WeightDetection
-from product_catalog import ProductCatalog
-from session_context import SessionContextStore
-from stable_weight import StableWeightEngine
-from telemetry_service import TelemetryService
-from temp_cart import TempCart
-from uart_parser import parse_uart_line
-from utils import utc_now
+from .backend_client import BackendClient
+from .config import Settings
+from .esp32_bridge import Esp32Bridge
+from .models import HardwareStatus, SessionContext, UartMessage, WeightDetection
+from .product_catalog import ProductCatalog
+from .session_context import SessionContextStore
+from .stable_weight import StableWeightEngine
+from .telemetry_service import TelemetryService
+from .temp_cart import TempCart
+from .uart_parser import parse_uart_line
+from .utils import utc_now
 
 
 logger = logging.getLogger(__name__)

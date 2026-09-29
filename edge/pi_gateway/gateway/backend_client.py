@@ -6,8 +6,8 @@ from typing import Any
 
 import httpx
 
-from config import Settings
-from models import HardwareStatus, SessionContext
+from .config import Settings
+from .models import HardwareStatus, SessionContext
 
 
 logger = logging.getLogger(__name__)

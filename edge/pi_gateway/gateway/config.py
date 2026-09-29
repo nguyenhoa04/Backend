@@ -46,7 +46,8 @@ def load_settings(env_path: str | None = None) -> Settings:
     if env_path:
         load_dotenv(env_path)
     else:
-        default_env = Path(__file__).with_name(".env")
+        # .env lives in edge/pi_gateway/, one level above this package.
+        default_env = Path(__file__).resolve().parent.parent / ".env"
         if default_env.exists():
             load_dotenv(default_env)
 

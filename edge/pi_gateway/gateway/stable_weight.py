@@ -4,10 +4,10 @@ import logging
 import time
 from collections import deque
 
-from config import Settings
-from models import ProductCatalogItem, WeightDetection
-from product_catalog import ProductCatalog
-from temp_cart import TempCart
+from .config import Settings
+from .models import ProductCatalogItem, WeightDetection
+from .product_catalog import ProductCatalog
+from .temp_cart import TempCart
 
 
 logger = logging.getLogger(__name__)

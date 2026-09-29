@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 
-from models import UartMessage
+from .models import UartMessage
 
 
 logger = logging.getLogger(__name__)

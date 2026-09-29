@@ -25,4 +25,4 @@ cd "${PI_DIR}"
 source "${VENV_DIR}/bin/activate"
 
 echo "Starting Raspberry Pi gateway"
-exec python app.py
+exec python -m gateway

@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 from typing import Any
 
-from models import ProductCatalogItem, TempCartItem
+from .models import ProductCatalogItem, TempCartItem
 
 
 logger = logging.getLogger(__name__)
