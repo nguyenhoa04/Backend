@@ -1,10 +1,10 @@
-from datetime import datetime, timezone
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.utils import generate_code, utcnow
 from app.models.order import OrderPaymentStatus, OrderStatus
 from app.models.shopping_session import ShoppingSessionStatus
 from app.models.wallet_transaction import (
@@ -69,7 +69,7 @@ class PaymentService:
         transaction = WalletTransaction(
             wallet_id=wallet.id,
             order_id=order.id,
-            transaction_code=f"PAY-{uuid4().hex[:12].upper()}",
+            transaction_code=generate_code("PAY"),
             idempotency_key=idempotency_key,
             transaction_type=WalletTransactionType.DEBIT,
             status=WalletTransactionStatus.COMPLETED,
@@ -93,7 +93,7 @@ class PaymentService:
 
             if order.shopping_session:
                 order.shopping_session.status = ShoppingSessionStatus.COMPLETED
-                order.shopping_session.completed_at = datetime.now(timezone.utc)
+                order.shopping_session.completed_at = utcnow()
                 self.session_repository.update(order.shopping_session)
 
             self.db.commit()
@@ -141,7 +141,7 @@ class PaymentService:
         transaction = WalletTransaction(
             wallet_id=wallet.id,
             order_id=order.id,
-            transaction_code=f"REF-{uuid4().hex[:12].upper()}",
+            transaction_code=generate_code("REF"),
             idempotency_key=idempotency_key,
             transaction_type=WalletTransactionType.REFUND,
             status=WalletTransactionStatus.COMPLETED,

@@ -1,21 +1,18 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.models.cabinet_refill_log import CabinetRefillLog
 from app.models.cabinet_refill_log_item import CabinetRefillLogItem
+from app.repositories.base import BaseRepository
 
 
-class CabinetRefillRepository:
-    def __init__(self, db: Session) -> None:
-        self.db = db
+class CabinetRefillRepository(BaseRepository[CabinetRefillLog]):
+    model = CabinetRefillLog
 
     def create_log(self, refill_log: CabinetRefillLog) -> CabinetRefillLog:
-        self.db.add(refill_log)
-        self.db.flush()
-        self.db.refresh(refill_log)
-        return refill_log
+        return self.create(refill_log)
 
     def create_log_items(self, items: list[CabinetRefillLogItem]) -> list[CabinetRefillLogItem]:
         self.db.add_all(items)

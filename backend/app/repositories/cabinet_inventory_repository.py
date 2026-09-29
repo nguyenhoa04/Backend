@@ -1,14 +1,13 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from app.models.cabinet_inventory import CabinetInventory
+from app.repositories.base import BaseRepository
 
 
-class CabinetInventoryRepository:
-    def __init__(self, db: Session) -> None:
-        self.db = db
+class CabinetInventoryRepository(BaseRepository[CabinetInventory]):
+    model = CabinetInventory
 
     def list_by_cabinet_id(self, cabinet_id: UUID) -> list[CabinetInventory]:
         stmt = (
@@ -24,15 +23,3 @@ class CabinetInventoryRepository:
             CabinetInventory.sku == sku,
         )
         return self.db.scalar(stmt)
-
-    def create(self, item: CabinetInventory) -> CabinetInventory:
-        self.db.add(item)
-        self.db.flush()
-        self.db.refresh(item)
-        return item
-
-    def update(self, item: CabinetInventory) -> CabinetInventory:
-        self.db.add(item)
-        self.db.flush()
-        self.db.refresh(item)
-        return item

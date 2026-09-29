@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import timedelta
 from secrets import token_urlsafe
 
 from sqlalchemy.exc import IntegrityError
@@ -12,6 +12,7 @@ from app.core.exceptions import (
     TokenExpiredError,
     TokenRevokedError,
 )
+from app.core.utils import ensure_utc, utcnow
 from app.models.cabinet import CabinetStatus
 from app.models.qr_access_token import QrAccessToken, QrAccessTokenStatus
 from app.models.user import UserStatus
@@ -54,7 +55,7 @@ class QrAccessService:
             user_id=user.id,
             cabinet_id=cabinet.id,
             token=token_urlsafe(32),
-            expires_at=datetime.now(timezone.utc) + timedelta(minutes=settings.QR_TOKEN_TTL_MINUTES),
+            expires_at=utcnow() + timedelta(minutes=settings.QR_TOKEN_TTL_MINUTES),
         )
         try:
             self.qr_access_repository.create(qr_token)
@@ -74,16 +75,8 @@ class QrAccessService:
         self.db.refresh(qr_token)
         return qr_token
 
-    @staticmethod
-    def _normalize_datetime(value: datetime) -> datetime:
-        if value.tzinfo is None:
-            return value.replace(tzinfo=timezone.utc)
-        return value
-
     def expire_token_if_needed(self, qr_token: QrAccessToken) -> QrAccessToken:
-        now = datetime.now(timezone.utc)
-        expires_at = self._normalize_datetime(qr_token.expires_at)
-        if qr_token.status == QrAccessTokenStatus.VALID and expires_at <= now:
+        if qr_token.status == QrAccessTokenStatus.VALID and ensure_utc(qr_token.expires_at) <= utcnow():
             qr_token.status = QrAccessTokenStatus.EXPIRED
             self.qr_access_repository.update(qr_token)
         return qr_token
@@ -92,7 +85,7 @@ class QrAccessService:
         if qr_token.status != QrAccessTokenStatus.VALID:
             raise ConflictError("Only valid QR tokens can be marked as used.")
         qr_token.status = QrAccessTokenStatus.USED
-        qr_token.used_at = datetime.now(timezone.utc)
+        qr_token.used_at = utcnow()
         return self.qr_access_repository.update(qr_token)
 
     def validate_qr_token(self, payload: QrAccessTokenValidateRequest) -> QrAccessToken:

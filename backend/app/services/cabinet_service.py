@@ -4,8 +4,9 @@ from uuid import UUID
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError
 from app.core.security import hash_secret
+from app.core.utils import validate_pagination
 from app.models.cabinet import Cabinet
 from app.repositories.cabinet_repository import CabinetRepository
 from app.schemas.cabinet import CabinetCreateRequest
@@ -48,10 +49,7 @@ class CabinetService:
         return cabinet
 
     def list_cabinets(self, *, offset: int = 0, limit: int = 100) -> tuple[list[Cabinet], int]:
-        if offset < 0:
-            raise BusinessValidationError("Offset must be greater than or equal to 0.")
-        if limit < 1 or limit > 100:
-            raise BusinessValidationError("Limit must be between 1 and 100.")
+        validate_pagination(offset, limit)
         cabinets = self.cabinet_repository.list_all(offset=offset, limit=limit)
         return cabinets, len(cabinets)
 

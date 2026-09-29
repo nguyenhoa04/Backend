@@ -2,15 +2,13 @@ from decimal import Decimal
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from app.models.wallet import Wallet
-from app.models.wallet_transaction import WalletTransaction
+from app.repositories.base import BaseRepository
 
 
-class WalletRepository:
-    def __init__(self, db: Session) -> None:
-        self.db = db
+class WalletRepository(BaseRepository[Wallet]):
+    model = Wallet
 
     def get_by_user_id(self, user_id: UUID) -> Wallet | None:
         stmt = select(Wallet).where(Wallet.user_id == user_id)
@@ -20,19 +18,6 @@ class WalletRepository:
         stmt = select(Wallet).where(Wallet.user_id == user_id).with_for_update()
         return self.db.scalar(stmt)
 
-    def create(self, wallet: Wallet) -> Wallet:
-        self.db.add(wallet)
-        self.db.flush()
-        self.db.refresh(wallet)
-        return wallet
-
-    def get_by_id(self, wallet_id: UUID) -> Wallet | None:
-        stmt = select(Wallet).where(Wallet.id == wallet_id)
-        return self.db.scalar(stmt)
-
     def update_balance(self, wallet: Wallet, new_balance: Decimal) -> Wallet:
         wallet.balance = new_balance
-        self.db.add(wallet)
-        self.db.flush()
-        self.db.refresh(wallet)
-        return wallet
+        return self.update(wallet)

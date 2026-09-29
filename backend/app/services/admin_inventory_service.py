@@ -5,6 +5,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.utils import validate_pagination
 from app.models.cabinet import Cabinet, CabinetStatus
 from app.models.cabinet_inventory import CabinetInventory
 from app.models.cabinet_refill_log import CabinetRefillLog
@@ -50,11 +51,7 @@ class AdminInventoryService:
         offset: int = 0,
         limit: int = 100,
     ) -> tuple[Cabinet, list[CabinetRefillLog]]:
-        if offset < 0:
-            raise BusinessValidationError("Offset must be greater than or equal to 0.")
-        if limit < 1 or limit > 100:
-            raise BusinessValidationError("Limit must be between 1 and 100.")
-
+        validate_pagination(offset, limit)
         cabinet = self.get_cabinet_or_raise(cabinet_id)
         logs = self.refill_repository.list_logs_by_cabinet_id(
             cabinet_id,

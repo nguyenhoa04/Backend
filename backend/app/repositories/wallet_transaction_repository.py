@@ -1,20 +1,13 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from app.models.wallet_transaction import WalletTransaction, WalletTransactionType
+from app.repositories.base import BaseRepository
 
 
-class WalletTransactionRepository:
-    def __init__(self, db: Session) -> None:
-        self.db = db
-
-    def create(self, transaction: WalletTransaction) -> WalletTransaction:
-        self.db.add(transaction)
-        self.db.flush()
-        self.db.refresh(transaction)
-        return transaction
+class WalletTransactionRepository(BaseRepository[WalletTransaction]):
+    model = WalletTransaction
 
     def get_by_order_and_type(self, order_id: UUID, transaction_type: WalletTransactionType) -> WalletTransaction | None:
         stmt = select(WalletTransaction).where(

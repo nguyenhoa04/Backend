@@ -1,30 +1,11 @@
-from uuid import UUID
-
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from app.models.cabinet import Cabinet
+from app.repositories.base import BaseRepository
 
 
-class CabinetRepository:
-    def __init__(self, db: Session) -> None:
-        self.db = db
-
-    def create(self, cabinet: Cabinet) -> Cabinet:
-        self.db.add(cabinet)
-        self.db.flush()
-        self.db.refresh(cabinet)
-        return cabinet
-
-    def update(self, cabinet: Cabinet) -> Cabinet:
-        self.db.add(cabinet)
-        self.db.flush()
-        self.db.refresh(cabinet)
-        return cabinet
-
-    def get_by_id(self, cabinet_id: UUID) -> Cabinet | None:
-        stmt = select(Cabinet).where(Cabinet.id == cabinet_id)
-        return self.db.scalar(stmt)
+class CabinetRepository(BaseRepository[Cabinet]):
+    model = Cabinet
 
     def get_by_code(self, cabinet_code: str) -> Cabinet | None:
         stmt = select(Cabinet).where(Cabinet.cabinet_code == cabinet_code)

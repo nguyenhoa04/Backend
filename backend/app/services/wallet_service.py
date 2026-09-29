@@ -1,10 +1,11 @@
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.core.config import settings
+from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.utils import generate_code, validate_pagination
 from app.models.wallet import Wallet
 from app.models.wallet_transaction import (
     WalletTransaction,
@@ -58,11 +59,7 @@ class WalletService:
         offset: int = 0,
         limit: int = 100,
     ) -> tuple[list[WalletTransaction], int]:
-        if offset < 0:
-            raise BusinessValidationError("Offset must be greater than or equal to 0.")
-        if limit < 1 or limit > 100:
-            raise BusinessValidationError("Limit must be between 1 and 100.")
-
+        validate_pagination(offset, limit)
         wallet = self.wallet_repository.get_by_id(wallet_id)
         if not wallet:
             raise NotFoundError("Wallet not found.")
@@ -91,7 +88,7 @@ class WalletService:
 
         transaction = WalletTransaction(
             wallet_id=wallet.id,
-            transaction_code=f"TOPUP-{uuid4().hex[:12].upper()}",
+            transaction_code=generate_code("TOPUP"),
             transaction_type=WalletTransactionType.TOPUP,
             status=WalletTransactionStatus.COMPLETED,
             amount=amount,

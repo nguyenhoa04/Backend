@@ -1,24 +1,13 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from app.models.device_event import DeviceEvent, DeviceEventType
+from app.repositories.base import BaseRepository
 
 
-class DeviceEventRepository:
-    def __init__(self, db: Session) -> None:
-        self.db = db
-
-    def create(self, event: DeviceEvent) -> DeviceEvent:
-        self.db.add(event)
-        self.db.flush()
-        self.db.refresh(event)
-        return event
-
-    def get_by_id(self, event_id: UUID) -> DeviceEvent | None:
-        stmt = select(DeviceEvent).where(DeviceEvent.id == event_id)
-        return self.db.scalar(stmt)
+class DeviceEventRepository(BaseRepository[DeviceEvent]):
+    model = DeviceEvent
 
     def get_by_correlation_id(self, cabinet_id: UUID, correlation_id: str) -> DeviceEvent | None:
         stmt = select(DeviceEvent).where(

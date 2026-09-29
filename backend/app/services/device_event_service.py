@@ -1,10 +1,10 @@
-from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError
+from app.core.utils import utcnow, validate_pagination
 from app.models.cabinet import CabinetStatus
 from app.models.device_event import DeviceEvent, DeviceEventType
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
@@ -74,10 +74,7 @@ class DeviceEventService:
         return event
 
     def list_device_events(self, *, offset: int = 0, limit: int = 100) -> tuple[list[DeviceEvent], int]:
-        if offset < 0:
-            raise BusinessValidationError("Offset must be greater than or equal to 0.")
-        if limit < 1 or limit > 100:
-            raise BusinessValidationError("Limit must be between 1 and 100.")
+        validate_pagination(offset, limit)
         events = self.device_event_repository.list_all(offset=offset, limit=limit)
         return events, len(events)
 
@@ -99,7 +96,7 @@ class DeviceEventService:
         return self.device_event_repository.has_event_type_for_session(session_id, DeviceEventType.CART_READY)
 
     def _apply_session_transition(self, session: ShoppingSession, event_type: DeviceEventType) -> None:
-        now = datetime.now(timezone.utc)
+        now = utcnow()
 
         if event_type == DeviceEventType.UNLOCK_SENT:
             if session.status != ShoppingSessionStatus.AUTHORIZED:

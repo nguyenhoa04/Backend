@@ -1,11 +1,10 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
-from app.models.order import Order
-from app.models.order_item import OrderItem
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
+from app.repositories.base import BaseRepository
 
 
 ACTIVE_SESSION_STATUSES = (
@@ -17,15 +16,8 @@ ACTIVE_SESSION_STATUSES = (
 )
 
 
-class SessionRepository:
-    def __init__(self, db: Session) -> None:
-        self.db = db
-
-    def create(self, session: ShoppingSession) -> ShoppingSession:
-        self.db.add(session)
-        self.db.flush()
-        self.db.refresh(session)
-        return session
+class SessionRepository(BaseRepository[ShoppingSession]):
+    model = ShoppingSession
 
     def get_by_id(self, session_id: UUID) -> ShoppingSession | None:
         stmt = (
@@ -81,20 +73,3 @@ class SessionRepository:
             .where(ShoppingSession.qr_token_id == qr_token_id)
         )
         return self.db.scalar(stmt)
-
-    def update(self, session: ShoppingSession) -> ShoppingSession:
-        self.db.add(session)
-        self.db.flush()
-        self.db.refresh(session)
-        return session
-
-    def create_order(self, order: Order) -> Order:
-        self.db.add(order)
-        self.db.flush()
-        self.db.refresh(order)
-        return order
-
-    def create_order_items(self, items: list[OrderItem]) -> list[OrderItem]:
-        self.db.add_all(items)
-        self.db.flush()
-        return items

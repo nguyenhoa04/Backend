@@ -1,11 +1,12 @@
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.utils import generate_code, validate_pagination
 from app.models.order import Order, OrderPaymentStatus, OrderStatus
 from app.models.order_item import OrderItem
 from app.models.shopping_session import ShoppingSessionStatus
@@ -67,7 +68,7 @@ class OrderService:
         final_amount = subtotal - payload.discount_amount
 
         order = Order(
-            order_code=f"ORD-{uuid4().hex[:12].upper()}",
+            order_code=generate_code("ORD"),
             idempotency_key=idempotency_key,
             session_id=session.id,
             user_id=session.user_id,
@@ -119,9 +120,6 @@ class OrderService:
         return order
 
     def list_orders(self, *, offset: int = 0, limit: int = 100) -> tuple[list[Order], int]:
-        if offset < 0:
-            raise BusinessValidationError("Offset must be greater than or equal to 0.")
-        if limit < 1 or limit > 100:
-            raise BusinessValidationError("Limit must be between 1 and 100.")
+        validate_pagination(offset, limit)
         orders = self.order_repository.list_all(offset=offset, limit=limit)
         return orders, len(orders)

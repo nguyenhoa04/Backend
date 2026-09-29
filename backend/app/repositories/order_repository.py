@@ -1,26 +1,14 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import Session, joinedload, selectinload
+from sqlalchemy.orm import joinedload, selectinload
 
 from app.models.order import Order
+from app.repositories.base import BaseRepository
 
 
-class OrderRepository:
-    def __init__(self, db: Session) -> None:
-        self.db = db
-
-    def create(self, order: Order) -> Order:
-        self.db.add(order)
-        self.db.flush()
-        self.db.refresh(order)
-        return order
-
-    def update(self, order: Order) -> Order:
-        self.db.add(order)
-        self.db.flush()
-        self.db.refresh(order)
-        return order
+class OrderRepository(BaseRepository[Order]):
+    model = Order
 
     def get_by_id(self, order_id: UUID) -> Order | None:
         stmt = (

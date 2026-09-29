@@ -33,36 +33,38 @@ The backend owns business logic, payment outcome, and session completion.
 ## Project Structure
 
 ```text
-app/
-  api/
-    deps.py
-    router.py
-    v1/
-      api.py
-      endpoints/
-        users.py
-        wallets.py
-        qr_access.py
-        sessions.py
-        orders.py
-        payments.py
-        device_events.py
-  core/
-    config.py
-    exceptions.py
-  db/
-    base.py
-    session.py
-  models/
-  repositories/
-  schemas/
-  services/
-docs/
-tests/
-main.py
-requirements.txt
-.env.example
+backend/
+  app/
+    api/
+      deps.py             DB session, user/admin/device auth dependencies
+      error_handlers.py   error envelope; AppError -> HTTP status mapping
+      router.py
+      v1/
+        api.py
+        endpoints/        thin routers, one per resource
+    core/
+      config.py
+      exceptions.py       domain errors, each carries its HTTP status code
+      security.py         secret hashing (passwords, device keys)
+      utils.py            pagination check, UTC helpers, code generation
+    db/
+      base.py             imports every model so metadata is complete
+      session.py
+    models/               SQLAlchemy ORM models
+    repositories/         data access; BaseRepository gives create/update/get_by_id
+    schemas/              Pydantic request/response models
+    services/             business logic and transaction boundaries
+  migrations/             Alembic
+  scripts/                seed + curl demo scripts
+  tests/
+  main.py
+  requirements.txt
+  .env.example
 ```
+
+Errors: services raise `NotFoundError` / `ConflictError` / `BusinessValidationError`.
+The global handler turns them into 404 / 409 / 400 responses, so routers only need
+their own `try/except` when an endpoint deliberately uses a different status.
 
 ## Main Modules
 

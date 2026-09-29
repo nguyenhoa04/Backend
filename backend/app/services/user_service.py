@@ -1,15 +1,13 @@
 from uuid import UUID
 
-from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.exceptions import ConflictError, NotFoundError
+from app.core.security import hash_secret, verify_secret
+from app.core.utils import validate_pagination
 from app.models.user import User
 from app.repositories.user_repository import UserRepository
 from app.schemas.user import UserCreateRequest
-
-
-pwd_context = CryptContext(schemes=["pbkdf2_sha256"], deprecated="auto")
 
 
 class UserService:
@@ -31,7 +29,7 @@ class UserService:
             email=payload.email,
             full_name=payload.full_name,
             phone_number=payload.phone_number,
-            password_hash=pwd_context.hash(payload.password),
+            password_hash=hash_secret(payload.password),
         )
         self.user_repository.create(user)
         self.db.commit()
@@ -48,10 +46,7 @@ class UserService:
         return user
 
     def list_users(self, *, offset: int = 0, limit: int = 100) -> tuple[list[User], int]:
-        if offset < 0:
-            raise BusinessValidationError("Offset must be greater than or equal to 0.")
-        if limit < 1 or limit > 100:
-            raise BusinessValidationError("Limit must be between 1 and 100.")
+        validate_pagination(offset, limit)
         users = self.user_repository.list_users(offset=offset, limit=limit)
         return users, len(users)
 
@@ -59,6 +54,6 @@ class UserService:
         user = self.user_repository.get_by_email(email)
         if not user:
             return None
-        if not pwd_context.verify(password, user.password_hash):
+        if not verify_secret(password, user.password_hash):
             return None
         return user

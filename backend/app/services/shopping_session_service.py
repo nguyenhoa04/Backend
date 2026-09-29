@@ -1,23 +1,21 @@
 from decimal import Decimal
-from uuid import UUID, uuid4
+from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
-from app.models.device_event import DeviceEventType
+from app.core.utils import generate_code, validate_pagination
+from app.models.order import Order
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
-from app.repositories.device_event_repository import DeviceEventRepository
 from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.qr_access_repository import QrAccessRepository
 from app.repositories.session_repository import SessionRepository
-from app.repositories.wallet_repository import WalletRepository
+from app.schemas.order import OrderCreateFromCartRequest, OrderItemInput
 from app.schemas.qr_access import QrAccessTokenValidateRequest
 from app.schemas.session import FinalizeCartRequest, ShoppingSessionCreate
-from app.schemas.order import OrderCreateFromCartRequest, OrderItemInput
 from app.services.device_event_service import DeviceEventService
 from app.services.order_service import OrderService
-from app.services.payment_service import PaymentService
 from app.services.qr_access_service import QrAccessService
 
 
@@ -25,13 +23,11 @@ class ShoppingSessionService:
     def __init__(self, db: Session) -> None:
         self.db = db
         self.cabinet_repository = CabinetRepository(db)
-        self.device_event_repository = DeviceEventRepository(db)
-        self.device_event_service = DeviceEventService(db)
-        self.qr_access_service = QrAccessService(db)
         self.qr_access_repository = QrAccessRepository(db)
         self.session_repository = SessionRepository(db)
-        self.wallet_repository = WalletRepository(db)
-        self.payment_service = PaymentService(db)
+        self.device_event_service = DeviceEventService(db)
+        self.order_service = OrderService(db)
+        self.qr_access_service = QrAccessService(db)
 
     def create_session_from_valid_token(self, payload: ShoppingSessionCreate) -> ShoppingSession:
         existing_qr_token = self.qr_access_repository.get_by_token(payload.token)
@@ -55,7 +51,7 @@ class ShoppingSessionService:
             raise ConflictError("Cabinet already has an active shopping session.")
 
         session = ShoppingSession(
-            session_code=f"SES-{uuid4().hex[:12].upper()}",
+            session_code=generate_code("SES"),
             user_id=qr_token.user_id,
             cabinet_id=cabinet.id,
             qr_token_id=qr_token.id,
@@ -79,10 +75,7 @@ class ShoppingSessionService:
         return session
 
     def list_sessions(self, *, offset: int = 0, limit: int = 100) -> tuple[list[ShoppingSession], int]:
-        if offset < 0:
-            raise BusinessValidationError("Offset must be greater than or equal to 0.")
-        if limit < 1 or limit > 100:
-            raise BusinessValidationError("Limit must be between 1 and 100.")
+        validate_pagination(offset, limit)
         sessions = self.session_repository.list_all(offset=offset, limit=limit)
         return sessions, len(sessions)
 
@@ -98,8 +91,7 @@ class ShoppingSessionService:
         payload: FinalizeCartRequest,
         *,
         idempotency_key: str | None = None,
-    ):
-        order_service = OrderService(self.db)
+    ) -> Order:
         order_payload = OrderCreateFromCartRequest(
             session_id=session_id,
             items=[
@@ -115,7 +107,7 @@ class ShoppingSessionService:
             discount_amount=Decimal("0.00"),
             note=payload.note,
         )
-        return order_service.create_order_from_cart(order_payload, idempotency_key=idempotency_key)
+        return self.order_service.create_order_from_cart(order_payload, idempotency_key=idempotency_key)
 
     def validate_finalize_cart_request(self, session: ShoppingSession, payload: FinalizeCartRequest) -> None:
         if session.status != ShoppingSessionStatus.PENDING_CHECKOUT:
@@ -132,7 +124,7 @@ class ShoppingSessionService:
         *,
         device_cabinet_id: UUID | None = None,
         idempotency_key: str | None = None,
-    ):
+    ) -> tuple[Order, ShoppingSession]:
         session = self.get_session_by_id(session_id)
         if device_cabinet_id and session.cabinet_id != device_cabinet_id:
             raise ConflictError("Shopping session does not belong to the authenticated device cabinet.")

@@ -1,8 +1,7 @@
-from datetime import datetime, timezone
-
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError, TokenExpiredError, TokenRevokedError
+from app.core.utils import ensure_utc, utcnow
 from app.models.cabinet import CabinetStatus
 from app.models.registration_qr_token import RegistrationQrToken, RegistrationQrTokenStatus
 from app.repositories.registration_qr_repository import RegistrationQrRepository
@@ -14,25 +13,20 @@ class RegistrationQrService:
         self.db = db
         self.registration_qr_repository = RegistrationQrRepository(db)
 
-    @staticmethod
-    def _normalize_datetime(value: datetime) -> datetime:
-        if value.tzinfo is None:
-            return value.replace(tzinfo=timezone.utc)
-        return value
-
     def expire_token_if_needed(self, registration_qr_token: RegistrationQrToken) -> RegistrationQrToken:
         if not registration_qr_token.expires_at:
             return registration_qr_token
 
-        now = datetime.now(timezone.utc)
-        expires_at = self._normalize_datetime(registration_qr_token.expires_at)
-        if registration_qr_token.status == RegistrationQrTokenStatus.ACTIVE and expires_at <= now:
+        if (
+            registration_qr_token.status == RegistrationQrTokenStatus.ACTIVE
+            and ensure_utc(registration_qr_token.expires_at) <= utcnow()
+        ):
             registration_qr_token.status = RegistrationQrTokenStatus.EXPIRED
             self.registration_qr_repository.update(registration_qr_token)
         return registration_qr_token
 
     def increment_used_count(self, registration_qr_token: RegistrationQrToken) -> RegistrationQrToken:
-        registration_qr_token.last_used_at = datetime.now(timezone.utc)
+        registration_qr_token.last_used_at = utcnow()
         updated = self.registration_qr_repository.increment_used_count(registration_qr_token)
         if updated.max_uses is not None and updated.used_count >= updated.max_uses:
             updated.status = RegistrationQrTokenStatus.REVOKED
