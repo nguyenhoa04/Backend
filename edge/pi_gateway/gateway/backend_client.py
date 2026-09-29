@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 
 DEVICE_TYPE = "raspberry_pi"
 MISSING_ENDPOINT_RECHECK_SECONDS = 300.0
+# Backend session states that still hold the cabinet (see backend SessionRepository).
+ACTIVE_SESSION_STATUSES = frozenset({"created", "authorized", "unlocked", "shopping", "pending_checkout"})
 
 
 class BackendClient:
@@ -112,6 +114,22 @@ class BackendClient:
             json=payload,
             headers={"Idempotency-Key": idempotency_key},
         )
+
+    def cancel_session(self, session_id: str, reason: str) -> bool:
+        """Close a session that will not be paid (empty cart, or lost on a gateway restart)."""
+        return self._request("POST", f"/sessions/{session_id}/cancel", json={"reason": reason}) is not None
+
+    def list_open_sessions(self) -> list[dict[str, Any]]:
+        """Active sessions on this cabinet according to the backend (most recent first)."""
+        cabinet_id = self.resolve_cabinet_id()
+        if not cabinet_id:
+            return []
+        data = self._request("GET", "/sessions", params={"offset": 0, "limit": 100}, include_device_auth=False)
+        return [
+            item
+            for item in (data or {}).get("items", [])
+            if str(item.get("cabinet_id")) == str(cabinet_id) and item.get("status") in ACTIVE_SESSION_STATUSES
+        ]
 
     def send_sync_result(
         self,

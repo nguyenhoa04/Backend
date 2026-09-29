@@ -77,6 +77,9 @@ class FakeBackend:
         self.accept_events = True
         self.accept_finalize = True
         self.session_response: Any = None
+        self.cancelled: list[tuple[str, str]] = []
+        self.accept_cancel = True
+        self.open_sessions: list[dict[str, Any]] = []
 
     def resolve_cabinet_id(self) -> str | None:
         return "cab-1"
@@ -112,6 +115,13 @@ class FakeBackend:
             {"session_id": session_id, "payload": payload, "idempotency_key": idempotency_key}
         )
         return {"message": "ok"} if self.accept_finalize else None
+
+    def cancel_session(self, session_id, reason) -> bool:
+        self.cancelled.append((session_id, reason))
+        return self.accept_cancel
+
+    def list_open_sessions(self):
+        return list(self.open_sessions)
 
     def event_types(self) -> list[str]:
         return [event["event_type"] for event in self.events]

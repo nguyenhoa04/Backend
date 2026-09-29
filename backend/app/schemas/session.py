@@ -47,6 +47,10 @@ class ShoppingSessionCreate(BaseModel):
     cabinet_code: str
 
 
+class ShoppingSessionCancelRequest(BaseModel):
+    reason: str = Field(min_length=1, max_length=255)
+
+
 class ShoppingSessionListResponse(BaseModel):
     items: list[ShoppingSessionResponse]
     total: int

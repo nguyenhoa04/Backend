@@ -109,6 +109,7 @@ class SessionController:
 
     def bootstrap(self) -> None:
         self._hardware.cabinet_id = self._backend.resolve_cabinet_id() or self._hardware.cabinet_id
+        self._cancel_orphaned_sessions()
         connected = self._bridge.connect()
         self._hardware.is_online = connected
         self._hardware.touch()
@@ -330,10 +331,26 @@ class SessionController:
                 return
 
         if self._cart.is_empty():
-            logger.warning(
-                "Session closed with empty temp cart. Backend currently has no separate empty-session close endpoint."
-            )
-            current.next_finalize_attempt_at = now + EMPTY_CART_RECHECK_SECONDS
+            removed = self._removed_weight_g()
+            if removed is not None and removed >= self._settings.min_significant_delta_g:
+                # The cart is empty but the shelf is lighter: items left and could not be identified
+                # (e.g. every camera reading was rejected). Do not give them away; leave it for review.
+                logger.warning(
+                    "Cart is empty but the shelf lost %.0f g; leaving session open for review | session=%s",
+                    removed,
+                    current.session_id,
+                )
+                self._hardware.mark_event("session_needs_review")
+                current.next_finalize_attempt_at = now + EMPTY_CART_RECHECK_SECONDS
+                return
+            # Nothing taken: close the session instead of creating an empty order.
+            if self._backend.cancel_session(current.session_id, "empty_cart"):
+                logger.info("Session closed with nothing taken; cancelled | session=%s", current.session_id)
+                self._hardware.mark_event("session_cancelled_empty")
+                self._end_session_locally()
+            else:
+                logger.warning("Could not cancel empty session, will retry | session=%s", current.session_id)
+                current.next_finalize_attempt_at = now + EMPTY_CART_RECHECK_SECONDS
             return
 
         if not current.cart_ready_sent:
@@ -391,6 +408,20 @@ class SessionController:
         self._session_start_weight_g = None
         self._schedule_vision_stop()
         self._push_telemetry(force_status=True, force_cart=True)
+
+    def _cancel_orphaned_sessions(self) -> None:
+        """Sessions the backend still has open on this cabinet were lost when the gateway stopped
+        (the cart lives in memory), and they block the customer and the cabinet. Close them."""
+        for orphan in self._backend.list_open_sessions():
+            session_id = str(orphan.get("id"))
+            if self._session and self._session.session_id == session_id:
+                continue
+            if self._backend.cancel_session(session_id, "gateway_restarted"):
+                logger.warning(
+                    "Cancelled session left open by a previous gateway run | session=%s status=%s",
+                    session_id,
+                    orphan.get("status"),
+                )
 
     # --- Vision ----------------------------------------------------------
 

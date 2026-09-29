@@ -12,6 +12,7 @@ from app.models.wallet_transaction import (
     WalletTransactionStatus,
     WalletTransactionType,
 )
+from app.repositories.locking import lock_and_refresh
 from app.repositories.order_repository import OrderRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.wallet_repository import WalletRepository
@@ -35,6 +36,8 @@ class PaymentService:
         order = self.order_repository.get_by_id(order_id)
         if not order:
             raise NotFoundError("Order not found.")
+        # Lock the order row so a concurrent session cancel cannot flip it to cancelled mid-payment.
+        lock_and_refresh(self.db, order)
 
         if idempotency_key:
             existing_transaction = self.wallet_transaction_repository.get_by_idempotency_key(idempotency_key)

@@ -115,14 +115,37 @@ def test_lock_failed_message_reports_unlock_failed(rig):
     assert backend.events[-1]["payload_json"] == {"reason": "lock_failed"}
 
 
-def test_empty_cart_is_not_finalized(rig):
+def test_empty_cart_cancels_the_session(rig):
     controller, bridge, backend = rig
     controller.start_session_from_qr("tok")
     pump(controller, bridge, "DOOR:open", "DOOR:closed")
     controller.poll_once()
     assert backend.finalize_calls == []
     assert "cart_ready" not in backend.event_types()
+    assert backend.cancelled == [("s-1", "empty_cart")]
+    assert controller.session is None
+    assert controller.start_session_from_qr("tok") is True  # the cabinet is free again
+
+
+def test_empty_cart_cancel_failure_keeps_session_for_retry(rig):
+    controller, bridge, backend = rig
+    backend.accept_cancel = False
+    controller.start_session_from_qr("tok")
+    pump(controller, bridge, "DOOR:open", "DOOR:closed")
+    controller.poll_once()
+    assert backend.cancelled == [("s-1", "empty_cart")]
     assert controller.session is not None
+
+    backend.accept_cancel = True
+    controller.force_finalize()
+    assert controller.session is None
+
+
+def test_bootstrap_cancels_sessions_left_open_by_a_previous_run(rig):
+    controller, _, backend = rig
+    backend.open_sessions = [{"id": "old-1", "status": "shopping"}, {"id": "old-2", "status": "pending_checkout"}]
+    controller.bootstrap()
+    assert backend.cancelled == [("old-1", "gateway_restarted"), ("old-2", "gateway_restarted")]
 
 
 def test_failed_finalize_keeps_session_for_retry(rig):

@@ -313,6 +313,11 @@ Important:
 9. Backend executes wallet payment
 10. Session is marked `completed` if payment succeeds
 
+A session that will not be paid is closed with `POST /api/v1/sessions/{id}/cancel`
+(device auth, body `{"reason": "..."}`): the Pi gateway calls it when the door closes with
+nothing taken (`empty_cart`) and, on startup, for sessions a previous run left open
+(`gateway_restarted`). Any unpaid order is cancelled with it; paid sessions must be refunded instead.
+
 ## API Groups
 
 - `Users`

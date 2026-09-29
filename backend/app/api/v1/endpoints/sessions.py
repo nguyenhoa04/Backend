@@ -8,6 +8,7 @@ from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.session import (
     FinalizeCartRequest,
     FinalizeCartResponse,
+    ShoppingSessionCancelRequest,
     ShoppingSessionCreate,
     ShoppingSessionListResponse,
     ShoppingSessionResponse,
@@ -106,4 +107,34 @@ def finalize_cart(
         message="Cart finalized successfully.",
         session=session,
         order=order,
+    )
+
+
+@router.post(
+    "/{session_id}/cancel",
+    response_model=ShoppingSessionResponse,
+    summary="Cancel shopping session",
+    description=(
+        "Close an active session that will not be paid, for example when the door closed with nothing "
+        "taken or the gateway restarted and lost the session. Any unpaid order for the session is "
+        "cancelled as well. Sessions with a paid order cannot be cancelled; refund the order instead. "
+        "Cancelling an already cancelled session returns it unchanged."
+    ),
+    responses={
+        401: {"model": ErrorEnvelopeResponse},
+        404: {"model": ErrorEnvelopeResponse},
+        409: {"model": ErrorEnvelopeResponse},
+        422: {"model": ErrorEnvelopeResponse},
+    },
+)
+def cancel_session(
+    session_id: UUID,
+    payload: ShoppingSessionCancelRequest,
+    db: DBSessionDep,
+    device_cabinet: CurrentDeviceCabinetDep,
+) -> ShoppingSessionResponse:
+    return ShoppingSessionService(db).cancel_session(
+        session_id,
+        payload.reason,
+        device_cabinet_id=device_cabinet.id if device_cabinet else None,
     )

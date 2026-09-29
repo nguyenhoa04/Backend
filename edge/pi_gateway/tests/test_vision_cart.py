@@ -321,3 +321,29 @@ def test_status_server_serves_published_snapshot():
         assert "published_at" in body
     finally:
         server.shutdown()
+
+
+def test_empty_camera_cart_is_not_cancelled_when_the_scale_says_items_left(drinks):
+    controller, bridge, backend, vision = build(drinks)
+    start_shopping(controller, bridge, vision, {"pepsi": 3})
+    weigh(controller, bridge, 1655)  # a Pepsi left the shelf...
+    see(controller, vision, {"pepsi": 3})  # ...but the camera missed it (reading rejected)
+    bridge.lines.append("DOOR:closed")
+    controller.poll_once()
+    controller.poll_once()
+
+    assert backend.finalize_calls == []
+    assert backend.cancelled == []  # not given away
+    assert controller.session is not None
+    assert controller.hardware_status.latest_event == "session_needs_review"
+
+
+def test_empty_camera_cart_with_untouched_shelf_is_cancelled(drinks):
+    controller, bridge, backend, vision = build(drinks)
+    start_shopping(controller, bridge, vision, {"pepsi": 3})
+    see(controller, vision, {"pepsi": 3})
+    bridge.lines.append("DOOR:closed")
+    controller.poll_once()
+    controller.poll_once()
+    assert backend.cancelled == [("s-1", "empty_cart")]
+    assert controller.session is None

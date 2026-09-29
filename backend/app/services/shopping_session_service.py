@@ -5,12 +5,14 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
-from app.core.utils import generate_code, validate_pagination
-from app.models.order import Order
+from app.core.utils import generate_code, utcnow, validate_pagination
+from app.models.order import Order, OrderPaymentStatus, OrderStatus
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
 from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.qr_access_repository import QrAccessRepository
-from app.repositories.session_repository import SessionRepository
+from app.repositories.locking import lock_and_refresh
+from app.repositories.order_repository import OrderRepository
+from app.repositories.session_repository import ACTIVE_SESSION_STATUSES, SessionRepository
 from app.schemas.order import OrderCreateFromCartRequest, OrderItemInput
 from app.schemas.qr_access import QrAccessTokenValidateRequest
 from app.schemas.session import FinalizeCartRequest, ShoppingSessionCreate
@@ -25,6 +27,7 @@ class ShoppingSessionService:
         self.cabinet_repository = CabinetRepository(db)
         self.qr_access_repository = QrAccessRepository(db)
         self.session_repository = SessionRepository(db)
+        self.order_repository = OrderRepository(db)
         self.device_event_service = DeviceEventService(db)
         self.order_service = OrderService(db)
         self.qr_access_service = QrAccessService(db)
@@ -132,3 +135,48 @@ class ShoppingSessionService:
         order = self.create_order_from_cart(session_id, payload, idempotency_key=idempotency_key)
         session = self.get_session_by_id(session_id)
         return order, session
+
+    def cancel_session(
+        self,
+        session_id: UUID,
+        reason: str,
+        *,
+        device_cabinet_id: UUID | None = None,
+    ) -> ShoppingSession:
+        """Close a session that will not be paid: empty cart, or orphaned by a gateway restart.
+
+        Any unpaid order attached to the session is cancelled too, so it can no longer be paid.
+        Cancelling an already-cancelled session returns it unchanged, so device retries are safe.
+        """
+        session = self.get_session_by_id(session_id)
+        if device_cabinet_id and session.cabinet_id != device_cabinet_id:
+            raise ConflictError("Shopping session does not belong to the authenticated device cabinet.")
+        # Re-read under row locks so a concurrent finalize-cart or payment cannot interleave with
+        # the checks below (PaymentService locks the order row the same way). No-op on SQLite.
+        lock_and_refresh(self.db, session)
+        if session.status == ShoppingSessionStatus.CANCELLED:
+            return session
+        if session.status not in ACTIVE_SESSION_STATUSES:
+            raise ConflictError(f"Only active sessions can be cancelled; this session is {session.status.value}.")
+
+        order = self.order_repository.get_by_session_id(session.id)
+        if order:
+            lock_and_refresh(self.db, order)
+        if order and order.payment_status == OrderPaymentStatus.PAID:
+            raise ConflictError("The session's order is already paid; refund it instead of cancelling.")
+
+        try:
+            if order:
+                order.status = OrderStatus.CANCELLED
+                self.order_repository.update(order)
+            session.status = ShoppingSessionStatus.CANCELLED
+            session.cancel_reason = reason
+            if session.closed_at is None:
+                session.closed_at = utcnow()
+            self.session_repository.update(session)
+            self.db.commit()
+            self.db.refresh(session)
+        except IntegrityError as exc:
+            self.db.rollback()
+            raise ConflictError("Failed to cancel shopping session due to a database conflict.") from exc
+        return session
