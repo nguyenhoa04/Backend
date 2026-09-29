@@ -10,6 +10,7 @@ from .config import load_settings
 from .esp32_bridge import Esp32Bridge
 from .product_catalog import load_catalog
 from .session_controller import SessionController
+from .status_server import StatusPublisher, start_status_server
 from .telemetry_service import TelemetryService
 from .utils import setup_logging
 from .vision import EimClassifier, LatestFrameCamera, VisionService
@@ -53,8 +54,11 @@ def main() -> None:
     controller.bootstrap()
     bridge.start()
 
+    status = StatusPublisher()
+    status_server = start_status_server(status, settings.status_http_port) if settings.status_http_port else None
+
     try:
-        run_loop(controller, threading.Event(), commands)
+        run_loop(controller, threading.Event(), commands, status)
     except KeyboardInterrupt:
         logger.info("Gateway stopped by user")
     finally:
@@ -63,6 +67,8 @@ def main() -> None:
         telemetry_backend.close()
         if vision:
             vision.stop()
+        if status_server:
+            status_server.shutdown()
 
 
 def _start_vision(settings) -> VisionService | None:
@@ -70,7 +76,7 @@ def _start_vision(settings) -> VisionService | None:
         return None
     service = VisionService(
         EimClassifier(settings.eim_model_path),
-        LatestFrameCamera(settings.camera_index, settings.camera_width, settings.camera_height),
+        LatestFrameCamera(settings.camera_source, settings.camera_width, settings.camera_height),
         min_score=settings.vision_min_score,
         max_fps=settings.vision_max_fps,
         smoothing_frames=settings.vision_smoothing_frames,
@@ -87,6 +93,7 @@ def run_loop(
     controller: SessionController,
     stop: threading.Event,
     commands: queue.Queue[str] | None = None,
+    status: StatusPublisher | None = None,
 ) -> None:
     """Main loop. poll_once blocks only until UART data arrives (or the idle timeout), so a
     weight change is handled within milliseconds instead of waiting for a fixed sleep."""
@@ -95,6 +102,8 @@ def run_loop(
         if not _drain_commands(commands, controller):
             return
         controller.poll_once(timeout=IDLE_POLL_TIMEOUT_SECONDS)
+        if status:
+            status.maybe_publish(controller.snapshot)
 
 
 def _console_input_loop(commands: queue.Queue[str]) -> None:

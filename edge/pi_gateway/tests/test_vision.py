@@ -139,3 +139,17 @@ def test_worker_only_runs_while_active_and_respects_max_fps():
 def test_diff_counts():
     assert diff_counts({"pepsi": 3, "milo": 1}, {"pepsi": 2, "pocky": 1}) == {"milo": 1, "pepsi": 1, "pocky": -1}
     assert diff_counts({"pepsi": 1}, {"pepsi": 1}) == {}
+
+
+def test_box_to_frame_inverts_each_resize_mode():
+    from gateway.vision import box_to_frame
+
+    box = Detection("pepsi", 0.9, 100, 50, 40, 80)
+    # 640x480 frame, 320x320 model. fit-shortest: centre 480x480 crop scaled by 1.5.
+    assert box_to_frame(box, 640, 480, 320, 320, "fit-shortest") == (80 + 150, 75, 60, 120)
+    # squash: x scaled by 2, y by 1.5.
+    assert box_to_frame(box, 640, 480, 320, 320, "squash") == (200, 75, 80, 120)
+    # fit-longest: 640x480 -> 320x240 letterboxed with 40 px top/bottom padding; scale 0.5.
+    assert box_to_frame(box, 640, 480, 320, 320, "fit-longest") == (200, 20, 80, 160)
+    # Boxes are clipped to the frame.
+    assert box_to_frame(Detection("x", 1, 300, 300, 50, 50), 640, 480, 320, 320, "squash") == (600, 450, 40, 30)

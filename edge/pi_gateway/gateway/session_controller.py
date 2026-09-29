@@ -15,7 +15,7 @@ from .telemetry_service import TelemetryService
 from .temp_cart import TempCart
 from .uart_parser import parse_uart_line
 from .utils import utc_now
-from .vision import VisionResult, VisionService, diff_counts
+from .vision import VisionResult, VisionService, box_to_frame, diff_counts
 from .vision_cart import ReconcileOutcome, VisionCartReconciler
 
 
@@ -39,6 +39,8 @@ class _VisionCart:
     rejections: int = 0
     last_outcome_key: tuple | None = None
     taken: dict[str, int] = field(default_factory=dict)
+    last_status: str = "waiting_for_baseline"
+    last_detail: str | None = None
 
 
 class SessionController:
@@ -449,7 +451,11 @@ class SessionController:
             # The "before" view: settled, and the shelf has not lost weight yet.
             if removed_weight is None or abs(removed_weight) < self._settings.min_significant_delta_g:
                 state.baseline_counts = dict(result.counts)
+                state.last_status = "baseline_set"
+                state.last_detail = None
                 logger.info("Vision baseline | %s", state.baseline_counts)
+            else:
+                state.last_detail = f"shelf already {removed_weight:g} g lighter than at session start"
             return
 
         outcome = self._reconciler.reconcile(state.baseline_counts, result.counts, removed_weight_g=removed_weight)
@@ -459,6 +465,13 @@ class SessionController:
         key = (outcome.status, tuple(sorted(result.counts.items())))
         repeated = key == state.last_outcome_key
         state.last_outcome_key = key
+        state.last_status = outcome.status
+        state.last_detail = None
+        if outcome.expected_removed_g is not None and outcome.actual_removed_g is not None:
+            state.last_detail = (
+                f"camera {outcome.expected_removed_g:g} g vs scale {outcome.actual_removed_g:g} g "
+                f"(allowed ±{outcome.allowed_error_g:g} g)"
+            )
 
         if not outcome.applied:
             if not repeated:
@@ -510,6 +523,108 @@ class SessionController:
             taken = ",".join(f"{sku}:{qty}" for sku, qty in sorted(self._vision_cart.taken.items()))
             note += f";cart_source=vision;vision_taken={taken or 'none'};vision_rejections={self._vision_cart.rejections}"
         return note
+
+    # --- Status ----------------------------------------------------------
+
+    def snapshot(self) -> dict[str, Any]:
+        """JSON-ready view of the gateway for status pages. Call from the main loop thread."""
+        hardware = self._hardware
+        session = self._session
+        return {
+            "hardware": {
+                "cabinet_code": hardware.cabinet_code,
+                "device_code": hardware.device_code,
+                "is_online": hardware.is_online,
+                "door_state": hardware.door_state,
+                "lock_state": hardware.lock_state,
+                "current_weight_g": hardware.current_weight_g,
+                "stable_weight_g": hardware.stable_weight_g,
+                "is_weight_stable": hardware.is_weight_stable,
+                "latest_event": hardware.latest_event,
+                "latest_event_at": hardware.latest_event_at.isoformat() if hardware.latest_event_at else None,
+            },
+            "session": None
+            if session is None
+            else {
+                "session_id": session.session_id,
+                "session_code": session.session_code,
+                "door_opened_at": session.door_opened_at.isoformat() if session.door_opened_at else None,
+                "door_closed_at": session.door_closed_at.isoformat() if session.door_closed_at else None,
+                "cart_ready_sent": session.cart_ready_sent,
+                "finalize_started": session.finalize_started,
+                "finalize_attempts": session.finalize_attempts,
+                "removed_weight_g": self._removed_weight_g(),
+            },
+            "cart": {
+                "source": "vision" if self._vision_cart else "weight",
+                "items": [
+                    {
+                        "sku": item.sku,
+                        "name": item.name,
+                        "quantity": item.quantity,
+                        "unit_price": item.unit_price,
+                        "subtotal": item.subtotal,
+                    }
+                    for item in self._cart.items()
+                ],
+                "total_quantity": self._cart.total_quantity,
+                "subtotal": self._cart.subtotal,
+                "uncertain_events": self._cart.uncertain_events,
+            },
+            "vision": self._vision_snapshot(),
+        }
+
+    def _vision_snapshot(self) -> dict[str, Any] | None:
+        if not self._vision:
+            return None
+        info = self._vision.describe()
+        latest = self._vision.latest()
+        latest_view = None
+        if latest is not None:
+            latest_view = {
+                "frame_index": latest.frame_index,
+                "age_ms": round((time.monotonic() - latest.captured_at) * 1000),
+                "frame_width": latest.frame_width,
+                "frame_height": latest.frame_height,
+                "counts": latest.counts,
+                "timing_ms": {key: round(value, 1) for key, value in latest.timing_ms.items()},
+                "detections": [
+                    {
+                        "label": detection.label,
+                        "score": round(detection.score, 3),
+                        "box": box_to_frame(
+                            detection,
+                            latest.frame_width,
+                            latest.frame_height,
+                            info["input_width"],
+                            info["input_height"],
+                            info["resize_mode"],
+                        )
+                        if latest.frame_width and info["input_width"] and info["resize_mode"]
+                        else None,
+                    }
+                    for detection in latest.detections
+                ],
+            }
+        state = self._vision_cart
+        return {
+            **info,
+            "active": self._vision.is_active,
+            "stats": self._vision.stats(),
+            "latest": latest_view,
+            "cart_state": None
+            if state is None
+            else {
+                "baseline_counts": state.baseline_counts,
+                "taken": state.taken,
+                "rejections": state.rejections,
+                "last_status": state.last_status,
+                "last_detail": state.last_detail,
+                "removed": diff_counts(state.baseline_counts, latest.counts)
+                if state.baseline_counts is not None and latest is not None
+                else None,
+            },
+        }
 
     # --- Backend helpers -------------------------------------------------
 

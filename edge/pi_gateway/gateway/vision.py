@@ -48,6 +48,8 @@ class VisionResult:
     # Capture time of the oldest frame behind the smoothed counts. Counts only describe a
     # settled shelf if this is after the moment the shelf settled.
     window_started_at: float = 0.0
+    frame_width: int = 0
+    frame_height: int = 0
 
 
 class FrameSource(Protocol):
@@ -65,28 +67,29 @@ class Classifier(Protocol):
 
 
 class LatestFrameCamera:
-    """OpenCV camera that always holds only the most recent frame (RGB)."""
+    """OpenCV camera that always holds only the most recent frame (RGB).
 
-    def __init__(self, index: int = 0, width: int = 640, height: int = 480) -> None:
-        self._index = index
+    `source` is a device index (0 = /dev/video0) or a URL such as an MJPEG/RTSP stream.
+    The capture is opened on the grabber thread and reopened after repeated read failures,
+    so an unplugged USB camera or a restarted stream recovers without restarting the gateway.
+    """
+
+    REOPEN_AFTER_FAILURES = 20
+    REOPEN_DELAY_SECONDS = 2.0
+
+    def __init__(self, source: int | str = 0, width: int = 640, height: int = 480) -> None:
+        self._source = source
         self._width = width
         self._height = height
         self._lock = threading.Lock()
         self._frame: tuple[Any, float, int] | None = None
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
-        self._capture = None
+        self.connected = False
 
     def start(self) -> None:
-        import cv2  # optional dependency
+        import cv2  # noqa: F401 - fail fast if the optional dependency is missing
 
-        self._capture = cv2.VideoCapture(self._index)
-        # Ask the driver for a small frame close to the model input, and a 1-frame buffer.
-        self._capture.set(cv2.CAP_PROP_FRAME_WIDTH, self._width)
-        self._capture.set(cv2.CAP_PROP_FRAME_HEIGHT, self._height)
-        self._capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
-        if not self._capture.isOpened():
-            raise RuntimeError(f"Cannot open camera index {self._index}")
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, name="camera", daemon=True)
         self._thread.start()
@@ -98,23 +101,59 @@ class LatestFrameCamera:
     def stop(self) -> None:
         self._stop.set()
         if self._thread:
-            self._thread.join(timeout=1.0)
-        if self._capture is not None:
-            self._capture.release()
+            self._thread.join(timeout=2.0)
+
+    def _open(self):
+        import cv2
+
+        capture = cv2.VideoCapture(self._source)
+        if isinstance(self._source, int):
+            # Ask the driver for a small frame close to the model input, and a 1-frame buffer.
+            capture.set(cv2.CAP_PROP_FRAME_WIDTH, self._width)
+            capture.set(cv2.CAP_PROP_FRAME_HEIGHT, self._height)
+        capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
+        return capture
 
     def _run(self) -> None:
         import cv2
 
         index = 0
+        capture = None
+        failures = 0
         while not self._stop.is_set():
-            ok, frame_bgr = self._capture.read()
+            if capture is None or not capture.isOpened():
+                capture = self._open()
+                if not capture.isOpened():
+                    if self.connected or index == 0:
+                        logger.warning("Camera %s not available, retrying", self._source)
+                    self.connected = False
+                    self._stop.wait(self.REOPEN_DELAY_SECONDS)
+                    continue
+                logger.info("Camera %s opened", self._source)
+                self.connected = True
+                failures = 0
+
+            ok, frame_bgr = capture.read()
             if not ok:
-                time.sleep(0.05)
+                failures += 1
+                if failures >= self.REOPEN_AFTER_FAILURES:
+                    logger.warning("Camera %s stopped delivering frames, reopening", self._source)
+                    capture.release()
+                    capture = None
+                    self.connected = False
+                    self._stop.wait(self.REOPEN_DELAY_SECONDS)
+                else:
+                    time.sleep(0.05)
                 continue
+
+            failures = 0
             index += 1
             frame_rgb = cv2.cvtColor(frame_bgr, cv2.COLOR_BGR2RGB)
             with self._lock:
                 self._frame = (frame_rgb, time.monotonic(), index)
+
+        if capture is not None:
+            capture.release()
 
 
 class EimClassifier:
@@ -134,6 +173,14 @@ class EimClassifier:
         self._grayscale = False
         self.labels: list[str] = []
         self.model_info: dict[str, Any] = {}
+
+    @property
+    def input_size(self) -> tuple[int, int]:
+        return self._width, self._height
+
+    @property
+    def resize_mode(self) -> str:
+        return self._resize_mode
 
     @property
     def uses_fast_path(self) -> bool:
@@ -293,6 +340,18 @@ class VisionService:
     def is_active(self) -> bool:
         return self._active.is_set()
 
+    def describe(self) -> dict[str, Any]:
+        """Model and camera facts for status pages."""
+        width, height = getattr(self._classifier, "input_size", (0, 0))
+        return {
+            "labels": list(getattr(self._classifier, "labels", [])),
+            "input_width": width,
+            "input_height": height,
+            "resize_mode": getattr(self._classifier, "resize_mode", None),
+            "shared_memory": bool(getattr(self._classifier, "uses_fast_path", False)),
+            "camera_connected": getattr(self._source, "connected", None),
+        }
+
     def latest(self) -> VisionResult | None:
         with self._lock:
             return self._latest
@@ -337,7 +396,14 @@ class VisionService:
         }
         with self._lock:
             self._latest = VisionResult(
-                frame_index, captured_at, kept, counts, timing, window_started_at=self._history_captured_at[0]
+                frame_index,
+                captured_at,
+                kept,
+                counts,
+                timing,
+                window_started_at=self._history_captured_at[0],
+                frame_width=int(getattr(frame, "shape", (0, 0))[1]),
+                frame_height=int(getattr(frame, "shape", (0, 0))[0]),
             )
             self._timings.append(timing)
             self._finished_at.append(finished)
@@ -382,3 +448,38 @@ def diff_counts(before: dict[str, int], after: dict[str, int]) -> dict[str, int]
     """Items that disappeared from view (positive) or appeared (negative), by label."""
     labels = set(before) | set(after)
     return {label: before.get(label, 0) - after.get(label, 0) for label in sorted(labels) if before.get(label, 0) != after.get(label, 0)}
+
+
+def box_to_frame(
+    detection: Detection,
+    frame_width: int,
+    frame_height: int,
+    model_width: int,
+    model_height: int,
+    resize_mode: str,
+) -> tuple[int, int, int, int]:
+    """Map a box from model-input pixels back to camera-frame pixels (inverse of resize_for_model)."""
+    x, y, w, h = detection.x, detection.y, detection.width, detection.height
+    if resize_mode == "fit-shortest":
+        aspect_ratio = model_width / model_height
+        if frame_width / frame_height > aspect_ratio:
+            crop_w, crop_h = int(frame_height * aspect_ratio), frame_height
+        else:
+            crop_w, crop_h = frame_width, int(frame_width / aspect_ratio)
+        offset_x, offset_y = (frame_width - crop_w) // 2, (frame_height - crop_h) // 2
+        sx, sy = crop_w / model_width, crop_h / model_height
+        fx, fy, fw, fh = offset_x + x * sx, offset_y + y * sy, w * sx, h * sy
+    elif resize_mode == "fit-longest":
+        scale = min(model_width / frame_width, model_height / frame_height)
+        pad_x = (model_width - int(frame_width * scale)) // 2
+        pad_y = (model_height - int(frame_height * scale)) // 2
+        fx, fy, fw, fh = (x - pad_x) / scale, (y - pad_y) / scale, w / scale, h / scale
+    elif resize_mode == "squash":
+        sx, sy = frame_width / model_width, frame_height / model_height
+        fx, fy, fw, fh = x * sx, y * sy, w * sx, h * sy
+    else:
+        raise ValueError(f"Unsupported resize mode: {resize_mode}")
+
+    left, top = max(0, round(fx)), max(0, round(fy))
+    right, bottom = min(frame_width, round(fx + fw)), min(frame_height, round(fy + fh))
+    return left, top, max(0, right - left), max(0, bottom - top)

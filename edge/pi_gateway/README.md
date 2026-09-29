@@ -77,6 +77,11 @@ when to trust it and whether it is plausible (`gateway/vision_cart.py`):
    settled reading, then finalizes. The note records `cart_source=vision`, what was taken, and
    how many readings were rejected.
 
+`CAMERA_SOURCE` takes a device index (`0`) or a stream URL (MJPEG/RTSP IP camera); the camera
+reconnects by itself if it drops. `STATUS_HTTP_PORT=8090` serves a read-only JSON view of the
+cart, session and latest detections at `/status` for debugging; the Docker simulator uses both
+(it relays the browser webcam as an MJPEG stream).
+
 Weight events never change the cart in vision mode. If vision is disabled or fails to start,
 the gateway uses the weight-only cart as before.
 

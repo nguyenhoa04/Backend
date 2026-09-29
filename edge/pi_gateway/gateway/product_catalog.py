@@ -24,6 +24,9 @@ class ProductCatalog:
         self._by_sku = {product.sku: product for product in products}
         self._by_vision_label = {product.vision_label: product for product in products if product.vision_label}
 
+    def products(self) -> list[ProductCatalogItem]:
+        return list(self._products)
+
     def get_by_sku(self, sku: str) -> ProductCatalogItem | None:
         return self._by_sku.get(sku)
 

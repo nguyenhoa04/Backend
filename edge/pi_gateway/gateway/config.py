@@ -43,7 +43,7 @@ class Settings:
 
     vision_enabled: bool = False
     eim_model_path: str = "models/drink_v2.eim"
-    camera_index: int = 0
+    camera_source: int | str = 0
     camera_width: int = 640
     camera_height: int = 480
     vision_min_score: float = 0.5
@@ -54,6 +54,7 @@ class Settings:
     vision_weight_check: bool = True
     vision_weight_slack_g: float = 30.0
     vision_final_wait_seconds: float = 3.0
+    status_http_port: int = 0
 
 
 def load_settings(env_path: str | None = None) -> Settings:
@@ -94,7 +95,7 @@ def load_settings(env_path: str | None = None) -> Settings:
         log_level=_get_str("LOG_LEVEL", "INFO"),
         vision_enabled=_get_bool("VISION_ENABLED", False),
         eim_model_path=_resolve_path(_get_str("EIM_MODEL_PATH", "models/drink_v2.eim")),
-        camera_index=_get_int("CAMERA_INDEX", 0),
+        camera_source=_camera_source(),
         camera_width=_get_int("CAMERA_WIDTH", 640),
         camera_height=_get_int("CAMERA_HEIGHT", 480),
         vision_min_score=_get_float("VISION_MIN_SCORE", 0.5),
@@ -105,6 +106,7 @@ def load_settings(env_path: str | None = None) -> Settings:
         vision_weight_check=_get_bool("VISION_WEIGHT_CHECK", True),
         vision_weight_slack_g=_get_float("VISION_WEIGHT_SLACK_G", 30.0),
         vision_final_wait_seconds=_get_float("VISION_FINAL_WAIT_SECONDS", 3.0),
+        status_http_port=_get_int("STATUS_HTTP_PORT", 0),
     )
 
 
@@ -115,6 +117,12 @@ _PROJECT_DIR = Path(__file__).resolve().parent.parent
 def _resolve_path(value: str) -> str:
     path = Path(value).expanduser()
     return str(path if path.is_absolute() else _PROJECT_DIR / path)
+
+
+def _camera_source() -> int | str:
+    """CAMERA_SOURCE: a device index ("0") or a stream URL. CAMERA_INDEX is the older name."""
+    raw = (os.getenv("CAMERA_SOURCE") or os.getenv("CAMERA_INDEX") or "0").strip()
+    return int(raw) if raw.isdigit() else raw
 
 
 def _optional_path(value: str | None) -> str | None:

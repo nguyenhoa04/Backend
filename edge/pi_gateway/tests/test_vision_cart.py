@@ -273,3 +273,51 @@ def test_without_vision_the_weight_cart_is_unchanged(drinks):
     payload = backend.finalize_calls[0]["payload"]
     assert [(i["sku"], i["quantity"]) for i in payload["items"]] == [("PEPSI-330", 1)]
     assert payload["note"] == "uncertain_events=0"
+
+
+def test_snapshot_reports_cart_vision_state_and_frame_boxes(drinks):
+    from gateway.vision import Detection
+
+    controller, bridge, _, vision = build(drinks)
+    vision.describe = lambda: {
+        "labels": ["pepsi"], "input_width": 320, "input_height": 320, "resize_mode": "fit-shortest",
+        "shared_memory": True, "camera_connected": True,
+    }
+    vision.stats = lambda: {"fps": 4.0}
+    start_shopping(controller, bridge, vision, {"pepsi": 3})
+    weigh(controller, bridge, 1655)
+    see(controller, vision, {"pepsi": 2})
+    vision._result = VisionResult(
+        99, time.monotonic(), (Detection("pepsi", 0.91, 100, 50, 40, 80),), {"pepsi": 2}, {"inference": 250.0},
+        window_started_at=time.monotonic(), frame_width=640, frame_height=480,
+    )
+
+    snap = controller.snapshot()
+    assert snap["cart"]["source"] == "vision"
+    assert snap["cart"]["items"] == [
+        {"sku": "PEPSI-330", "name": "Pepsi 330ml", "quantity": 1, "unit_price": 12000, "subtotal": 12000}
+    ]
+    assert snap["session"]["removed_weight_g"] == 345.0
+    vision_view = snap["vision"]
+    assert vision_view["cart_state"]["baseline_counts"] == {"pepsi": 3}
+    assert vision_view["cart_state"]["last_status"] == "applied"
+    assert "camera 345 g vs scale 345 g" in vision_view["cart_state"]["last_detail"]
+    assert vision_view["latest"]["detections"] == [{"label": "pepsi", "score": 0.91, "box": (230, 75, 60, 120)}]
+
+
+def test_status_server_serves_published_snapshot():
+    import json
+    import urllib.request
+
+    from gateway.status_server import StatusPublisher, start_status_server
+
+    publisher = StatusPublisher(interval_seconds=0)
+    publisher.maybe_publish(lambda: {"cart": {"total_quantity": 2}})
+    server = start_status_server(publisher, 0, host="127.0.0.1")
+    try:
+        port = server.server_address[1]
+        body = json.load(urllib.request.urlopen(f"http://127.0.0.1:{port}/status", timeout=2))
+        assert body["cart"] == {"total_quantity": 2}
+        assert "published_at" in body
+    finally:
+        server.shutdown()
