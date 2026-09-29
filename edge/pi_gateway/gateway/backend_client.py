@@ -7,12 +7,13 @@ from typing import Any
 import httpx
 
 from .config import Settings
-from .models import HardwareStatus, SessionContext
+from .models import SessionContext
 
 
 logger = logging.getLogger(__name__)
 
 DEVICE_TYPE = "raspberry_pi"
+MISSING_ENDPOINT_RECHECK_SECONDS = 300.0
 
 
 class BackendClient:
@@ -23,6 +24,8 @@ class BackendClient:
             timeout=settings.http_timeout_seconds,
         )
         self._resolved_cabinet_id = settings.cabinet_id
+        self._missing_endpoints: dict[str, float] = {}
+        self._last_status_code: int | None = None
 
     def close(self) -> None:
         self._client.close()
@@ -87,11 +90,11 @@ class BackendClient:
         }
         return self._request("POST", "/device-events", json=payload) is not None
 
-    def send_hardware_status(self, status: HardwareStatus) -> bool:
-        return self._post_telemetry("/device-telemetry/hardware-status", status.to_hardware_status_payload())
+    def send_hardware_status(self, payload: dict[str, Any]) -> bool:
+        return self._post_telemetry("/device-telemetry/hardware-status", payload)
 
-    def send_weight_telemetry(self, status: HardwareStatus) -> bool:
-        return self._post_telemetry("/device-telemetry/weight", status.to_weight_payload())
+    def send_weight_telemetry(self, payload: dict[str, Any]) -> bool:
+        return self._post_telemetry("/device-telemetry/weight", payload)
 
     def send_temp_cart_snapshot(self, payload: dict[str, Any]) -> bool:
         return self._post_telemetry("/device-telemetry/temp-cart", payload)
@@ -133,7 +136,16 @@ class BackendClient:
 
     def _post_telemetry(self, path: str, payload: dict[str, Any]) -> bool:
         # The backend does not expose /device-telemetry yet, so a 404 is expected and not an error.
-        return self._request("POST", path, json=payload, allow_404=True) is not None
+        # Remember it for a while instead of paying a round trip on every push.
+        retry_at = self._missing_endpoints.get(path)
+        if retry_at is not None and time.monotonic() < retry_at:
+            return False
+        data = self._request("POST", path, json=payload, allow_404=True)
+        if data is None and self._last_status_code == 404:
+            self._missing_endpoints[path] = time.monotonic() + MISSING_ENDPOINT_RECHECK_SECONDS
+            return False
+        self._missing_endpoints.pop(path, None)
+        return data is not None
 
     def _request(
         self,
@@ -152,6 +164,7 @@ class BackendClient:
         if headers:
             request_headers.update(headers)
 
+        self._last_status_code = None
         for attempt in range(self._settings.http_retry_count + 1):
             try:
                 response = self._client.request(
@@ -174,6 +187,7 @@ class BackendClient:
                     continue
                 return None
 
+            self._last_status_code = response.status_code
             if allow_404 and response.status_code == 404:
                 logger.info("Backend endpoint not available yet: %s %s", method, path)
                 return None

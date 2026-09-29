@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import queue
 import threading
-import time
 from collections.abc import Callable
 
 from .backend_client import BackendClient
@@ -11,12 +10,14 @@ from .config import load_settings
 from .esp32_bridge import Esp32Bridge
 from .product_catalog import load_default_catalog
 from .session_controller import SessionController
+from .telemetry_service import TelemetryService
 from .utils import setup_logging
 
 
 logger = logging.getLogger(__name__)
 
-POLL_INTERVAL_SECONDS = 0.05
+# Longest the loop waits for UART data before running periodic work (heartbeat, finalize, telemetry).
+IDLE_POLL_TIMEOUT_SECONDS = 0.02
 QUIT_COMMANDS = {"quit", "exit"}
 
 
@@ -31,11 +32,14 @@ def main() -> None:
         reconnect_delay_seconds=settings.serial_reconnect_delay_seconds,
     )
     backend = BackendClient(settings)
+    # Telemetry gets its own HTTP client and worker thread so it never blocks the UART loop.
+    telemetry_backend = BackendClient(settings)
     controller = SessionController(
         settings=settings,
         bridge=bridge,
         backend=backend,
         catalog=load_default_catalog(),
+        telemetry=TelemetryService(settings, telemetry_backend, background=True),
     )
 
     commands: queue.Queue[str] = queue.Queue()
@@ -44,16 +48,30 @@ def main() -> None:
     logger.info("Starting Raspberry Pi gateway")
     logger.info("Type 'qr <token>' to create a session, 'status', 'unlock', 'finalize', or 'quit'")
     controller.bootstrap()
+    bridge.start()
 
     try:
-        while _drain_commands(commands, controller):
-            controller.poll_once()
-            time.sleep(POLL_INTERVAL_SECONDS)
+        run_loop(controller, threading.Event(), commands)
     except KeyboardInterrupt:
         logger.info("Gateway stopped by user")
     finally:
         bridge.close()
         backend.close()
+        telemetry_backend.close()
+
+
+def run_loop(
+    controller: SessionController,
+    stop: threading.Event,
+    commands: queue.Queue[str] | None = None,
+) -> None:
+    """Main loop. poll_once blocks only until UART data arrives (or the idle timeout), so a
+    weight change is handled within milliseconds instead of waiting for a fixed sleep."""
+    commands = commands or queue.Queue()
+    while not stop.is_set():
+        if not _drain_commands(commands, controller):
+            return
+        controller.poll_once(timeout=IDLE_POLL_TIMEOUT_SECONDS)
 
 
 def _console_input_loop(commands: queue.Queue[str]) -> None:

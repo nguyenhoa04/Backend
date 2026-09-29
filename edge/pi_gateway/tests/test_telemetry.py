@@ -85,3 +85,61 @@ def test_cart_snapshot_version_tracks_contents(catalog):
     payload = backend.cart_pushes[-1]
     assert payload["snapshot_version"] == "s-1:2:50000:0"
     assert payload["total_quantity"] == 2
+
+
+class FailingBackend(FakeBackend):
+    def send_hardware_status(self, payload) -> bool:
+        self.hardware_status_pushes += 1
+        return False
+
+
+def test_failed_push_waits_for_interval_instead_of_retrying_every_loop():
+    backend = FailingBackend()
+    telemetry = TelemetryService(slow_settings(), backend)
+    status = make_status()
+    for i in range(20):
+        status.door_state = f"state-{i}"  # payload changes every loop
+        telemetry.push_if_needed(hardware_status=status, session=None, cart=TempCart())
+    assert backend.hardware_status_pushes == 1
+
+
+def test_background_sender_delivers_latest_payload():
+    import threading
+
+    delivered = threading.Event()
+
+    class RecordingBackend(FakeBackend):
+        def send_hardware_status(self, payload) -> bool:
+            self.last_payload = payload
+            delivered.set()
+            return True
+
+    backend = RecordingBackend()
+    telemetry = TelemetryService(slow_settings(), backend, background=True)
+    status = make_status()
+    status.door_state = "open"
+    telemetry.push_if_needed(hardware_status=status, session=None, cart=TempCart())
+    assert delivered.wait(2.0)
+    assert backend.last_payload["door_state"] == "open"
+
+
+def test_noise_and_timestamps_alone_do_not_trigger_pushes():
+    backend = FakeBackend()
+    telemetry = TelemetryService(slow_settings(), backend)
+    status = make_status()
+    for i in range(50):
+        status.touch()
+        status.current_weight_g = 1000.0 + (i % 3)
+        telemetry.push_if_needed(hardware_status=status, session=None, cart=TempCart())
+    assert backend.hardware_status_pushes == 1
+    assert backend.weight_pushes == 1
+
+    status.stable_weight_g = 650.0  # weight changes wait for the interval or a forced push
+    telemetry.push_if_needed(hardware_status=status, session=None, cart=TempCart())
+    assert backend.weight_pushes == 1
+    telemetry.push_if_needed(hardware_status=status, session=None, cart=TempCart(), force_weight=True)
+    assert backend.weight_pushes == 2
+
+    status.door_state = "open"  # door/lock changes still go out immediately
+    telemetry.push_if_needed(hardware_status=status, session=None, cart=TempCart())
+    assert backend.hardware_status_pushes == 2

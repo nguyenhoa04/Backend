@@ -57,8 +57,9 @@ class FakeBridge:
         self.commands.append(command)
         return self.accept_commands
 
-    def read_line(self) -> str | None:
-        return self.lines.pop(0) if self.lines else None
+    def read_lines(self, max_lines: int = 256, timeout: float = 0.0) -> list[str]:
+        batch, self.lines = self.lines[:max_lines], self.lines[max_lines:]
+        return batch
 
     def close(self) -> None:
         pass

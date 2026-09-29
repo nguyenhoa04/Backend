@@ -69,11 +69,33 @@ def test_network_errors_give_up_after_retries():
     assert client.finalize_cart(session_id="s-1", payload={}, idempotency_key="k") is None
 
 
-def test_telemetry_endpoints_tolerate_404():
-    client = make_client(lambda request: httpx.Response(404))
-    status = HardwareStatus(cabinet_code="CAB-TEST", device_code="PI-CAB-TEST")
-    assert client.send_hardware_status(status) is False
-    assert client.send_weight_telemetry(status) is False
+def test_telemetry_endpoints_tolerate_404_and_stop_probing():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(404)
+
+    client = make_client(handler)
+    payload = HardwareStatus(cabinet_code="CAB-TEST", device_code="PI-CAB-TEST").to_hardware_status_payload()
+    assert client.send_hardware_status(payload) is False
+    assert client.send_hardware_status(payload) is False
+    assert client.send_weight_telemetry(payload) is False
+    # The missing hardware-status endpoint is remembered; weight is a different path.
+    assert calls == ["/api/v1/device-telemetry/hardware-status", "/api/v1/device-telemetry/weight"]
+
+
+def test_telemetry_endpoint_success_is_not_memoized():
+    calls = []
+
+    def handler(request):
+        calls.append(request.url.path)
+        return httpx.Response(202, json={})
+
+    client = make_client(handler)
+    assert client.send_weight_telemetry({}) is True
+    assert client.send_weight_telemetry({}) is True
+    assert len(calls) == 2
 
 
 def test_resolve_cabinet_id_looks_up_cabinet_list_without_device_auth():

@@ -38,12 +38,13 @@ class SessionController:
         bridge: Esp32Bridge,
         backend: BackendClient,
         catalog: ProductCatalog,
+        telemetry: TelemetryService | None = None,
     ) -> None:
         self._settings = settings
         self._bridge = bridge
         self._backend = backend
         self._catalog = catalog
-        self._telemetry = TelemetryService(settings, backend)
+        self._telemetry = telemetry or TelemetryService(settings, backend)
         self._cart = TempCart()
         self._session: SessionContext | None = None
         self._weight_engine = StableWeightEngine(settings, catalog)
@@ -131,9 +132,14 @@ class SessionController:
             return False
         return self._bridge.send_command("UNLOCK")
 
-    def poll_once(self) -> None:
-        raw_line = self._bridge.read_line()
-        if raw_line:
+    def poll_once(self, timeout: float = 0.02) -> int:
+        """Handle every UART line received since the last poll, then run periodic work.
+
+        Waits at most `timeout` for data, so an idle loop still services heartbeat,
+        finalize and telemetry. Returns the number of lines handled.
+        """
+        raw_lines = self._bridge.read_lines(timeout=timeout)
+        for raw_line in raw_lines:
             message = parse_uart_line(raw_line)
             if message:
                 self._handle_uart_message(message)
@@ -141,6 +147,7 @@ class SessionController:
         self._handle_heartbeat()
         self._maybe_finalize_session()
         self._push_telemetry()
+        return len(raw_lines)
 
     def force_finalize(self) -> None:
         current = self._session
