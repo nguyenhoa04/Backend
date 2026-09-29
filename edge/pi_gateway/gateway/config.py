@@ -50,6 +50,10 @@ class Settings:
     vision_max_fps: float = 5.0
     vision_smoothing_frames: int = 3
     vision_linger_seconds: float = 2.0
+    product_catalog_path: str | None = None
+    vision_weight_check: bool = True
+    vision_weight_slack_g: float = 30.0
+    vision_final_wait_seconds: float = 3.0
 
 
 def load_settings(env_path: str | None = None) -> Settings:
@@ -97,6 +101,10 @@ def load_settings(env_path: str | None = None) -> Settings:
         vision_max_fps=_get_float("VISION_MAX_FPS", 5.0),
         vision_smoothing_frames=_get_int("VISION_SMOOTHING_FRAMES", 3),
         vision_linger_seconds=_get_float("VISION_LINGER_SECONDS", 2.0),
+        product_catalog_path=_optional_path(_get_optional_str("PRODUCT_CATALOG_PATH")),
+        vision_weight_check=_get_bool("VISION_WEIGHT_CHECK", True),
+        vision_weight_slack_g=_get_float("VISION_WEIGHT_SLACK_G", 30.0),
+        vision_final_wait_seconds=_get_float("VISION_FINAL_WAIT_SECONDS", 3.0),
     )
 
 
@@ -107,6 +115,10 @@ _PROJECT_DIR = Path(__file__).resolve().parent.parent
 def _resolve_path(value: str) -> str:
     path = Path(value).expanduser()
     return str(path if path.is_absolute() else _PROJECT_DIR / path)
+
+
+def _optional_path(value: str | None) -> str | None:
+    return _resolve_path(value) if value else None
 
 
 def _get_bool(name: str, default: bool) -> bool:

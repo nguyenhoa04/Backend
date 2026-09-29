@@ -39,6 +39,7 @@ class ProductCatalogItem:
     unit_weight_grams: float
     tolerance_grams: float
     product_id: str | None = None
+    vision_label: str | None = None  # label from the camera model (e.g. drink_v2.eim) for this product
 
 
 @dataclass

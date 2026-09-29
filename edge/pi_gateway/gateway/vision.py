@@ -45,6 +45,9 @@ class VisionResult:
     detections: tuple[Detection, ...]
     counts: dict[str, int]
     timing_ms: dict[str, float] = field(default_factory=dict)
+    # Capture time of the oldest frame behind the smoothed counts. Counts only describe a
+    # settled shelf if this is after the moment the shelf settled.
+    window_started_at: float = 0.0
 
 
 class FrameSource(Protocol):
@@ -248,6 +251,7 @@ class VisionService:
         self._min_score = min_score
         self._min_interval = 1.0 / max_fps if max_fps > 0 else 0.0
         self._history: deque[Counter[str]] = deque(maxlen=max(1, smoothing_frames))
+        self._history_captured_at: deque[float] = deque(maxlen=max(1, smoothing_frames))
         self._stats_log_every = stats_log_every
         self._active = threading.Event()
         self._stop = threading.Event()
@@ -276,6 +280,7 @@ class VisionService:
     def set_active(self, active: bool) -> None:
         if active and not self._active.is_set():
             self._history.clear()
+            self._history_captured_at.clear()
             logger.info("Vision active")
         elif not active and self._active.is_set():
             logger.info("Vision idle")
@@ -323,6 +328,7 @@ class VisionService:
 
         kept = tuple(d for d in detections if d.score >= self._min_score)
         self._history.append(Counter(d.label for d in kept))
+        self._history_captured_at.append(captured_at)
         counts = self._smoothed_counts()
         timing = {
             "frame_age": (started - captured_at) * 1000,
@@ -330,7 +336,9 @@ class VisionService:
             "total": (finished - captured_at) * 1000,
         }
         with self._lock:
-            self._latest = VisionResult(frame_index, captured_at, kept, counts, timing)
+            self._latest = VisionResult(
+                frame_index, captured_at, kept, counts, timing, window_started_at=self._history_captured_at[0]
+            )
             self._timings.append(timing)
             self._finished_at.append(finished)
         self._frames_done += 1

@@ -58,8 +58,31 @@ How it stays real-time on the Pi:
 - per-label counts use a median over `VISION_SMOOTHING_FRAMES` frames
 - if the camera or model fails to start, the gateway logs it and keeps running on weight only
 
-Vision results are logged with each weight detection and added to the finalize note
-(`vision_removed=pepsi:1`). They do not change the cart yet.
+### How vision updates the cart
+
+With vision running, the **camera decides what is in the cart** and the load cell decides
+when to trust it and whether it is plausible (`gateway/vision_cart.py`):
+
+1. **Before view**: the first camera reading after session start, taken while the shelf is
+   untouched (weight stable, nothing removed), becomes the baseline count per label.
+2. **Settled readings only**: a reading counts only if every frame in its smoothing window was
+   captured after the weight settled. While a hand is in the cabinet, bottles are occluded.
+3. **Cart = baseline - current** per label, mapped to products via `vision_label` in the
+   catalog (`PRODUCT_CATALOG_PATH=products.drink_v2.json`). Put-backs reduce the cart the same way.
+4. **Weight check**: the products the camera says were taken must weigh what the shelf lost,
+   within `sum(tolerance_grams) + VISION_WEIGHT_SLACK_G`. Otherwise the reading is rejected and
+   the last accepted cart stays (occluded bottle, dark frame after the door closes, ...).
+   A reading with no detections at all is only accepted if the weight confirms it.
+5. After the door closes the gateway waits up to `VISION_FINAL_WAIT_SECONDS` for one more
+   settled reading, then finalizes. The note records `cart_source=vision`, what was taken, and
+   how many readings were rejected.
+
+Weight events never change the cart in vision mode. If vision is disabled or fails to start,
+the gateway uses the weight-only cart as before.
+
+**Before using it for real payments:** `products.drink_v2.json` has placeholder prices and
+weights. Put the real prices in, and weigh each product on the cabinet's own load cell for
+`unit_weight_grams` (tolerance ~= spread across a few units). Without weights the check is skipped.
 
 ## Test
 

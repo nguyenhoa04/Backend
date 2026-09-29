@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from dataclasses import dataclass, field
 from typing import Any
 
 from .backend_client import BackendClient
@@ -14,7 +15,8 @@ from .telemetry_service import TelemetryService
 from .temp_cart import TempCart
 from .uart_parser import parse_uart_line
 from .utils import utc_now
-from .vision import VisionService, diff_counts
+from .vision import VisionResult, VisionService, diff_counts
+from .vision_cart import ReconcileOutcome, VisionCartReconciler
 
 
 logger = logging.getLogger(__name__)
@@ -23,6 +25,20 @@ logger = logging.getLogger(__name__)
 EMPTY_CART_RECHECK_SECONDS = 10.0
 CART_READY_RETRY_SECONDS = 5.0
 FINALIZE_RETRY_SECONDS = 5.0
+
+
+@dataclass
+class _VisionCart:
+    """Per-session state for building the cart from camera counts."""
+
+    started_at: float
+    baseline_counts: dict[str, int] | None = None
+    last_frame_index: int = -1
+    door_closed_at: float | None = None
+    final_reading_seen: bool = False
+    rejections: int = 0
+    last_outcome_key: tuple | None = None
+    taken: dict[str, int] = field(default_factory=dict)
 
 
 class SessionController:
@@ -49,7 +65,14 @@ class SessionController:
         self._telemetry = telemetry or TelemetryService(settings, backend)
         self._vision = vision
         self._vision_off_at: float | None = None
-        self._vision_counts_at_open: dict[str, int] | None = None
+        self._vision_cart: _VisionCart | None = None
+        self._reconciler = VisionCartReconciler(
+            catalog,
+            weight_check=settings.vision_weight_check,
+            weight_slack_g=settings.vision_weight_slack_g,
+        )
+        self._session_start_weight_g: float | None = None
+        self._weight_stable_since: float | None = None
         self._cart = TempCart()
         self._session: SessionContext | None = None
         self._weight_engine = StableWeightEngine(settings, catalog)
@@ -110,9 +133,11 @@ class SessionController:
         self._weight_engine.reset(
             initial_baseline_g=self._hardware.stable_weight_g or self._hardware.current_weight_g
         )
-        # Start the camera model before the door opens so there is a "before" view of the shelf.
+        self._session_start_weight_g = self._hardware.stable_weight_g or self._hardware.current_weight_g
+        # With vision, the camera decides what is in the cart. Start it before the door opens
+        # so the "before" view of the shelf is captured.
+        self._vision_cart = _VisionCart(started_at=time.monotonic()) if self._vision else None
         self._set_vision_active(True)
-        self._vision_counts_at_open = None
 
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
@@ -153,6 +178,7 @@ class SessionController:
                 self._handle_uart_message(message)
 
         self._handle_heartbeat()
+        self._maybe_update_cart_from_vision()
         self._maybe_stop_vision()
         self._maybe_finalize_session()
         self._push_telemetry()
@@ -193,6 +219,10 @@ class SessionController:
         self._hardware.stable_weight_g = self._weight_engine.current_stable_weight_g
         self._hardware.baseline_weight_g = self._weight_engine.baseline_weight_g
         self._hardware.is_weight_stable = self._weight_engine.is_weight_stable
+        if not self._hardware.is_weight_stable:
+            self._weight_stable_since = None
+        elif self._weight_stable_since is None:
+            self._weight_stable_since = time.monotonic()
 
         if detection:
             self._apply_weight_detection(detection)
@@ -207,11 +237,13 @@ class SessionController:
 
         if state == "open" and current.door_opened_at is None:
             current.door_opened_at = utc_now()
-            self._vision_counts_at_open = self._vision_counts()
             self._send_device_event(DeviceEventType.DOOR_OPENED, current.session_id)
 
         if state == "closed":
             current.door_closed_at = utc_now()
+            if self._vision_cart:
+                self._vision_cart.door_closed_at = time.monotonic()
+                self._vision_cart.final_reading_seen = False
             self._schedule_vision_stop()
             self._send_device_event(DeviceEventType.DOOR_CLOSED, current.session_id)
 
@@ -252,6 +284,12 @@ class SessionController:
     def _apply_weight_detection(self, detection: WeightDetection) -> None:
         logger.info("Weight detection | %s | vision=%s", detection.to_dict(), self._vision_summary())
 
+        if self._vision_cart:
+            # The camera owns the cart this session; weight events only gate and verify it.
+            self._hardware.mark_event(f"weight_{detection.direction}")
+            self._push_telemetry(force_weight=True)
+            return
+
         if not detection.is_actionable:
             self._cart.increment_uncertain()
             self._hardware.mark_event("uncertain_weight_delta")
@@ -285,6 +323,8 @@ class SessionController:
                 return
             closed_age = utc_now() - current.door_closed_at
             if closed_age.total_seconds() < self._settings.session_finalize_delay_seconds:
+                return
+            if self._waiting_for_final_vision_reading(now):
                 return
 
         if self._cart.is_empty():
@@ -345,6 +385,8 @@ class SessionController:
         self._hardware.active_session_id = None
         self._weight_engine.reset(initial_baseline_g=self._hardware.stable_weight_g)
         self._session = None
+        self._vision_cart = None
+        self._session_start_weight_g = None
         self._schedule_vision_stop()
         self._push_telemetry(force_status=True, force_cart=True)
 
@@ -357,7 +399,8 @@ class SessionController:
 
     def _schedule_vision_stop(self) -> None:
         if self._vision and self._vision.is_active and self._vision_off_at is None:
-            self._vision_off_at = time.monotonic() + self._settings.vision_linger_seconds
+            linger = max(self._settings.vision_linger_seconds, self._settings.vision_final_wait_seconds)
+            self._vision_off_at = time.monotonic() + linger
 
     def _maybe_stop_vision(self) -> None:
         if self._vision_off_at is None or time.monotonic() < self._vision_off_at:
@@ -372,21 +415,100 @@ class SessionController:
         result = self._vision.latest() if self._vision else None
         return dict(result.counts) if result else None
 
+    def _removed_weight_g(self) -> float | None:
+        if self._session_start_weight_g is None or self._hardware.stable_weight_g is None:
+            return None
+        return round(self._session_start_weight_g - self._hardware.stable_weight_g, 2)
+
+    def _is_settled(self, result: VisionResult, state: _VisionCart) -> bool:
+        """True when every frame behind the smoothed counts was captured after the shelf settled.
+
+        While a hand is in the cabinet, bottles are occluded and counts are unreliable; a stable
+        load cell means nobody is touching the shelf. Without any load-cell data, trust the camera.
+        """
+        if result.window_started_at < state.started_at:
+            return False  # frames from before this session
+        if self._hardware.current_weight_g is None:
+            return True
+        return self._weight_stable_since is not None and result.window_started_at >= self._weight_stable_since
+
+    def _maybe_update_cart_from_vision(self) -> None:
+        state = self._vision_cart
+        result = self._vision.latest() if (self._vision and state) else None
+        if not state or result is None or result.frame_index == state.last_frame_index:
+            return
+        state.last_frame_index = result.frame_index
+        if not self._is_settled(result, state):
+            return
+
+        if state.door_closed_at is not None and result.window_started_at >= state.door_closed_at:
+            state.final_reading_seen = True
+
+        removed_weight = self._removed_weight_g()
+        if state.baseline_counts is None:
+            # The "before" view: settled, and the shelf has not lost weight yet.
+            if removed_weight is None or abs(removed_weight) < self._settings.min_significant_delta_g:
+                state.baseline_counts = dict(result.counts)
+                logger.info("Vision baseline | %s", state.baseline_counts)
+            return
+
+        outcome = self._reconciler.reconcile(state.baseline_counts, result.counts, removed_weight_g=removed_weight)
+        self._apply_vision_outcome(state, outcome, result)
+
+    def _apply_vision_outcome(self, state: _VisionCart, outcome: ReconcileOutcome, result: VisionResult) -> None:
+        key = (outcome.status, tuple(sorted(result.counts.items())))
+        repeated = key == state.last_outcome_key
+        state.last_outcome_key = key
+
+        if not outcome.applied:
+            if not repeated:
+                state.rejections += 1
+                self._cart.increment_uncertain()
+                self._hardware.mark_event(f"vision_{outcome.status}")
+                logger.warning(
+                    "Vision reading rejected | %s | counts=%s | expected_removed=%sg actual_removed=%sg allowed=%sg",
+                    outcome.status,
+                    result.counts,
+                    outcome.expected_removed_g,
+                    outcome.actual_removed_g,
+                    outcome.allowed_error_g,
+                )
+            return
+
+        if (outcome.unknown_labels or outcome.appeared) and not repeated:
+            logger.warning(
+                "Vision reading has items the cart cannot bill | unknown=%s appeared=%s",
+                outcome.unknown_labels,
+                outcome.appeared,
+            )
+            self._cart.increment_uncertain()
+
+        state.taken = dict(outcome.quantities)
+        if self._cart.set_quantities(self._reconciler.products_for(outcome.quantities)):
+            self._hardware.mark_event("temp_cart_vision")
+            self._push_telemetry(force_cart=True)
+
+    def _waiting_for_final_vision_reading(self, now: float) -> bool:
+        """After the door closes, give the camera a moment to report the final shelf state."""
+        state = self._vision_cart
+        if not state or state.door_closed_at is None or state.final_reading_seen:
+            return False
+        return now < state.door_closed_at + self._settings.vision_final_wait_seconds
+
     def _vision_summary(self) -> dict[str, object] | None:
         counts = self._vision_counts()
         if counts is None:
             return None
         summary: dict[str, object] = {"counts": counts}
-        if self._vision_counts_at_open is not None:
-            summary["removed"] = diff_counts(self._vision_counts_at_open, counts)
+        if self._vision_cart and self._vision_cart.baseline_counts is not None:
+            summary["removed"] = diff_counts(self._vision_cart.baseline_counts, counts)
         return summary
 
     def _finalize_note(self) -> str:
         note = f"uncertain_events={self._cart.uncertain_events}"
-        summary = self._vision_summary()
-        if summary and "removed" in summary:
-            removed = ",".join(f"{label}:{count}" for label, count in summary["removed"].items())
-            note += f";vision_removed={removed or 'none'}"
+        if self._vision_cart:
+            taken = ",".join(f"{sku}:{qty}" for sku, qty in sorted(self._vision_cart.taken.items()))
+            note += f";cart_source=vision;vision_taken={taken or 'none'};vision_rejections={self._vision_cart.rejections}"
         return note
 
     # --- Backend helpers -------------------------------------------------

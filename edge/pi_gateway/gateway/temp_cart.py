@@ -72,6 +72,18 @@ class TempCart:
             logger.info("TEMP CART remove | %s x%d | qty=%d", item.name, quantity, item.quantity)
         return True
 
+    def set_quantities(self, products: list[tuple[ProductCatalogItem, int]]) -> bool:
+        """Replace the cart contents. Returns True if anything changed."""
+        target = {product.sku: (product, qty) for product, qty in products if qty > 0}
+        current = {sku: item.quantity for sku, item in self._items.items()}
+        if current == {sku: qty for sku, (_, qty) in target.items()}:
+            return False
+        self._items.clear()
+        for product, qty in target.values():
+            self.add_item(product, qty)
+        logger.info("TEMP CART set | %s", {sku: qty for sku, (_, qty) in target.items()} or "empty")
+        return True
+
     def quantity_of(self, sku: str) -> int:
         item = self._items.get(sku)
         return item.quantity if item else 0

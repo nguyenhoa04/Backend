@@ -1,8 +1,14 @@
 from __future__ import annotations
 
+import json
+import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 from .models import ProductCatalogItem
+
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -16,9 +22,13 @@ class ProductCatalog:
     def __init__(self, products: list[ProductCatalogItem]) -> None:
         self._products = list(products)
         self._by_sku = {product.sku: product for product in products}
+        self._by_vision_label = {product.vision_label: product for product in products if product.vision_label}
 
     def get_by_sku(self, sku: str) -> ProductCatalogItem | None:
         return self._by_sku.get(sku)
+
+    def get_by_vision_label(self, label: str) -> ProductCatalogItem | None:
+        return self._by_vision_label.get(label)
 
     def find_best_match(
         self,
@@ -83,3 +93,32 @@ def load_default_catalog() -> ProductCatalog:
             ),
         ]
     )
+
+
+def load_catalog(path: str | None) -> ProductCatalog:
+    """Load products from a JSON file (a list of product objects), or the built-in demo catalog."""
+    if not path:
+        return load_default_catalog()
+
+    raw = json.loads(Path(path).read_text(encoding="utf-8"))
+    entries = raw["products"] if isinstance(raw, dict) else raw
+    products = [
+        ProductCatalogItem(
+            sku=entry["sku"],
+            name=entry["name"],
+            unit_price=int(entry["unit_price"]),
+            unit_weight_grams=float(entry.get("unit_weight_grams") or 0.0),
+            tolerance_grams=float(entry.get("tolerance_grams") or 0.0),
+            product_id=entry.get("product_id"),
+            vision_label=entry.get("vision_label"),
+        )
+        for entry in entries
+    ]
+    skus = [product.sku for product in products]
+    if len(set(skus)) != len(skus):
+        raise ValueError(f"Duplicate SKUs in {path}")
+    labels = [product.vision_label for product in products if product.vision_label]
+    if len(set(labels)) != len(labels):
+        raise ValueError(f"Duplicate vision labels in {path}")
+    logger.info("Loaded %d products from %s", len(products), path)
+    return ProductCatalog(products)

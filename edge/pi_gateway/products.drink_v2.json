@@ -1,0 +1,10 @@
+{
+  "_comment": "Products for drink_v2.eim. vision_label must match the model's labels. Measure each unit on the cabinet's own load cell and set unit_weight_grams / tolerance_grams; set real prices (VND). The values below are placeholders.",
+  "products": [
+    {"sku": "MILO-180",  "name": "Milo 180ml",        "vision_label": "milo",    "unit_price": 10000, "unit_weight_grams": 195.0, "tolerance_grams": 12.0},
+    {"sku": "NABATI-50", "name": "Nabati 50g",        "vision_label": "nabati",  "unit_price": 8000,  "unit_weight_grams": 55.0,  "tolerance_grams": 8.0},
+    {"sku": "PEPSI-330", "name": "Pepsi 330ml",       "vision_label": "pepsi",   "unit_price": 12000, "unit_weight_grams": 345.0, "tolerance_grams": 15.0},
+    {"sku": "POCKY-40",  "name": "Pocky 40g",         "vision_label": "pocky",   "unit_price": 15000, "unit_weight_grams": 50.0,  "tolerance_grams": 8.0},
+    {"sku": "THMILK-180","name": "TH true MILK 180ml","vision_label": "th_milk", "unit_price": 9000,  "unit_weight_grams": 190.0, "tolerance_grams": 12.0}
+  ]
+}

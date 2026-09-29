@@ -8,7 +8,7 @@ from collections.abc import Callable
 from .backend_client import BackendClient
 from .config import load_settings
 from .esp32_bridge import Esp32Bridge
-from .product_catalog import load_default_catalog
+from .product_catalog import load_catalog
 from .session_controller import SessionController
 from .telemetry_service import TelemetryService
 from .utils import setup_logging
@@ -40,7 +40,7 @@ def main() -> None:
         settings=settings,
         bridge=bridge,
         backend=backend,
-        catalog=load_default_catalog(),
+        catalog=load_catalog(settings.product_catalog_path),
         telemetry=TelemetryService(settings, telemetry_backend, background=True),
         vision=vision,
     )

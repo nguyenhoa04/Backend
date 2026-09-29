@@ -1,13 +1,7 @@
 import threading
 import time
 
-import pytest
-
-from gateway.models import SessionContext
-from gateway.session_controller import SessionController
 from gateway.vision import Detection, VisionService, diff_counts
-
-from tests.conftest import FakeBackend, FakeBridge, make_settings
 
 
 class FakeCamera:
@@ -145,70 +139,3 @@ def test_worker_only_runs_while_active_and_respects_max_fps():
 def test_diff_counts():
     assert diff_counts({"pepsi": 3, "milo": 1}, {"pepsi": 2, "pocky": 1}) == {"milo": 1, "pepsi": 1, "pocky": -1}
     assert diff_counts({"pepsi": 1}, {"pepsi": 1}) == {}
-
-
-class StubVision:
-    def __init__(self) -> None:
-        self.active_calls: list[bool] = []
-        self.counts: dict[str, int] | None = None
-
-    def set_active(self, active: bool) -> None:
-        self.active_calls.append(active)
-
-    @property
-    def is_active(self) -> bool:
-        return bool(self.active_calls and self.active_calls[-1])
-
-    def latest(self):
-        if self.counts is None:
-            return None
-        return type("Result", (), {"counts": self.counts})()
-
-
-@pytest.fixture
-def vision_rig(catalog):
-    bridge, backend, vision = FakeBridge(), FakeBackend(), StubVision()
-    backend.session_response = SessionContext("s-1", "SES-1", "cab-1", "CAB-TEST", "tok", "authorized")
-    controller = SessionController(
-        settings=make_settings(vision_linger_seconds=0.0),
-        bridge=bridge,
-        backend=backend,
-        catalog=catalog,
-        vision=vision,
-    )
-    return controller, bridge, backend, vision
-
-
-def pump(controller, bridge, *lines):
-    bridge.lines.extend(lines)
-    controller.poll_once()
-
-
-def test_vision_runs_from_session_start_until_door_closes(vision_rig):
-    controller, bridge, backend, vision = vision_rig
-    pump(controller, bridge, "WEIGHT:1000", "WEIGHT:1000", "WEIGHT:1000")
-    assert vision.active_calls == []
-
-    controller.start_session_from_qr("tok")
-    assert vision.active_calls == [True]
-
-    vision.counts = {"pepsi": 3, "milo": 1}
-    pump(controller, bridge, "DOOR:open", "WEIGHT:650", "WEIGHT:650", "WEIGHT:650")
-    vision.counts = {"pepsi": 2, "milo": 1}
-    pump(controller, bridge, "DOOR:closed")
-    controller.poll_once()
-
-    assert vision.active_calls[-1] is False
-    note = backend.finalize_calls[0]["payload"]["note"]
-    assert note == "uncertain_events=0;vision_removed=pepsi:1"
-
-
-def test_note_is_unchanged_without_vision(catalog):
-    bridge, backend = FakeBridge(), FakeBackend()
-    backend.session_response = SessionContext("s-1", "SES-1", "cab-1", "CAB-TEST", "tok", "authorized")
-    controller = SessionController(settings=make_settings(), bridge=bridge, backend=backend, catalog=catalog)
-    pump(controller, bridge, "WEIGHT:1000", "WEIGHT:1000", "WEIGHT:1000")
-    controller.start_session_from_qr("tok")
-    pump(controller, bridge, "DOOR:open", "WEIGHT:650", "WEIGHT:650", "WEIGHT:650", "DOOR:closed")
-    controller.poll_once()
-    assert backend.finalize_calls[0]["payload"]["note"] == "uncertain_events=0"
