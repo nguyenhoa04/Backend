@@ -210,9 +210,12 @@ class VisionRunner:
                     continue
                 last_sequence = frame.frame_seq
                 self._camera_capture_fps = grabber.capture_fps
+                import cv2
+                rgb_image = cv2.cvtColor(frame.image, cv2.COLOR_BGR2RGB)
+
                 self._process_frame(
                     runner,
-                    frame.image,
+                    rgb_image,
                     frame_seq=frame.frame_seq,
                     captured_at_monotonic=frame.capture_timestamp_monotonic,
                 )
