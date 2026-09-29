@@ -24,6 +24,7 @@ Usage
   python mock_pi_simulator.py
   python mock_pi_simulator.py --email demo.user@example.com --password demopass --cabinet CAB-DEMO-001
   python mock_pi_simulator.py --auto   # run the canned scenario without prompts
+  python mock_pi_simulator.py --base-url http://192.168.68.59:8000/api/v1
 
 Requirements:  pip install requests
 """
@@ -53,8 +54,8 @@ except ImportError:
 # Config
 # ─────────────────────────────────────────────
 
-BASE_URL      = "http://127.0.0.1:8000/api/v1"
-# PI_SHARED_API_KEY from .env (matches seeds/seed_demo.py per-cabinet key)
+BASE_URL      = "http://127.0.0.1:8000/api/v1"  # override with --base-url
+# Credentials match backend/scripts/seed_demo.py
 DEFAULT_EMAIL    = "demo.user@example.com"
 DEFAULT_PASSWORD = "StrongPass123"         # seed: StrongPass123
 DEFAULT_CABINET  = "CAB-DEMO-001"
@@ -63,7 +64,7 @@ DEFAULT_CABINET  = "CAB-DEMO-001"
 PI_DEVICE_TYPE = "raspberry_pi"
 
 # ─────────────────────────────────────────────
-# Mock product catalog (mirrors product_catalog.py)
+# Mock product catalog (mirrors edge/pi_gateway/gateway/product_catalog.py)
 # ─────────────────────────────────────────────
 
 PRODUCTS: list[dict] = [
@@ -559,15 +560,18 @@ def do_pay_order(order: dict, user_id: str) -> dict:
 # ─────────────────────────────────────────────
 
 def main() -> None:
+    global BASE_URL
     parser = argparse.ArgumentParser(
         description="Mock Raspberry Pi simulator for the Smart Vending Cabinet"
     )
+    parser.add_argument("--base-url", default=BASE_URL,         help="Backend API base URL, including /api/v1")
     parser.add_argument("--email",    default=DEFAULT_EMAIL,    help="Demo user email")
     parser.add_argument("--password", default=DEFAULT_PASSWORD, help="Demo user password")
     parser.add_argument("--cabinet",  default=DEFAULT_CABINET,  help="Cabinet code (e.g. CAB-DEMO-001)")
     parser.add_argument("--auto",     action="store_true",
                         help="Run canned scenario without interactive prompts")
     args = parser.parse_args()
+    BASE_URL = args.base_url.rstrip("/")
 
     print(f"""
 {c('═' * 54, 'cyan')}

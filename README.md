@@ -6,7 +6,7 @@ Monorepo for the Smart Grab-and-Go Vending Cabinet IoT project.
 backend/                     FastAPI backend (source of truth for users, wallets, sessions, orders, payments)
 edge/
   pi_gateway/                Raspberry Pi gateway: UART bridge to ESP32, temp cart inference, backend sync
-  pi_prototype/              Earlier Pi prototype + mock simulator (kept for reference / offline demos)
+  tools/mock_pi_simulator.py Drives a full session against a real backend without Pi/ESP32 hardware
 firmware/
   esp32_smart_cabinet/       ESP-IDF firmware: lock relay, HX711 load cells, UART to the Pi
 mobile/                      Flutter app for customers and admins
