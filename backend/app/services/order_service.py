@@ -12,7 +12,6 @@ from app.models.order_item import OrderItem
 from app.models.shopping_session import ShoppingSessionStatus
 from app.repositories.order_repository import OrderRepository
 from app.repositories.session_repository import SessionRepository
-from app.repositories.user_repository import UserRepository
 from app.schemas.order import OrderCreateFromCartRequest
 
 
@@ -29,7 +28,6 @@ class OrderService:
         self.db = db
         self.order_repository = OrderRepository(db)
         self.session_repository = SessionRepository(db)
-        self.user_repository = UserRepository(db)
 
     def create_order_from_cart(
         self,
@@ -45,10 +43,6 @@ class OrderService:
             raise NotFoundError("Shopping session not found.")
         if session.status not in ORDER_CREATION_ALLOWED_SESSION_STATUSES:
             raise ConflictError("Shopping session is not in a valid state for order creation.")
-
-        user = self.user_repository.get_by_id(session.user_id)
-        if not user:
-            raise NotFoundError("User not found.")
 
         if idempotency_key:
             existing_idempotent_order = self.order_repository.get_by_idempotency_key(idempotency_key)

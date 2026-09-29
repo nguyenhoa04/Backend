@@ -79,8 +79,7 @@ class DeviceEventService:
         return events, len(events)
 
     def list_events_for_session(self, session_id: UUID, *, offset: int = 0, limit: int = 100) -> tuple[list[DeviceEvent], int]:
-        session = self.session_repository.get_by_id(session_id)
-        if not session:
+        if self.db.get(ShoppingSession, session_id) is None:
             raise NotFoundError("Shopping session not found.")
         events = self.device_event_repository.list_by_session_id(session_id, offset=offset, limit=limit)
         return events, len(events)

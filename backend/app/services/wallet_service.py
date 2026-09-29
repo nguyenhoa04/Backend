@@ -42,12 +42,15 @@ class WalletService:
         self.db.refresh(wallet)
         return wallet
 
-    def get_wallet_by_user_id(self, user_id: UUID) -> Wallet:
+    def get_wallet_by_user_id(self, user_id: UUID, *, for_update: bool = False) -> Wallet:
         user = self.user_repository.get_by_id(user_id)
         if not user:
             raise NotFoundError("User not found.")
 
-        wallet = self.wallet_repository.get_by_user_id(user_id)
+        if for_update:
+            wallet = self.wallet_repository.get_by_user_id_for_update(user_id)
+        else:
+            wallet = self.wallet_repository.get_by_user_id(user_id)
         if not wallet:
             raise NotFoundError("Wallet not found for this user.")
         return wallet
@@ -80,7 +83,7 @@ class WalletService:
         if amount <= Decimal("0"):
             raise BusinessValidationError("Top-up amount must be greater than 0.")
 
-        wallet = self.get_wallet_by_user_id(user_id)
+        wallet = self.get_wallet_by_user_id(user_id, for_update=True)
         balance_before = wallet.balance
         balance_after = balance_before + amount
 

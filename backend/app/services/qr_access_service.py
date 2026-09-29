@@ -74,9 +74,10 @@ class QrAccessService:
         qr_token = self.qr_access_repository.get_by_token(token)
         if not qr_token:
             raise NotFoundError("QR token not found.")
-        self.expire_token_if_needed(qr_token)
-        self.db.commit()
-        self.db.refresh(qr_token)
+        if qr_token.status == QrAccessTokenStatus.VALID:
+            self.expire_token_if_needed(qr_token)
+            if qr_token.status == QrAccessTokenStatus.EXPIRED:
+                self.db.commit()
         return qr_token
 
     def expire_token_if_needed(self, qr_token: QrAccessToken) -> QrAccessToken:

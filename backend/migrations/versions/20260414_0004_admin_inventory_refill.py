@@ -9,6 +9,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 # revision identifiers, used by Alembic.
@@ -18,7 +19,7 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-user_role = sa.Enum("customer", "admin", name="user_role")
+user_role = postgresql.ENUM("customer", "admin", name="user_role", create_type=False)
 
 
 def upgrade() -> None:

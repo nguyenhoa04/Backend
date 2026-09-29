@@ -27,7 +27,7 @@ class WalletTransaction(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "wallet_transactions"
 
     wallet_id = mapped_column(ForeignKey("wallets.id", ondelete="CASCADE"), index=True, nullable=False)
-    order_id = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"), nullable=True)
+    order_id = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"), index=True, nullable=True)
     transaction_code: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     idempotency_key: Mapped[str | None] = mapped_column(String(128), unique=True, index=True, nullable=True)
     transaction_type: Mapped[WalletTransactionType] = mapped_column(

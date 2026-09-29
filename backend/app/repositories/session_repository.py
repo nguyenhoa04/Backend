@@ -1,7 +1,7 @@
 from uuid import UUID
 
 from sqlalchemy import select
-from sqlalchemy.orm import joinedload, selectinload
+from sqlalchemy.orm import joinedload
 
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
 from app.repositories.base import BaseRepository
@@ -20,17 +20,7 @@ class SessionRepository(BaseRepository[ShoppingSession]):
     model = ShoppingSession
 
     def get_by_id(self, session_id: UUID) -> ShoppingSession | None:
-        stmt = (
-            select(ShoppingSession)
-            .options(
-                selectinload(ShoppingSession.order),
-                selectinload(ShoppingSession.device_events),
-                joinedload(ShoppingSession.cabinet),
-                joinedload(ShoppingSession.qr_access_token),
-            )
-            .where(ShoppingSession.id == session_id)
-        )
-        return self.db.scalar(stmt)
+        return self.db.get(ShoppingSession, session_id, options=[joinedload(ShoppingSession.cabinet)])
 
     def list_all(self, *, offset: int = 0, limit: int = 100) -> list[ShoppingSession]:
         stmt = (

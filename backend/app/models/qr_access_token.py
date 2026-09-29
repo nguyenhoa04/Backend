@@ -2,7 +2,7 @@ import enum
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import DateTime, Enum, ForeignKey, String
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -17,6 +17,9 @@ class QrAccessTokenStatus(str, enum.Enum):
 
 class QrAccessToken(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "qr_access_tokens"
+    __table_args__ = (
+        Index("ix_qr_access_tokens_user_id_cabinet_id_status", "user_id", "cabinet_id", "status"),
+    )
 
     user_id = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
     cabinet_id = mapped_column(ForeignKey("cabinets.id", ondelete="CASCADE"), nullable=False)

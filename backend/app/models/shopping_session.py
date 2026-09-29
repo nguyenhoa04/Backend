@@ -3,7 +3,7 @@ from datetime import datetime
 from decimal import Decimal
 from typing import Optional
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Numeric, String, Text
+from sqlalchemy import DateTime, Enum, ForeignKey, Index, Numeric, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -22,6 +22,10 @@ class ShoppingSessionStatus(str, enum.Enum):
 
 class ShoppingSession(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "shopping_sessions"
+    __table_args__ = (
+        Index("ix_shopping_sessions_cabinet_id_status", "cabinet_id", "status"),
+        Index("ix_shopping_sessions_user_id_status", "user_id", "status"),
+    )
 
     session_code: Mapped[str] = mapped_column(String(32), unique=True, index=True, nullable=False)
     user_id = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)

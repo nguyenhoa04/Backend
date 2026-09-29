@@ -17,5 +17,5 @@ class RegistrationQrRepository(BaseRepository[RegistrationQrToken]):
         return self.db.scalar(stmt)
 
     def increment_used_count(self, registration_qr_token: RegistrationQrToken) -> RegistrationQrToken:
-        registration_qr_token.used_count += 1
+        registration_qr_token.used_count = RegistrationQrToken.used_count + 1
         return self.update(registration_qr_token)

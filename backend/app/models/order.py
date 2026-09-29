@@ -32,7 +32,7 @@ class Order(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         unique=True,
         nullable=True,
     )
-    user_id = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    user_id = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False)
     wallet_id = mapped_column(ForeignKey("wallets.id", ondelete="SET NULL"), nullable=True)
     status: Mapped[OrderStatus] = mapped_column(
         Enum(OrderStatus, name="order_status"),
