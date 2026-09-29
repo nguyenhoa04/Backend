@@ -1,0 +1,27 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/
+*.swp
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+.venv*/
+*.egg-info/
+
+# Secrets / local config
+.env
+!.env.example
+
+# Local databases
+*.db
+*.sqlite3
+
+# ESP-IDF build output and generated deps
+firmware/**/build/
+firmware/**/managed_components/
+firmware/**/.cache/
+firmware/**/sdkconfig.old
