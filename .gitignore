@@ -28,3 +28,4 @@ firmware/**/sdkconfig.old
 
 # Edge Impulse model binaries (tens of MB): copy to edge/pi_gateway/models/ on the device
 *.eim
+.gstack/

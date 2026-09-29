@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cabinet Simulator</title>
+<style>
+  :root {
+    --bg: #f3f4f6; --panel: #ffffff; --ink: #16181d; --muted: #6b7280; --line: #e2e4e8; --soft: #f7f8fa;
+    --accent: #2457d6; --accent-ink: #ffffff; --ok: #137a3a; --warn: #a15c07; --bad: #b42318; --chip: #eef0f3;
+    --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+    --radius: 12px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #0f1115; --panel: #171a20; --ink: #e7e9ed; --muted: #97a0ad; --line: #272b33; --soft: #1d2128;
+            --accent: #6d9bff; --accent-ink: #0b1020; --ok: #4ade80; --warn: #fbbf24; --bad: #f87171; --chip: #232830; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 system-ui, -apple-system, sans-serif; }
+  a { color: var(--accent); }
+  small, .muted { color: var(--muted); }
+  code { font-family: var(--mono); font-size: 12px; }
+
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+           padding: 10px 18px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  header h1 { font-size: 15px; margin: 0 8px 0 0; letter-spacing: .01em; }
+  .spacer { flex: 1; }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+          background: var(--chip); font-size: 12px; font-weight: 600; white-space: nowrap; }
+  .pill::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); }
+  .pill.ok::before { background: var(--ok); } .pill.warn::before { background: var(--warn); } .pill.bad::before { background: var(--bad); }
+  .tag { display: inline-block; padding: 1px 8px; border-radius: 999px; background: var(--chip); font-size: 12px; font-weight: 600; }
+  .tag.ok { color: var(--ok); } .tag.warn { color: var(--warn); } .tag.bad { color: var(--bad); } .tag.accent { color: var(--accent); }
+
+  main { display: grid; grid-template-columns: minmax(0, 1.7fr) minmax(340px, 1fr); gap: 14px; padding: 14px 18px 24px;
+         max-width: 1600px; margin: 0 auto; }
+  .stack { display: grid; gap: 14px; align-content: start; min-width: 0; }
+  .lower { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); gap: 14px; }
+  @media (max-width: 1100px) { main, .lower { grid-template-columns: 1fr; } }
+
+  section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; min-width: 0; }
+  .section-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+  .section-head h2 { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); margin: 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row + .row { margin-top: 8px; }
+
+  button { font: inherit; padding: 6px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft);
+           color: var(--ink); cursor: pointer; white-space: nowrap; }
+  button:hover:not(:disabled) { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
+  button.big { padding: 10px 16px; font-size: 15px; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  input, select { font: inherit; padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--soft); color: var(--ink); min-width: 0; }
+  .seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .seg button { border: 0; border-radius: 0; background: transparent; }
+  .seg button.on { background: var(--accent); color: var(--accent-ink); }
+
+  /* Camera */
+  .viewport { position: relative; background: #0b0d10; border-radius: 10px; overflow: hidden; aspect-ratio: 4 / 3; }
+  .viewport video, .viewport canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .viewport .empty { position: absolute; inset: 0; display: grid; place-items: center; color: #9aa3ad; text-align: center; padding: 20px; }
+  .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; margin-top: 10px; }
+  .metric { background: var(--soft); border: 1px solid var(--line); border-radius: 8px; padding: 6px 10px; }
+  .metric b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+  .metric span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; }
+  .shelf { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin-top: 10px; }
+  .shelf .item { border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+  .shelf .item .label { display: flex; align-items: center; gap: 6px; font-weight: 600; }
+  .swatch { width: 10px; height: 10px; border-radius: 3px; flex: none; }
+  .shelf .item .counts { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .shelf .item.taken { border-color: var(--accent); }
+  .shelf .item.taken .counts { color: var(--accent); font-weight: 600; }
+
+  /* Cart */
+  .cart-status { font-size: 12px; margin: -2px 0 10px; }
+  .cart-list { list-style: none; margin: 0; padding: 0; }
+  .cart-list li { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--line); }
+  .cart-list .qty { font-variant-numeric: tabular-nums; color: var(--muted); }
+  .cart-list .amt { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; min-width: 80px; }
+  .cart-empty { color: var(--muted); padding: 18px 0; text-align: center; }
+  .total { display: flex; justify-content: space-between; align-items: baseline; margin-top: 10px; }
+  .total b { font-size: 26px; font-variant-numeric: tabular-nums; }
+
+  .timeline { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 4px; }
+  .timeline li { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 13px; }
+  .timeline li::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--line); flex: none; }
+  .timeline li.done { color: var(--ink); } .timeline li.done::before { background: var(--ok); border-color: var(--ok); }
+  .timeline li.now { color: var(--ink); font-weight: 600; } .timeline li.now::before { border-color: var(--accent); background: var(--accent); }
+
+  .kv { display: grid; grid-template-columns: max-content 1fr; gap: 3px 12px; margin: 0; }
+  .kv dt { color: var(--muted); } .kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; margin-top: 10px; background: var(--soft); }
+
+  table { width: 100%; border-collapse: collapse; }
+  td, th { padding: 6px 4px; border-bottom: 1px solid var(--line); text-align: left; }
+  th { color: var(--muted); font-weight: 500; font-size: 12px; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; }
+  .weight { font-size: 26px; font-weight: 650; font-variant-numeric: tabular-nums; }
+
+  #log { font: 12px/1.5 var(--mono); height: 340px; overflow: auto; background: var(--soft); border: 1px solid var(--line);
+         border-radius: 8px; padding: 8px; white-space: pre-wrap; word-break: break-word; }
+  #log .sim, #log .esp32, #log .camera { color: var(--muted); }
+  #log .uart\> { color: var(--ok); } #log .uart\< { color: var(--accent); } #log .console { color: var(--warn); }
+  #log .WARNING { color: var(--warn); } #log .ERROR { color: var(--bad); }
+  .steps { margin: 6px 0 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+  .steps li.done { color: var(--ok); } .steps li.active { color: var(--ink); font-weight: 600; } .steps li.failed { color: var(--bad); }
+
+  .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--ink); color: var(--bg);
+           padding: 9px 14px; border-radius: 9px; opacity: 0; transition: opacity .2s; pointer-events: none; max-width: 90vw; z-index: 10; }
+  .toast.show { opacity: 1; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Cabinet Simulator</h1>
+  <span class="pill" id="p-gateway">gateway</span>
+  <span class="pill" id="p-camera">camera</span>
+  <span class="pill" id="p-model">model</span>
+  <span class="pill" id="p-session">no session</span>
+  <span class="spacer"></span>
+  <small id="h-cabinet"></small>
+  <a id="docs-link" href="#" target="_blank" rel="noopener">API docs</a>
+</header>
+
+<main>
+  <div class="stack">
+    <!-- Camera: browser webcam -> gateway camera -> drink_v2.eim -->
+    <section>
+      <div class="section-head">
+        <h2>Camera</h2><span class="tag" id="cam-mode">off</span>
+        <span class="spacer"></span>
+        <select id="cam-device" aria-label="Camera device"></select>
+        <select id="cam-fps" aria-label="Frames sent per second">
+          <option value="2">2 fps</option><option value="5" selected>5 fps</option><option value="10">10 fps</option>
+        </select>
+        <button class="primary" id="btn-cam">Start camera</button>
+      </div>
+      <div class="viewport">
+        <video id="video" playsinline muted></video>
+        <canvas id="overlay"></canvas>
+        <div class="empty" id="cam-empty">Start the camera and hold drinks in view.<br>Frames go through the real gateway and drink_v2.eim.</div>
+      </div>
+      <div class="metrics">
+        <div class="metric"><span>Sent</span><b id="m-sent">–</b></div>
+        <div class="metric"><span>Model fps</span><b id="m-fps">–</b></div>
+        <div class="metric"><span>Inference</span><b id="m-inf">–</b></div>
+        <div class="metric"><span>End to end</span><b id="m-total">–</b></div>
+        <div class="metric"><span>Result age</span><b id="m-age">–</b></div>
+      </div>
+      <div class="shelf" id="shelf"></div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <!-- Cart: what the gateway will bill -->
+    <section>
+      <div class="section-head"><h2>Cart</h2><span class="tag" id="cart-source">—</span><span class="spacer"></span>
+        <small>from</small><div class="seg" id="cart-mode"><button data-source="camera">Camera</button><button data-source="weight">Load cell</button></div></div>
+      <small id="cart-uncertain" class="warn"></small>
+      <div class="cart-status" id="cart-status"></div>
+      <ul class="cart-list" id="cart-list"></ul>
+      <div class="total"><span class="muted" id="cart-count">0 items</span><b id="cart-total">0 ₫</b></div>
+      <ol class="timeline" id="timeline"></ol>
+    </section>
+
+    <!-- Customer: what the phone app would do -->
+    <section>
+      <div class="section-head"><h2>Customer</h2><span class="spacer"></span><small id="c-user">—</small></div>
+      <div class="row">
+        <button class="primary big" id="btn-scan">Scan QR at cabinet</button>
+        <div class="spacer"></div>
+        <div style="text-align:right"><small>Wallet</small><div class="weight" id="c-wallet" style="font-size:20px">—</div></div>
+      </div>
+      <div class="card" id="stuck-card" hidden style="border-color:var(--warn)">
+        <strong class="warn">Session <span id="stuck-code"></span> is open in the backend but the gateway lost it</strong>
+        <div class="muted" style="font-size:12px;margin:4px 0 8px">The gateway cancels these itself when it starts. Release cancels it now (any unpaid order is cancelled too).</div>
+        <button id="btn-release">Release stuck session</button>
+      </div>
+      <div class="row"><button id="btn-open">Open door</button><button id="btn-close">Close door</button><button id="btn-topup">Top up 100,000</button></div>
+      <div class="card" id="c-order-card" hidden>
+        <div class="row"><strong>Order</strong><span class="tag" id="c-order-status"></span><span class="spacer"></span><strong id="c-order-total"></strong></div>
+        <table id="c-order-items"></table>
+        <div class="row"><span class="spacer"></span><button class="primary" id="btn-pay">Pay with wallet</button></div>
+      </div>
+      <div class="card">
+        <div class="row"><strong>Scripted purchase</strong><small>(cart from load cell)</small><span class="spacer"></span><button id="btn-auto">Run scenario</button></div>
+        <ol class="steps" id="auto-steps"></ol>
+      </div>
+    </section>
+  </div>
+
+  <div class="lower">
+    <!-- Cabinet hardware: the fake ESP32 -->
+    <section>
+      <div class="section-head">
+        <h2>Cabinet hardware</h2>
+        <span class="tag" id="e-lock">—</span><span class="tag" id="e-door">—</span>
+        <span class="spacer"></span>
+        <small>Load cell</small>
+        <div class="seg" id="weight-mode"><button data-mode="manual">Manual</button><button data-mode="camera">Follow camera</button></div>
+      </div>
+      <div class="row"><span class="weight" id="e-weight">—</span><span class="muted">g on the scale</span></div>
+      <table style="margin-top:8px">
+        <thead><tr><th>Product</th><th class="num">Unit</th><th class="num">Price</th><th class="num">On shelf</th><th></th></tr></thead>
+        <tbody id="e-products"></tbody>
+      </table>
+      <div class="row" style="margin-top:10px">
+        <button id="btn-restock">Restock</button>
+        <label>Noise ±<input id="in-noise" type="number" min="0" step="0.5" style="width:64px"> g</label>
+        <label><input type="checkbox" id="in-stream" checked> stream weight</label>
+      </div>
+      <div class="row">
+        <input id="in-raw" placeholder="Raw UART line to the Pi, e.g. ERROR:hx711 timeout" style="flex:1">
+        <button id="btn-raw">Send</button>
+      </div>
+      <p class="muted" style="font-size:12px;margin:10px 0 0" id="hw-help"></p>
+    </section>
+
+    <!-- Raspberry Pi gateway -->
+    <section>
+      <div class="section-head">
+        <h2>Gateway</h2><span class="spacer"></span>
+        <label><input type="checkbox" id="f-uart" checked> UART</label>
+        <label><input type="checkbox" id="f-gateway" checked> gateway</label>
+        <label><input type="checkbox" id="f-sim" checked> simulator</label>
+        <button id="btn-clear">Clear</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <input id="in-cmd" placeholder="Console: status · unlock · finalize · qr <token>" style="flex:1">
+        <button id="btn-cmd">Send</button><button id="btn-restart">Restart gateway</button>
+      </div>
+      <div id="log" aria-live="polite"></div>
+    </section>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const vnd = new Intl.NumberFormat('vi-VN');
+const money = (n) => vnd.format(Number(n) || 0) + ' ₫';
+let state = null, cust = null;
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 3500);
+}
+async function api(path, body) {
+  const res = await fetch(path, body === undefined ? {} : {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(body)});
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.error) {
+    const detail = data.detail ? ' — ' + (data.detail.error?.message || data.detail.detail || JSON.stringify(data.detail)) : '';
+    throw new Error((data.error || res.statusText) + detail);
+  }
+  return data;
+}
+const act = (fn) => async () => { try { await fn(); await refreshAll(); } catch (e) { toast(e.message); } };
+function pill(el, text, cls) { el.textContent = text; el.className = 'pill ' + (cls || ''); }
+function tag(el, text, cls) { el.textContent = text; el.className = 'tag ' + (cls || ''); }
+const esc = (s) => String(s ?? '').replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+
+// Stable colour per label for boxes and shelf chips.
+const PALETTE = ['#2f7df6', '#e0542f', '#1aa36f', '#b34fd1', '#d49b0a', '#0ea5b7', '#e23e7c'];
+const colorFor = (label) => PALETTE[[...label].reduce((a, c) => a + c.charCodeAt(0), 0) % PALETTE.length];
+
+// ---------------------------------------------------------------- camera
+const video = $('video'), overlay = $('overlay');
+const grab = document.createElement('canvas'); grab.width = 640; grab.height = 480;
+let stream = null, sending = false, sentStamps = [];
+
+async function listCameras() {
+  try {
+    const devices = (await navigator.mediaDevices.enumerateDevices()).filter(d => d.kind === 'videoinput');
+    const current = $('cam-device').value;
+    $('cam-device').innerHTML = devices.map((d, i) => `<option value="${esc(d.deviceId)}">${esc(d.label || 'Camera ' + (i + 1))}</option>`).join('');
+    if (current) $('cam-device').value = current;
+  } catch { /* no permission yet */ }
+}
+
+async function startCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('This browser cannot open a camera here (needs http://localhost or https).');
+  const deviceId = $('cam-device').value;
+  stream = await navigator.mediaDevices.getUserMedia({
+    video: { width: {ideal: 640}, height: {ideal: 480}, ...(deviceId ? {deviceId: {exact: deviceId}} : {}) }, audio: false });
+  video.srcObject = stream; await video.play();
+  $('cam-empty').hidden = true; $('btn-cam').textContent = 'Stop camera'; $('btn-cam').classList.remove('primary');
+  await listCameras();
+  sending = true; sendLoop();
+}
+async function stopCamera() {
+  sending = false;
+  stream?.getTracks().forEach(t => t.stop()); stream = null; video.srcObject = null;
+  $('cam-empty').hidden = false; $('btn-cam').textContent = 'Start camera'; $('btn-cam').classList.add('primary');
+  await api('/api/camera/stop', {}).catch(() => {});
+}
+// One frame in flight at a time: a slow link lowers the rate instead of queueing stale frames.
+async function sendLoop() {
+  while (sending) {
+    const started = performance.now();
+    if (video.readyState >= 2) {
+      grab.getContext('2d').drawImage(video, 0, 0, grab.width, grab.height);
+      const blob = await new Promise(r => grab.toBlob(r, 'image/jpeg', 0.8));
+      try {
+        await fetch('/api/camera/frame', {method: 'POST', headers: {'Content-Type': 'image/jpeg'}, body: blob});
+        sentStamps.push(performance.now()); sentStamps = sentStamps.slice(-20);
+      } catch { /* server restarting */ }
+    }
+    const period = 1000 / Number($('cam-fps').value);
+    await new Promise(r => setTimeout(r, Math.max(0, period - (performance.now() - started))));
+  }
+}
+$('btn-cam').onclick = async () => { try { stream ? await stopCamera() : await startCamera(); } catch (e) { toast(e.message); } };
+$('cam-device').onchange = async () => { if (stream) { await stopCamera(); await startCamera().catch(e => toast(e.message)); } };
+
+function drawOverlay(vision) {
+  const rect = overlay.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  overlay.width = rect.width * dpr; overlay.height = rect.height * dpr;
+  const ctx = overlay.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, rect.width, rect.height);
+  const latest = vision?.latest;
+  if (!stream || !latest || !latest.frame_width) return;
+  // Same letterboxing as the video's object-fit: contain.
+  const scale = Math.min(rect.width / latest.frame_width, rect.height / latest.frame_height);
+  const ox = (rect.width - latest.frame_width * scale) / 2, oy = (rect.height - latest.frame_height * scale) / 2;
+  ctx.font = '600 12px system-ui'; ctx.lineWidth = 2;
+  for (const d of latest.detections) {
+    if (!d.box) continue;
+    const [x, y, w, h] = d.box.map(v => v * scale);
+    const c = colorFor(d.label), label = `${d.label} ${(d.score * 100).toFixed(0)}%`;
+    ctx.strokeStyle = c; ctx.strokeRect(ox + x, oy + y, w, h);
+    const tw = ctx.measureText(label).width + 8;
+    ctx.fillStyle = c; ctx.fillRect(ox + x, Math.max(0, oy + y - 18), tw, 18);
+    ctx.fillStyle = '#fff'; ctx.fillText(label, ox + x + 4, Math.max(13, oy + y - 5));
+  }
+}
+
+function renderCamera() {
+  const vision = state.gateway.status?.vision, visionOn = state.config.vision_enabled;
+  const sentFps = sentStamps.length > 1 && performance.now() - sentStamps.at(-1) < 2000
+    ? ((sentStamps.length - 1) / ((sentStamps.at(-1) - sentStamps[0]) / 1000)).toFixed(1) : '–';
+  $('m-sent').textContent = stream ? sentFps : '–';
+  const stats = vision?.stats || {}, latest = vision?.latest;
+  $('m-fps').textContent = vision?.active && stats.fps ? stats.fps : '–';
+  $('m-inf').textContent = stats.inference_p50_ms != null ? stats.inference_p50_ms + ' ms' : '–';
+  $('m-total').textContent = stats.total_p50_ms != null ? stats.total_p50_ms + ' ms' : '–';
+  $('m-age').textContent = latest ? (latest.age_ms > 9999 ? '>10 s' : latest.age_ms + ' ms') : '–';
+  tag($('cam-mode'), !visionOn ? 'vision disabled' : vision?.active ? 'model running' : 'model idle (starts with a session)',
+      !visionOn ? 'bad' : vision?.active ? 'ok' : '');
+  drawOverlay(vision);
+
+  // Shelf as the camera sees it: before -> now, and what that means was taken.
+  const labels = vision?.labels || [];
+  const cs = vision?.cart_state, now = latest?.counts || {}, base = cs?.baseline_counts;
+  $('shelf').innerHTML = labels.map(l => {
+    const b = base ? (base[l] || 0) : null, n = now[l] || 0, taken = b !== null ? b - n : 0;
+    return `<div class="item ${taken > 0 ? 'taken' : ''}">
+      <div class="label"><span class="swatch" style="background:${colorFor(l)}"></span>${esc(l)}</div>
+      <div class="counts">${b === null ? `in view ${n}` : `${b} → ${n}${taken > 0 ? ` · taken ${taken}` : taken < 0 ? ` · +${-taken}` : ''}`}</div></div>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------- cart + session
+const STATUS_TEXT = {
+  waiting_for_baseline: ['Waiting for a settled view of the shelf', ''],
+  baseline_set: ['Shelf baseline captured — take drinks out of view', 'accent'],
+  applied: ['Cart matches the camera', 'ok'],
+  weight_mismatch: ['Last camera reading rejected: weight does not match', 'warn'],
+  empty_view: ['Last camera reading rejected: nothing detected', 'warn'],
+};
+const TIMELINE = [
+  ['QR scanned', s => !!s],
+  ['Unlocked', s => s && s.status !== 'authorized'],
+  ['Door opened', s => s && !!s.opened_at],
+  ['Door closed', s => s && !!s.closed_at],
+  ['Order created', (s, o) => !!o],
+  ['Paid', (s, o) => o?.payment_status === 'paid'],
+];
+
+function renderCart() {
+  const gs = state.gateway.status, cart = gs?.cart, vision = gs?.vision;
+  if (!cart) {
+    tag($('cart-source'), 'gateway starting…'); $('cart-list').innerHTML = ''; return;
+  }
+  tag($('cart-source'), cart.source === 'vision' ? 'from camera' : 'from load cell', cart.source === 'vision' ? 'accent' : '');
+  $('cart-uncertain').textContent = cart.uncertain_events ? `${cart.uncertain_events} uncertain reading(s)` : '';
+  const inSession = !!gs.session;
+  $('cart-mode').querySelectorAll('button').forEach(b => {
+    const on = (b.dataset.source === 'camera') === state.config.vision_enabled;
+    b.classList.toggle('on', on); b.disabled = inSession && !on;
+    b.title = inSession ? 'Change the cart source before scanning a QR (restarts the gateway)' : 'Restarts the gateway';
+  });
+  const cs = vision?.cart_state;
+  if (gs.session && cart.source === 'vision' && !stream) {
+    $('cart-status').innerHTML = '<span class="tag warn">Camera is off — the cart follows the camera</span> <small>Start the camera, or switch the cart to Load cell before the next session.</small>';
+  } else if (!gs.session) {
+    $('cart-status').innerHTML = '<span class="muted">No active session. Scan a QR to start.</span>';
+  } else if (cart.source === 'vision' && cs) {
+    const [text, cls] = STATUS_TEXT[cs.last_status] || [cs.last_status, ''];
+    $('cart-status').innerHTML = `<span class="tag ${cls}">${esc(text)}</span>${cs.last_detail ? ` <small>${esc(cs.last_detail)}</small>` : ''}`;
+  } else {
+    const removed = gs.session.removed_weight_g;
+    $('cart-status').innerHTML = `<small>Load cell: ${removed == null ? '—' : removed + ' g removed since the session started'}</small>`;
+  }
+  $('cart-list').innerHTML = cart.items.length ? cart.items.map(i => `
+    <li><span>${esc(i.name)}<br><small>${esc(i.sku)} · ${money(i.unit_price)}</small></span>
+    <span class="qty">× ${i.quantity}</span><span class="amt">${money(i.subtotal)}</span></li>`).join('')
+    : '<li class="cart-empty" style="display:block">Cart is empty</li>';
+  $('cart-count').textContent = `${cart.total_quantity} item${cart.total_quantity === 1 ? '' : 's'}`;
+  $('cart-total').textContent = money(cart.subtotal);
+
+  const s = cust?.session, o = cust?.order, active = s && !['completed', 'cancelled', 'failed'].includes(s.status);
+  const shown = active || (s && o && o.payment_status !== 'paid') ? s : null;
+  let reached = -1;
+  TIMELINE.forEach(([, done], i) => { if (done(shown, shown ? o : null)) reached = i; });
+  $('timeline').innerHTML = TIMELINE.map(([name], i) => `<li class="${i < reached ? 'done' : i === reached ? 'now' : ''}">${name}</li>`).join('');
+}
+
+function renderHeader() {
+  const st = state.gateway.status, vision = st?.vision;
+  pill($('p-gateway'), state.gateway.running ? (st ? 'gateway' : 'gateway starting') : 'gateway stopped',
+       state.gateway.running ? (st ? 'ok' : 'warn') : 'bad');
+  pill($('p-camera'), stream ? `camera ${state.camera.fps_in || 0} fps` : 'camera off', stream ? 'ok' : '');
+  if (!state.config.vision_enabled) pill($('p-model'), 'vision disabled', '');
+  else if (!vision) pill($('p-model'), 'model not loaded', 'bad');
+  else pill($('p-model'), `drink model ${vision.input_width}×${vision.input_height}${vision.shared_memory ? ' · shm' : ''}`, 'ok');
+  const s = cust?.session, active = s && !['completed', 'cancelled', 'failed'].includes(s.status);
+  pill($('p-session'), active ? `${s.session_code} · ${s.status}` : 'no session', active ? 'warn' : '');
+  $('h-cabinet').textContent = `${state.config.cabinet_code} · ${state.config.catalog}`;
+  $('docs-link').href = state.config.backend_docs_url;
+}
+
+// ---------------------------------------------------------------- hardware
+function renderHardware() {
+  const e = state.esp32, camMode = e.weight_mode === 'camera';
+  tag($('e-lock'), 'lock ' + e.lock, e.lock === 'unlocked' ? 'warn' : 'ok');
+  tag($('e-door'), 'door ' + e.door, e.door === 'open' ? 'warn' : 'ok');
+  $('e-weight').textContent = e.weight_g.toFixed(1);
+  const inSession = !!state.gateway.status?.session;
+  $('weight-mode').querySelectorAll('button').forEach(b => {
+    b.classList.toggle('on', b.dataset.mode === e.weight_mode);
+    b.disabled = inSession && b.dataset.mode !== e.weight_mode;
+    b.title = inSession ? 'Change the load cell mode before scanning a QR' : '';
+  });
+  if (document.activeElement !== $('in-noise')) $('in-noise').value = e.noise_g;
+  $('in-stream').checked = e.streaming;
+  $('btn-open').disabled = e.door === 'open' || e.lock !== 'unlocked';
+  $('btn-close').disabled = e.door === 'closed';
+  const open = e.door === 'open';
+  $('e-products').innerHTML = e.products.map(p => `
+    <tr><td><span class="swatch" style="display:inline-block;background:${p.vision_label ? colorFor(p.vision_label) : 'transparent'}"></span>
+      ${esc(p.name)}<br><small>${esc(p.sku)}${p.vision_label ? ' · ' + esc(p.vision_label) : ''}</small></td>
+    <td class="num">${p.unit_weight_g} g</td><td class="num">${vnd.format(p.unit_price)}</td>
+    <td class="num">${p.stock}</td>
+    <td class="num"><button data-sku="${esc(p.sku)}" data-d="-1" ${camMode || !open || !p.stock ? 'disabled' : ''}>Take</button>
+    <button data-sku="${esc(p.sku)}" data-d="1" ${camMode || !open ? 'disabled' : ''}>Return</button></td></tr>`).join('');
+  $('hw-help').textContent = camMode
+    ? 'The scale reports the weight of what the camera sees, so the gateway\'s weight check always agrees. Use Manual to test the check.'
+    : `Serial ${e.port}. The lock opens on UNLOCK and re-locks after 5 s unless the door is opened. Take/Return only work with the door open.`;
+}
+
+function renderCustomer() {
+  if (!cust) return;
+  $('c-user').textContent = cust.user ? `${cust.user.full_name} · ${cust.user.email}` : '—';
+  $('c-wallet').textContent = cust.wallet ? money(cust.wallet.balance) : '—';
+  const s = cust.session, active = s && !['completed', 'cancelled', 'failed'].includes(s.status);
+  $('btn-scan').disabled = !!active;
+  // Backend has an open session the gateway does not know about (e.g. after a gateway restart).
+  const gatewaySession = state?.gateway.status?.session;
+  const stuck = active && state?.gateway.status && (!gatewaySession || gatewaySession.session_id !== String(s.id));
+  $('stuck-card').hidden = !stuck;
+  if (stuck) $('stuck-code').textContent = `${s.session_code} (${s.status})`;
+  const o = cust.order;
+  $('c-order-card').hidden = !o;
+  if (o) {
+    tag($('c-order-status'), o.payment_status, o.payment_status === 'paid' ? 'ok' : 'warn');
+    $('c-order-items').innerHTML = (o.items || []).map(i =>
+      `<tr><td>${esc(i.product_name_snapshot)}</td><td class="num">× ${i.quantity}</td><td class="num">${money(i.line_total)}</td></tr>`).join('');
+    $('c-order-total').textContent = money(o.final_amount);
+    $('btn-pay').disabled = o.payment_status === 'paid';
+    $('btn-pay').dataset.order = o.id;
+  }
+}
+
+// ---------------------------------------------------------------- polling
+async function refreshState() {
+  try { state = await api('/api/state'); } catch { return; }
+  renderHeader(); renderCamera(); renderCart(); renderHardware();
+}
+async function refreshCustomer() {
+  try { cust = await api('/api/customer'); renderCustomer(); } catch (e) { $('c-user').textContent = e.message; }
+}
+async function refreshAll() { await Promise.all([refreshState(), refreshCustomer()]); }
+setInterval(refreshState, 300);
+setInterval(refreshCustomer, 1500);
+window.addEventListener('resize', () => state && drawOverlay(state.gateway.status?.vision));
+
+// ---------------------------------------------------------------- logs
+const logEl = $('log');
+function logVisible(src) {
+  if (src.startsWith('uart')) return $('f-uart').checked;
+  if (src === 'gateway' || src === 'console') return $('f-gateway').checked;
+  return $('f-sim').checked;
+}
+function appendLog(line) {
+  const div = document.createElement('div');
+  const level = (line.text.match(/\b(WARNING|ERROR)\b/) || [])[1] || '';
+  div.className = line.source + ' ' + level; div.dataset.src = line.source; div.hidden = !logVisible(line.source);
+  const tagText = {'uart>': 'ESP32→Pi', 'uart<': 'Pi→ESP32', console: '> console'}[line.source] || line.source;
+  div.textContent = `${new Date(line.ts * 1000).toLocaleTimeString()} ${tagText.padEnd(9)} ${line.text}`;
+  const stick = logEl.scrollTop + logEl.clientHeight >= logEl.scrollHeight - 30;
+  logEl.appendChild(div);
+  while (logEl.childElementCount > 2000) logEl.firstChild.remove();
+  if (stick) logEl.scrollTop = logEl.scrollHeight;
+}
+new EventSource('/api/logs').onmessage = (ev) => appendLog(JSON.parse(ev.data));
+['f-uart', 'f-gateway', 'f-sim'].forEach(id => $(id).onchange = () =>
+  logEl.querySelectorAll('div').forEach(d => d.hidden = !logVisible(d.dataset.src)));
+$('btn-clear').onclick = () => { logEl.innerHTML = ''; };
+
+// ---------------------------------------------------------------- controls
+$('btn-scan').onclick = act(async () => { await api('/api/customer/scan', {}); toast('QR sent to the gateway'); });
+$('cart-mode').onclick = (ev) => {
+  const b = ev.target.closest('button[data-source]');
+  if (b && !b.classList.contains('on')) act(async () => { await api('/api/gateway/cart-source', {source: b.dataset.source}); toast('Gateway restarting'); })();
+};
+$('btn-release').onclick = act(async () => { await api('/api/customer/release', {}); toast('Session released'); });
+$('btn-topup').onclick = act(() => api('/api/customer/topup', {amount: 100000}));
+$('btn-pay').onclick = act(async () => { await api('/api/customer/pay', {order_id: $('btn-pay').dataset.order}); toast('Paid'); });
+$('btn-open').onclick = act(() => api('/api/esp32/door', {state: 'open'}));
+$('btn-close').onclick = act(() => api('/api/esp32/door', {state: 'closed'}));
+$('btn-restock').onclick = act(() => api('/api/esp32/restock', {}));
+$('weight-mode').onclick = (ev) => { const b = ev.target.closest('button[data-mode]'); if (b) act(() => api('/api/esp32/weight-mode', {mode: b.dataset.mode}))(); };
+$('e-products').onclick = (ev) => {
+  const b = ev.target.closest('button[data-sku]');
+  if (b) act(() => api('/api/esp32/items', {sku: b.dataset.sku, delta: Number(b.dataset.d)}))();
+};
+$('in-noise').onchange = act(() => api('/api/esp32/noise', {noise_g: Number($('in-noise').value)}));
+$('in-stream').onchange = act(() => api('/api/esp32/streaming', {on: $('in-stream').checked}));
+const sendRaw = act(async () => { const v = $('in-raw').value.trim(); if (v) { await api('/api/esp32/raw', {line: v}); $('in-raw').value = ''; } });
+$('btn-raw').onclick = sendRaw; $('in-raw').onkeydown = (e) => e.key === 'Enter' && sendRaw();
+const sendCmd = act(async () => { const v = $('in-cmd').value.trim(); if (v) { await api('/api/gateway/command', {command: v}); $('in-cmd').value = ''; } });
+$('btn-cmd').onclick = sendCmd; $('in-cmd').onkeydown = (e) => e.key === 'Enter' && sendCmd();
+$('btn-restart').onclick = act(() => api('/api/gateway/restart', {}));
+
+// ---------------------------------------------------------------- scripted purchase (manual load cell)
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+async function waitFor(check, what, timeoutMs = 20000) {
+  const end = Date.now() + timeoutMs;
+  while (Date.now() < end) { await refreshAll(); if (check()) return; await sleep(500); }
+  throw new Error('Timed out waiting for ' + what);
+}
+$('btn-auto').onclick = async () => {
+  const [first, second] = state.esp32.products;
+  const steps = [
+    ['Cart from load cell', async () => {
+      if (state.config.vision_enabled) {
+        await api('/api/gateway/cart-source', {source: 'weight'});
+        await waitFor(() => state.gateway.status && !state.gateway.status.vision, 'gateway restart');
+      }
+    }],
+    ['Load cell manual', () => api('/api/esp32/weight-mode', {mode: 'manual'})],
+    ['Scan QR', () => api('/api/customer/scan', {})],
+    ['Lock opens', () => waitFor(() => state.esp32.lock === 'unlocked', 'unlock')],
+    ['Open door', () => api('/api/esp32/door', {state: 'open'})],
+    ['Session shopping', () => waitFor(() => cust.session?.status === 'shopping', 'door_opened event')],
+    [`Take ${first.name}`, async () => { await sleep(1000); await api('/api/esp32/items', {sku: first.sku, delta: -1}); }],
+    [`Take ${second.name}`, async () => { await sleep(2500); await api('/api/esp32/items', {sku: second.sku, delta: -1}); }],
+    ['Close door', async () => { await sleep(2500); await api('/api/esp32/door', {state: 'closed'}); }],
+    ['Order created', () => waitFor(() => !!cust.order, 'cart finalize', 30000)],
+    ['Pay', () => api('/api/customer/pay', {order_id: cust.order.id})],
+    ['Session completed', () => waitFor(() => cust.session?.status === 'completed', 'completion')],
+  ];
+  const ol = $('auto-steps');
+  ol.innerHTML = steps.map(([n]) => `<li>${esc(n)}</li>`).join('');
+  $('btn-auto').disabled = true;
+  try {
+    for (let i = 0; i < steps.length; i++) {
+      ol.children[i].className = 'active';
+      try { await steps[i][1](); await refreshAll(); }
+      catch (e) { ol.children[i].className = 'failed'; ol.children[i].textContent += ' — ' + e.message; return; }
+      ol.children[i].className = 'done';
+    }
+    toast('Scenario passed');
+  } finally { $('btn-auto').disabled = false; }
+};
+
+listCameras();
+refreshAll();
+</script>
+</body>
+</html>

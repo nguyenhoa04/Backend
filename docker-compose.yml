@@ -1,0 +1,78 @@
+# Full stack on one machine: Postgres, the backend API, and a simulated cabinet
+# (fake ESP32 + the real Raspberry Pi gateway) with a test UI.
+#
+#   docker compose up --build
+#   UI:          http://localhost:8088   (override with SIM_UI_PORT)
+#   Backend API: http://localhost:8000/docs  (override with BACKEND_PORT)
+#
+# Reset all data: docker compose down -v
+
+name: smart-vending
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: smart_vending
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d smart_vending"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  backend:
+    build: ./backend
+    environment:
+      DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/smart_vending
+      # Schema from the models (the app's default). The Alembic migrations create enum
+      # labels in lowercase while the models store names in uppercase, so a migrated DB
+      # rejects every insert; flip to RUN_MIGRATIONS once they agree.
+      AUTO_CREATE_TABLES: "true"
+      RUN_MIGRATIONS: "false"
+      SEED_DEMO: "true"
+      DEBUG: "true"
+    ports:
+      - "${BACKEND_PORT:-8000}:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  pi:
+    build:
+      context: ./edge
+      dockerfile: simulator/Dockerfile
+    platform: linux/arm64
+    environment:
+      BACKEND_BASE_URL: http://backend:8000
+      # Matches the cabinet and device key created by backend/scripts/seed_demo.py.
+      CABINET_CODE: CAB-DEMO-001
+      DEVICE_CODE: PI-CAB-DEMO-001
+      DEVICE_KEY: demo-key-cab-demo-001
+      HTTP_TIMEOUT_SECONDS: "5"
+      LOG_LEVEL: INFO
+      # Camera model: the browser webcam is relayed to the gateway, which runs drink_v2.eim
+      # from ./edge/pi_gateway/models (git-ignored). Without the file the gateway logs it and
+      # runs weight-only. VISION_ENABLED=false turns the camera path off entirely.
+      VISION_ENABLED: "${VISION_ENABLED:-true}"
+      PRODUCT_CATALOG_PATH: products.drink_v2.json
+      # Only used for the API-docs link in the UI.
+      BACKEND_PUBLIC_URL: http://localhost:${BACKEND_PORT:-8000}
+    volumes:
+      - ./edge/pi_gateway/models:/app/pi_gateway/models:ro
+    ports:
+      - "${SIM_UI_PORT:-8088}:8080"
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  db-data:
