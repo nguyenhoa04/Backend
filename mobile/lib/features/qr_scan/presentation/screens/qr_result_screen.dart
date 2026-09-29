@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/core/utils/formatters.dart';
 import 'package:smart_vending_app/features/qr_scan/data/models/registration_qr_validation_model.dart';
 import 'package:smart_vending_app/features/qr_scan/data/models/scanned_qr_content.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
@@ -342,9 +342,7 @@ class _DetailsCard extends StatelessWidget {
         (
           icon: Icons.schedule_outlined,
           label: 'Expires At',
-          value: DateFormat(
-            'dd/MM/yyyy HH:mm',
-          ).format(validation!.context!.expiresAt!.toLocal()),
+          value: AppFormatters.dateTime.format(validation!.context!.expiresAt!.toLocal()),
         ),
       if (validation != null)
         (

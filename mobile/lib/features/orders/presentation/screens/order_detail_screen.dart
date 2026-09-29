@@ -26,6 +26,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   late final NumberFormat _currencyFormat;
   late final DateFormat _dateTimeFormat;
   Timer? _refreshTimer;
+  bool _isRefreshInFlight = false;
 
   @override
   void initState() {
@@ -56,11 +57,17 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
   void _startAutoRefresh() {
     _refreshTimer?.cancel();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted) {
+    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      // Skip this tick if the previous refresh is still in flight.
+      if (!mounted || _isRefreshInFlight) {
         return;
       }
-      _load(refresh: true);
+      _isRefreshInFlight = true;
+      try {
+        await _load(refresh: true);
+      } finally {
+        _isRefreshInFlight = false;
+      }
     });
   }
 

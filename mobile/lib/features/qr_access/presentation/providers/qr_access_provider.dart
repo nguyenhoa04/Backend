@@ -25,6 +25,7 @@ class QrAccessProvider extends ChangeNotifier {
 
   Timer? _countdownTimer;
   Timer? _pollTimer;
+  bool _isPollInFlight = false;
 
   QrTokenModel? get token => _token;
   bool get isLoading => _isLoading;
@@ -110,7 +111,14 @@ class QrAccessProvider extends ChangeNotifier {
         return;
       }
 
-      await refreshTokenStatus(silent: true);
+      // Skip this tick if the previous status check is still in flight.
+      if (_isPollInFlight) return;
+      _isPollInFlight = true;
+      try {
+        await refreshTokenStatus(silent: true);
+      } finally {
+        _isPollInFlight = false;
+      }
     });
   }
 
@@ -119,6 +127,29 @@ class QrAccessProvider extends ChangeNotifier {
     _countdownTimer = null;
     _pollTimer?.cancel();
     _pollTimer = null;
+  }
+
+  /// Stop the countdown and polling timers without dropping the token.
+  ///
+  /// Called when the QR screen is disposed so no timers keep running
+  /// in the background. Use [resumeTimers] when the screen is shown again.
+  void pauseTimers() {
+    _stopTimers();
+  }
+
+  /// Restart the countdown and polling for the current token, if it is
+  /// still pending. Remaining time is recomputed from the token's expiry.
+  void resumeTimers() {
+    final token = _token;
+    if (token == null || token.isUsed) return;
+    if (_countdownTimer != null || _pollTimer != null) return;
+
+    _remainingSeconds = token.remainingSeconds;
+    if (hasValidToken) {
+      _startCountdown();
+      _startPolling();
+    }
+    notifyListeners();
   }
 
   void clear() {

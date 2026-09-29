@@ -20,6 +20,7 @@ class SessionProvider extends ChangeNotifier {
   String? _error;
   Timer? _pollTimer;
   String? _pollingUserId;
+  bool _isPollInFlight = false;
 
   List<SessionModel> get sessions => _sessions;
   SessionModel? get currentSession => _currentSession;
@@ -122,10 +123,17 @@ class SessionProvider extends ChangeNotifier {
     _pollingUserId = userId;
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(interval, (_) async {
-      await loadSessions(userId: _pollingUserId, silent: true);
+      // Skip this tick if the previous poll is still waiting on the network.
+      if (_isPollInFlight) return;
+      _isPollInFlight = true;
+      try {
+        await loadSessions(userId: _pollingUserId, silent: true);
 
-      if (_currentSession != null) {
-        await loadSession(_currentSession!.id, silent: true);
+        if (_currentSession != null) {
+          await loadSession(_currentSession!.id, silent: true);
+        }
+      } finally {
+        _isPollInFlight = false;
       }
     });
   }

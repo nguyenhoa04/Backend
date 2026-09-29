@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/core/utils/formatters.dart';
 import 'package:smart_vending_app/features/demo/data/models/demo_cart_item.dart';
 import 'package:smart_vending_app/shared/widgets/app_empty_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
@@ -15,7 +15,7 @@ class DemoResultScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final demo = ref.watch(demoProvider);
     final result = demo.checkoutResult;
-    final currencyFormat = NumberFormat('#,###', 'vi_VN');
+    final currencyFormat = AppFormatters.currency;
 
     String formatMoney(double amount) {
       return '${currencyFormat.format(amount)} VND';

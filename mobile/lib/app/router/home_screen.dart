@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
 import 'package:smart_vending_app/app/theme/app_theme.dart';
+import 'package:smart_vending_app/core/utils/formatters.dart';
 import 'package:smart_vending_app/features/orders/data/models/order_item_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 
@@ -348,7 +349,7 @@ class _WalletCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = NumberFormat('#,###', 'vi_VN');
+    final fmt = AppFormatters.currency;
     final hasBalance = balance != null;
 
     return Container(
@@ -593,8 +594,8 @@ class _RecentSessionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = NumberFormat('#,###', 'vi_VN');
-    final timeFmt = DateFormat('dd MMM · HH:mm');
+    final fmt = AppFormatters.currency;
+    final timeFmt = AppFormatters.dayMonthTime;
     final color = AppTheme.sessionStatusColor(session.status);
     final icon = AppTheme.sessionStatusIcon(session.status);
     final label = AppTheme.sessionStatusLabel(session.status);
@@ -752,7 +753,7 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
   Widget build(BuildContext context) {
     final wallet = ref.watch(walletProvider).wallet;
     final order = ref.watch(orderProvider).orderForSession(widget.session.id);
-    final fmt = NumberFormat('#,###', 'vi_VN');
+    final fmt = AppFormatters.currency;
     final color = AppTheme.sessionStatusColor(widget.session.status);
 
     return CustomScrollView(
@@ -1005,7 +1006,7 @@ class _SessionInfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final timeFmt = DateFormat('HH:mm');
+    final timeFmt = AppFormatters.time;
 
     return Container(
       decoration: BoxDecoration(
@@ -1352,8 +1353,8 @@ class _CompletedBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wallet = ref.watch(walletProvider).wallet;
-    final fmt = NumberFormat('#,###', 'vi_VN');
-    final timeFmt = DateFormat('dd MMM yyyy • HH:mm');
+    final fmt = AppFormatters.currency;
+    final timeFmt = AppFormatters.dayMonthYearTimeBullet;
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),

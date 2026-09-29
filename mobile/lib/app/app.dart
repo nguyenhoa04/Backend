@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
-import 'package:smart_vending_app/features/auth/presentation/providers/auth_provider.dart';
 
 import 'router/app_router.dart';
 import 'theme/app_theme.dart';
@@ -19,32 +19,41 @@ class SmartVendingApp extends ConsumerStatefulWidget {
 }
 
 class _SmartVendingAppState extends ConsumerState<SmartVendingApp> {
-  ProviderSubscription<AuthProvider>? _authSubscription;
+  ProviderSubscription<String?>? _authSubscription;
+  late final GoRouter _router;
 
   @override
   void initState() {
     super.initState();
 
-    _authSubscription = ref.listenManual(authProvider, (previous, next) {
-      final wasLoggedIn = previous?.isLoggedIn ?? false;
-      final isLoggedIn = next.isLoggedIn;
+    _router = AppRouter.router(ref);
 
-      if (!wasLoggedIn && isLoggedIn && next.user != null) {
-        // New and restored sessions should always have a wallet ready.
-        Future.microtask(
-          () => ref.read(walletProvider).ensureWallet(next.user!.id),
-        );
-      }
+    // `authProvider` is a ChangeNotifierProvider, so listening to it directly
+    // yields the same instance for `previous` and `next`. Select the logged-in
+    // user id instead so login/logout transitions are actually observable.
+    _authSubscription = ref.listenManual<String?>(
+      authProvider.select((auth) => auth.user?.id),
+      (previousUserId, nextUserId) {
+        final wasLoggedIn = previousUserId != null;
+        final isLoggedIn = nextUserId != null;
 
-      if (wasLoggedIn && !isLoggedIn) {
-        ref.read(walletProvider).reset();
-        ref.read(qrAccessProvider).clear();
-        ref.read(qrScanProvider).clear();
-        ref.read(sessionProvider).clear();
-        ref.read(orderProvider).clear();
-        ref.read(demoProvider).reset();
-      }
-    });
+        if (!wasLoggedIn && isLoggedIn) {
+          // New and restored sessions should always have a wallet ready.
+          Future.microtask(
+            () => ref.read(walletProvider).ensureWallet(nextUserId),
+          );
+        }
+
+        if (wasLoggedIn && !isLoggedIn) {
+          ref.read(walletProvider).reset();
+          ref.read(qrAccessProvider).clear();
+          ref.read(qrScanProvider).clear();
+          ref.read(sessionProvider).clear();
+          ref.read(orderProvider).clear();
+          ref.read(demoProvider).reset();
+        }
+      },
+    );
   }
 
   @override
@@ -59,7 +68,7 @@ class _SmartVendingAppState extends ConsumerState<SmartVendingApp> {
       title: 'Smart Vending',
       theme: AppTheme.light,
       debugShowCheckedModeBanner: false,
-      routerConfig: AppRouter.router(ref),
+      routerConfig: _router,
     );
   }
 }

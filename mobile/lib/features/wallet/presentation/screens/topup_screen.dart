@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/core/utils/formatters.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
 
 /// Top-up screen with preset chips, custom input, and confirmation.
@@ -51,7 +51,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) {
-        final fmt = NumberFormat('#,###', 'vi_VN');
+        final fmt = AppFormatters.currency;
         return AlertDialog(
           title: const Text('Confirm Top-Up'),
           content: Text('Add ${fmt.format(amount)} VND to your wallet?'),
@@ -98,7 +98,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
   Widget build(BuildContext context) {
     final wp = ref.watch(walletProvider);
     final theme = Theme.of(context);
-    final currencyFmt = NumberFormat('#,###', 'vi_VN');
+    final currencyFmt = AppFormatters.currency;
 
     return Scaffold(
       appBar: AppBar(title: const Text('Top Up Wallet')),

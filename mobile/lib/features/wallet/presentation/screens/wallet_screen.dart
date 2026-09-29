@@ -6,6 +6,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/core/utils/formatters.dart';
 import 'package:smart_vending_app/features/wallet/data/models/wallet_transaction_model.dart';
 import 'package:smart_vending_app/shared/widgets/app_error_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_loading.dart';
@@ -20,6 +21,7 @@ class WalletScreen extends ConsumerStatefulWidget {
 
 class _WalletScreenState extends ConsumerState<WalletScreen> {
   Timer? _refreshTimer;
+  bool _isRefreshInFlight = false;
 
   @override
   void initState() {
@@ -45,20 +47,26 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     }
   }
 
-  void _refreshSilently() {
+  Future<void> _refreshSilently() async {
     final userId = ref.read(authProvider).user?.id;
     if (userId != null) {
-      ref.read(walletProvider).loadWallet(userId, silent: true);
+      await ref.read(walletProvider).loadWallet(userId, silent: true);
     }
   }
 
   void _startAutoRefresh() {
     _refreshTimer?.cancel();
-    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) {
-      if (!mounted) {
+    _refreshTimer = Timer.periodic(const Duration(seconds: 5), (_) async {
+      // Skip this tick if the previous refresh is still in flight.
+      if (!mounted || _isRefreshInFlight) {
         return;
       }
-      _refreshSilently();
+      _isRefreshInFlight = true;
+      try {
+        await _refreshSilently();
+      } finally {
+        _isRefreshInFlight = false;
+      }
     });
   }
 
@@ -66,7 +74,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   Widget build(BuildContext context) {
     final wp = ref.watch(walletProvider);
     final theme = Theme.of(context);
-    final currencyFmt = NumberFormat('#,###', 'vi_VN');
+    final currencyFmt = AppFormatters.currency;
 
     return Scaffold(
       appBar: AppBar(title: const Text('My Wallet')),
@@ -262,7 +270,7 @@ class _TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final meta = _txMeta();
     final theme = Theme.of(context);
-    final dateFmt = DateFormat('dd MMM yyyy, HH:mm');
+    final dateFmt = AppFormatters.dayMonthYearTimeComma;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),

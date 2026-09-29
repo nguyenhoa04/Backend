@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/features/qr_access/presentation/providers/qr_access_provider.dart';
 import 'package:smart_vending_app/shared/widgets/app_empty_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_error_view.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
@@ -29,10 +30,12 @@ class QrAccessScreen extends ConsumerStatefulWidget {
 
 class _QrAccessScreenState extends ConsumerState<QrAccessScreen> {
   late final TextEditingController _cabinetCodeCtrl;
+  late final QrAccessProvider _qrAccess;
 
   @override
   void initState() {
     super.initState();
+    _qrAccess = ref.read(qrAccessProvider);
     _cabinetCodeCtrl = TextEditingController(
       text: widget.initialCabinetCode ?? 'CAB-SES-001',
     );
@@ -43,11 +46,19 @@ class _QrAccessScreenState extends ConsumerState<QrAccessScreen> {
         ref.read(qrAccessProvider).clear();
         await _generate();
       });
+    } else {
+      // Re-entering the screen: restart timers paused by a previous dispose.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _qrAccess.resumeTimers();
+      });
     }
   }
 
   @override
   void dispose() {
+    // Stop the 1s countdown and 3s polling while the screen is not shown.
+    _qrAccess.pauseTimers();
     _cabinetCodeCtrl.dispose();
     super.dispose();
   }
@@ -75,9 +86,10 @@ class _QrAccessScreenState extends ConsumerState<QrAccessScreen> {
       return;
     }
 
-    await ref
-        .read(qrAccessProvider)
-        .generateToken(userId: userId, cabinetCode: cabinetCode);
+    await _qrAccess.generateToken(userId: userId, cabinetCode: cabinetCode);
+
+    // The screen may have been closed while the request was in flight.
+    if (!mounted) _qrAccess.pauseTimers();
   }
 
   Future<void> _refreshToken() async {
@@ -86,7 +98,24 @@ class _QrAccessScreenState extends ConsumerState<QrAccessScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final qr = ref.watch(qrAccessProvider);
+    // Watch everything except the per-second countdown, which is rendered by
+    // [_QrCountdownText] so the QR image is not rebuilt every tick.
+    ref.watch(
+      qrAccessProvider.select(
+        (q) => (
+          q.isLoading,
+          q.isRefreshing,
+          q.error,
+          q.token?.token,
+          q.token?.cabinetCode,
+          q.token?.statusLabel,
+          q.hasValidToken,
+          q.isExpired,
+          q.isUsed,
+        ),
+      ),
+    );
+    final qr = ref.read(qrAccessProvider);
     final theme = Theme.of(context);
 
     return Scaffold(
@@ -190,7 +219,6 @@ class _QrAccessScreenState extends ConsumerState<QrAccessScreen> {
                 _QrResultCard(
                   tokenValue: qr.token!.token,
                   cabinetCode: qr.token!.cabinetCode,
-                  remainingSeconds: qr.remainingSeconds,
                   statusLabel: qr.token!.statusLabel,
                   isValid: qr.hasValidToken,
                   isUsed: qr.isUsed,
@@ -223,7 +251,6 @@ class _QrAccessScreenState extends ConsumerState<QrAccessScreen> {
 class _QrResultCard extends StatelessWidget {
   final String tokenValue;
   final String cabinetCode;
-  final int remainingSeconds;
   final String statusLabel;
   final bool isValid;
   final bool isUsed;
@@ -233,19 +260,12 @@ class _QrResultCard extends StatelessWidget {
   const _QrResultCard({
     required this.tokenValue,
     required this.cabinetCode,
-    required this.remainingSeconds,
     required this.statusLabel,
     required this.isValid,
     required this.isUsed,
     required this.isExpired,
     required this.isRefreshing,
   });
-
-  String _formatTime(int seconds) {
-    final minutes = seconds ~/ 60;
-    final remainder = seconds % 60;
-    return '${minutes.toString().padLeft(2, '0')}:${remainder.toString().padLeft(2, '0')}';
-  }
 
   @override
   Widget build(BuildContext context) {
@@ -304,12 +324,7 @@ class _QrResultCard extends StatelessWidget {
                   Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      Text(
-                        _formatTime(remainingSeconds),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
+                      const _QrCountdownText(),
                       Text(
                         'remaining',
                         style: theme.textTheme.bodySmall?.copyWith(
@@ -384,6 +399,32 @@ class _QrResultCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Countdown label that rebuilds on its own every second, independently of
+/// the rest of the QR card.
+class _QrCountdownText extends ConsumerWidget {
+  const _QrCountdownText();
+
+  String _formatTime(int seconds) {
+    final minutes = seconds ~/ 60;
+    final remainder = seconds % 60;
+    return '${minutes.toString().padLeft(2, '0')}:${remainder.toString().padLeft(2, '0')}';
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final remainingSeconds = ref.watch(
+      qrAccessProvider.select((q) => q.remainingSeconds),
+    );
+
+    return Text(
+      _formatTime(remainingSeconds),
+      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.bold,
       ),
     );
   }

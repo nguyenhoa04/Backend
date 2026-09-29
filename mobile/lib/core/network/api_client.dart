@@ -44,25 +44,31 @@ class ApiClient {
           if (userId != null) {
             options.headers['X-User-Id'] = userId;
           }
-          debugPrint(
-            '[API] ${options.method} ${options.uri} '
-            'headers=${options.headers} data=${options.data}',
-          );
+          if (kDebugMode) {
+            debugPrint(
+              '[API] ${options.method} ${options.uri} '
+              'headers=${options.headers} data=${options.data}',
+            );
+          }
           handler.next(options);
         },
         onResponse: (response, handler) {
-          debugPrint(
-            '[API] ${response.requestOptions.method} ${response.requestOptions.uri} '
-            '-> ${response.statusCode} data=${response.data}',
-          );
+          if (kDebugMode) {
+            debugPrint(
+              '[API] ${response.requestOptions.method} ${response.requestOptions.uri} '
+              '-> ${response.statusCode} data=${response.data}',
+            );
+          }
           handler.next(response);
         },
         onError: (error, handler) {
-          debugPrint(
-            '[API][ERROR] ${error.requestOptions.method} ${error.requestOptions.uri} '
-            'type=${error.type} message=${error.message} '
-            'status=${error.response?.statusCode} data=${error.response?.data}',
-          );
+          if (kDebugMode) {
+            debugPrint(
+              '[API][ERROR] ${error.requestOptions.method} ${error.requestOptions.uri} '
+              'type=${error.type} message=${error.message} '
+              'status=${error.response?.statusCode} data=${error.response?.data}',
+            );
+          }
           handler.next(error);
         },
       ),

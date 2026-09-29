@@ -80,12 +80,14 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
 
   void _removeLine(_RefillDraftLine line) {
     setState(() {
-      line.dispose();
       _lines.remove(line);
       if (_lines.isEmpty) {
         _lines.add(_RefillDraftLine.blank());
       }
     });
+    // The removed row's text fields still reference these controllers until
+    // the next frame unmounts them, so dispose only after that frame.
+    WidgetsBinding.instance.addPostFrameCallback((_) => line.dispose());
   }
 
   Future<void> _submit() async {
@@ -196,6 +198,7 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
               const SizedBox(height: 24),
               ..._lines.map(
                 (line) => Padding(
+                  key: ObjectKey(line),
                   padding: const EdgeInsets.only(bottom: 16),
                   child: _RefillLineCard(
                     line: line,
