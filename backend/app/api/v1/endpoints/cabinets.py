@@ -1,9 +1,8 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Query, status
 
 from app.api.deps import DBSessionDep
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.cabinet import (
     CabinetCreateRequest,
     CabinetDeviceCredentialsResponse,
@@ -29,11 +28,7 @@ router = APIRouter()
     },
 )
 def create_cabinet(payload: CabinetCreateRequest, db: DBSessionDep) -> CabinetResponse:
-    service = CabinetService(db)
-    try:
-        return service.create_cabinet(payload)
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return CabinetService(db).create_cabinet(payload)
 
 
 @router.get(
@@ -48,11 +43,7 @@ def list_cabinets(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> CabinetListResponse:
-    service = CabinetService(db)
-    try:
-        cabinets, total = service.list_cabinets(offset=offset, limit=limit)
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    cabinets, total = CabinetService(db).list_cabinets(offset=offset, limit=limit)
     return CabinetListResponse(items=cabinets, total=total, limit=limit, offset=offset)
 
 
@@ -64,11 +55,7 @@ def list_cabinets(
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
 def get_cabinet_by_id(cabinet_id: UUID, db: DBSessionDep) -> CabinetResponse:
-    service = CabinetService(db)
-    try:
-        return service.get_cabinet_by_id(cabinet_id)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return CabinetService(db).get_cabinet_by_id(cabinet_id)
 
 
 @router.post(
@@ -82,13 +69,7 @@ def get_cabinet_by_id(cabinet_id: UUID, db: DBSessionDep) -> CabinetResponse:
     },
 )
 def rotate_device_credentials(cabinet_id: UUID, db: DBSessionDep) -> CabinetDeviceCredentialsResponse:
-    service = CabinetService(db)
-    try:
-        cabinet, raw_device_key = service.rotate_device_credentials(cabinet_id)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    cabinet, raw_device_key = CabinetService(db).rotate_device_credentials(cabinet_id)
     return CabinetDeviceCredentialsResponse(
         cabinet_id=cabinet.id,
         cabinet_code=cabinet.cabinet_code,

@@ -3,7 +3,6 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import CurrentDeviceCabinetDep, DBSessionDep
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.device_event import DeviceEventCreate, DeviceEventListResponse, DeviceEventResponse
 from app.services.device_event_service import DeviceEventService
@@ -36,15 +35,7 @@ def create_device_event(
             status_code=status.HTTP_409_CONFLICT,
             detail="Requested cabinet does not match the authenticated device cabinet.",
         )
-    service = DeviceEventService(db)
-    try:
-        return service.create_device_event(payload)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return DeviceEventService(db).create_device_event(payload)
 
 
 @router.get(
@@ -59,11 +50,7 @@ def list_device_events(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> DeviceEventListResponse:
-    service = DeviceEventService(db)
-    try:
-        events, total = service.list_device_events(offset=offset, limit=limit)
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    events, total = DeviceEventService(db).list_device_events(offset=offset, limit=limit)
     return DeviceEventListResponse(items=events, total=total, limit=limit, offset=offset)
 
 
@@ -80,11 +67,7 @@ def list_device_events_for_session(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> DeviceEventListResponse:
-    service = DeviceEventService(db)
-    try:
-        events, total = service.list_events_for_session(session_id, offset=offset, limit=limit)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    events, total = DeviceEventService(db).list_events_for_session(session_id, offset=offset, limit=limit)
     return DeviceEventListResponse(items=events, total=total, limit=limit, offset=offset)
 
 
@@ -101,9 +84,5 @@ def list_device_events_for_cabinet(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> DeviceEventListResponse:
-    service = DeviceEventService(db)
-    try:
-        events, total = service.list_events_for_cabinet(cabinet_id, offset=offset, limit=limit)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    events, total = DeviceEventService(db).list_events_for_cabinet(cabinet_id, offset=offset, limit=limit)
     return DeviceEventListResponse(items=events, total=total, limit=limit, offset=offset)

@@ -4,7 +4,6 @@ from uuid import UUID
 from fastapi import APIRouter, Header, HTTPException, Query, status
 
 from app.api.deps import CurrentDeviceCabinetDep, DBSessionDep
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.session import (
     FinalizeCartRequest,
@@ -43,15 +42,7 @@ def create_session_from_qr(
             status_code=status.HTTP_409_CONFLICT,
             detail="Requested cabinet does not match the authenticated device cabinet.",
         )
-    service = ShoppingSessionService(db)
-    try:
-        return service.create_session_from_valid_token(payload)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return ShoppingSessionService(db).create_session_from_valid_token(payload)
 
 
 @router.get(
@@ -66,11 +57,7 @@ def list_sessions(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> ShoppingSessionListResponse:
-    service = ShoppingSessionService(db)
-    try:
-        sessions, total = service.list_sessions(offset=offset, limit=limit)
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    sessions, total = ShoppingSessionService(db).list_sessions(offset=offset, limit=limit)
     return ShoppingSessionListResponse(items=sessions, total=total, limit=limit, offset=offset)
 
 
@@ -82,11 +69,7 @@ def list_sessions(
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
 def get_session_by_id(session_id: UUID, db: DBSessionDep) -> ShoppingSessionResponse:
-    service = ShoppingSessionService(db)
-    try:
-        return service.get_session_by_id(session_id)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return ShoppingSessionService(db).get_session_by_id(session_id)
 
 
 @router.post(
@@ -110,19 +93,14 @@ def finalize_cart(
     device_cabinet: CurrentDeviceCabinetDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> FinalizeCartResponse:
-    service = ShoppingSessionService(db)
     try:
-        order, session = service.finalize_cart_for_session(
+        order, session = ShoppingSessionService(db).finalize_cart_for_session(
             session_id,
             payload,
             device_cabinet_id=device_cabinet.id if device_cabinet else None,
             idempotency_key=idempotency_key,
         )
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except (BusinessValidationError, ValueError) as exc:
+    except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     return FinalizeCartResponse(
         message="Cart finalized successfully.",

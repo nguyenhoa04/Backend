@@ -1,9 +1,8 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Query, status
 
 from app.api.deps import DBSessionDep
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.wallet import (
     WalletCreateRequest,
@@ -31,13 +30,7 @@ router = APIRouter()
     },
 )
 def create_wallet(user_id: UUID, payload: WalletCreateRequest, db: DBSessionDep) -> WalletResponse:
-    service = WalletService(db)
-    try:
-        return service.create_wallet(user_id=user_id, currency=payload.currency)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return WalletService(db).create_wallet(user_id=user_id, currency=payload.currency)
 
 
 @router.get(
@@ -48,11 +41,7 @@ def create_wallet(user_id: UUID, payload: WalletCreateRequest, db: DBSessionDep)
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
 def get_wallet_by_user(user_id: UUID, db: DBSessionDep) -> WalletResponse:
-    service = WalletService(db)
-    try:
-        return service.get_wallet_by_user_id(user_id)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return WalletService(db).get_wallet_by_user_id(user_id)
 
 
 @router.post(
@@ -67,13 +56,7 @@ def get_wallet_by_user(user_id: UUID, db: DBSessionDep) -> WalletResponse:
     },
 )
 def topup_wallet(user_id: UUID, payload: WalletTopUpRequest, db: DBSessionDep) -> WalletTopUpResponse:
-    service = WalletService(db)
-    try:
-        wallet, transaction = service.topup_wallet(user_id, payload.amount, payload.description)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    wallet, transaction = WalletService(db).topup_wallet(user_id, payload.amount, payload.description)
     return WalletTopUpResponse(wallet=wallet, transaction=transaction)
 
 
@@ -93,21 +76,5 @@ def list_wallet_transactions(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> WalletTransactionListResponse:
-    service = WalletService(db)
-    try:
-        items, total = service.get_wallet_transactions(
-            wallet_id,
-            offset=offset,
-            limit=limit,
-        )
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
-    return WalletTransactionListResponse(
-        items=items,
-        total=total,
-        limit=limit,
-        offset=offset,
-    )
+    items, total = WalletService(db).get_wallet_transactions(wallet_id, offset=offset, limit=limit)
+    return WalletTransactionListResponse(items=items, total=total, limit=limit, offset=offset)

@@ -1,9 +1,8 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Query
 
 from app.api.deps import CurrentAdminUserDep, DBSessionDep
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.admin_inventory import (
     CabinetInventoryResponse,
     CabinetRefillLogListResponse,
@@ -30,12 +29,7 @@ def get_cabinet_inventory(
     db: DBSessionDep,
     _: CurrentAdminUserDep,
 ) -> CabinetInventoryResponse:
-    service = AdminInventoryService(db)
-    try:
-        cabinet, items, has_active_session = service.list_cabinet_inventory(cabinet_id)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-
+    cabinet, items, has_active_session = AdminInventoryService(db).list_cabinet_inventory(cabinet_id)
     return CabinetInventoryResponse(
         cabinet_id=cabinet.id,
         cabinet_code=cabinet.cabinet_code,
@@ -64,16 +58,7 @@ def refill_cabinet_inventory(
     db: DBSessionDep,
     admin_user: CurrentAdminUserDep,
 ) -> CabinetRefillResponse:
-    service = AdminInventoryService(db)
-    try:
-        refill_log, result_items = service.refill_cabinet_inventory(cabinet_id, payload, admin_user)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-
+    refill_log, result_items = AdminInventoryService(db).refill_cabinet_inventory(cabinet_id, payload, admin_user)
     return CabinetRefillResponse(
         refill_log_id=refill_log.id,
         cabinet_id=refill_log.cabinet_id,
@@ -101,14 +86,7 @@ def list_cabinet_refill_logs(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> CabinetRefillLogListResponse:
-    service = AdminInventoryService(db)
-    try:
-        _, logs = service.list_refill_logs(cabinet_id, offset=offset, limit=limit)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
+    _, logs = AdminInventoryService(db).list_refill_logs(cabinet_id, offset=offset, limit=limit)
     return CabinetRefillLogListResponse(
         items=[
             CabinetRefillLogResponse(

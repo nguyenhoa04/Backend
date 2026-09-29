@@ -3,7 +3,6 @@ from uuid import UUID
 from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import DBSessionDep
-from app.core.exceptions import BusinessValidationError, ConflictError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.user import UserCreateRequest, UserListResponse, UserLoginRequest, UserResponse
 from app.services.user_service import UserService
@@ -21,11 +20,7 @@ router = APIRouter()
     responses={409: {"model": ErrorEnvelopeResponse}, 422: {"model": ErrorEnvelopeResponse}},
 )
 def create_user(payload: UserCreateRequest, db: DBSessionDep) -> UserResponse:
-    service = UserService(db)
-    try:
-        return service.create_user(payload)
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return UserService(db).create_user(payload)
 
 
 @router.get(
@@ -40,11 +35,7 @@ def list_users(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> UserListResponse:
-    service = UserService(db)
-    try:
-        users, total = service.list_users(offset=offset, limit=limit)
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    users, total = UserService(db).list_users(offset=offset, limit=limit)
     return UserListResponse(items=users, total=total, limit=limit, offset=offset)
 
 
@@ -56,11 +47,7 @@ def list_users(
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
 def get_user_by_id(user_id: UUID, db: DBSessionDep) -> UserResponse:
-    service = UserService(db)
-    user = service.get_user_by_id(user_id)
-    if not user:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found.")
-    return user
+    return UserService(db).get_user_or_raise(user_id)
 
 
 @router.post(
@@ -72,8 +59,7 @@ def get_user_by_id(user_id: UUID, db: DBSessionDep) -> UserResponse:
 )
 def login(payload: UserLoginRequest, db: DBSessionDep) -> UserResponse:
     # TODO: Replace this with JWT-based authentication for the mobile app.
-    service = UserService(db)
-    user = service.authenticate_user(payload.email, payload.password)
+    user = UserService(db).authenticate_user(payload.email, payload.password)
     if not user:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

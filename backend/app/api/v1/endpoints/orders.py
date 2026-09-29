@@ -1,9 +1,8 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, Query, status
+from fastapi import APIRouter, Query, status
 
 from app.api.deps import DBSessionDep
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.order import OrderCreateFromCartRequest, OrderListResponse, OrderResponse
 from app.services.order_service import OrderService
@@ -26,15 +25,7 @@ router = APIRouter()
     },
 )
 def create_order_from_session(payload: OrderCreateFromCartRequest, db: DBSessionDep) -> OrderResponse:
-    service = OrderService(db)
-    try:
-        return service.create_order_from_cart(payload)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    return OrderService(db).create_order_from_cart(payload)
 
 
 @router.get(
@@ -45,11 +36,7 @@ def create_order_from_session(payload: OrderCreateFromCartRequest, db: DBSession
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
 def get_order_by_id(order_id: UUID, db: DBSessionDep) -> OrderResponse:
-    service = OrderService(db)
-    try:
-        return service.get_order_by_id(order_id)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return OrderService(db).get_order_by_id(order_id)
 
 
 @router.get(
@@ -64,11 +51,7 @@ def list_orders(
     offset: int = Query(default=0, ge=0),
     limit: int = Query(default=20, ge=1, le=100),
 ) -> OrderListResponse:
-    service = OrderService(db)
-    try:
-        orders, total = service.list_orders(offset=offset, limit=limit)
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    orders, total = OrderService(db).list_orders(offset=offset, limit=limit)
     return OrderListResponse(items=orders, total=total, limit=limit, offset=offset)
 
 
@@ -80,8 +63,4 @@ def list_orders(
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
 def get_order_by_session_id(session_id: UUID, db: DBSessionDep) -> OrderResponse:
-    service = OrderService(db)
-    try:
-        return service.get_order_by_session_id(session_id)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return OrderService(db).get_order_by_session_id(session_id)

@@ -1,10 +1,9 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Header, HTTPException, status
+from fastapi import APIRouter, Header
 
 from app.api.deps import DBSessionDep
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.payment import PaymentRequest, PaymentResponse, RefundRequest, RefundResponse
 from app.services.payment_service import PaymentService
@@ -31,20 +30,11 @@ def complete_order_payment(
     db: DBSessionDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> PaymentResponse:
-    service = PaymentService(db)
-    try:
-        order, transaction, wallet_balance_after = service.complete_wallet_payment(
-            order_id=order_id,
-            description=payload.description,
-            idempotency_key=idempotency_key,
-        )
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
+    order, transaction, wallet_balance_after = PaymentService(db).complete_wallet_payment(
+        order_id=order_id,
+        description=payload.description,
+        idempotency_key=idempotency_key,
+    )
     return PaymentResponse(
         message="Wallet payment completed successfully.",
         order=order,
@@ -71,20 +61,11 @@ def refund_order_payment(
     db: DBSessionDep,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> RefundResponse:
-    service = PaymentService(db)
-    try:
-        order, transaction, wallet_balance_after = service.refund_order_payment(
-            order_id=order_id,
-            reason=payload.reason,
-            idempotency_key=idempotency_key,
-        )
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except BusinessValidationError as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-
+    order, transaction, wallet_balance_after = PaymentService(db).refund_order_payment(
+        order_id=order_id,
+        reason=payload.reason,
+        idempotency_key=idempotency_key,
+    )
     return RefundResponse(
         message="Order refund completed successfully.",
         order=order,

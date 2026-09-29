@@ -1,13 +1,7 @@
 from fastapi import APIRouter, HTTPException, status
 
 from app.api.deps import DBSessionDep
-from app.core.exceptions import (
-    ConflictError,
-    NotFoundError,
-    TokenAlreadyUsedError,
-    TokenExpiredError,
-    TokenRevokedError,
-)
+from app.core.exceptions import ConflictError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.qr_access import (
     QrAccessTokenCreate,
@@ -34,13 +28,7 @@ router = APIRouter()
     },
 )
 def generate_qr_token(payload: QrAccessTokenCreate, db: DBSessionDep) -> QrAccessTokenResponse:
-    service = QrAccessService(db)
-    try:
-        return service.generate_qr_token(payload)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    return QrAccessService(db).generate_qr_token(payload)
 
 
 @router.post(
@@ -55,12 +43,10 @@ def generate_qr_token(payload: QrAccessTokenCreate, db: DBSessionDep) -> QrAcces
     },
 )
 def validate_qr_token(payload: QrAccessTokenValidateRequest, db: DBSessionDep) -> QrAccessTokenValidateResponse:
-    service = QrAccessService(db)
     try:
-        qr_token = service.validate_qr_token(payload)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except (TokenExpiredError, TokenAlreadyUsedError, TokenRevokedError, ConflictError) as exc:
+        qr_token = QrAccessService(db).validate_qr_token(payload)
+    except ConflictError as exc:
+        # Validation is a yes/no check for the gateway, so conflicts are reported as 400, not 409.
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
     return QrAccessTokenValidateResponse(
@@ -78,8 +64,4 @@ def validate_qr_token(payload: QrAccessTokenValidateRequest, db: DBSessionDep) -
     responses={404: {"model": ErrorEnvelopeResponse}},
 )
 def get_qr_token(token: str, db: DBSessionDep) -> QrAccessTokenResponse:
-    service = QrAccessService(db)
-    try:
-        return service.get_token_by_token(token)
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    return QrAccessService(db).get_token_by_token(token)
