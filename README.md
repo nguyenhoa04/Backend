@@ -36,6 +36,7 @@ docker compose up --build
 - Backend API: http://localhost:8000/docs
 - The `pi` service is an arm64 Debian Bookworm container, like Raspberry Pi OS. It runs the unmodified `edge/pi_gateway` against a simulated ESP32 on a virtual serial port (`edge/simulator/`). On Apple Silicon it runs natively; x86 hosts emulate it.
 - Ports can be changed with `SIM_UI_PORT` and `BACKEND_PORT`. `docker compose down -v` resets the database.
+- The database schema comes from the Alembic migrations. A volume created before that switch (tables made by `AUTO_CREATE_TABLES`) needs one `docker compose down -v`; the backend container tells you if so.
 
 ## Responsibilities
 

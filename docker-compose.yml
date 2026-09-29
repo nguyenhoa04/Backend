@@ -28,11 +28,10 @@ services:
     build: ./backend
     environment:
       DATABASE_URL: postgresql+psycopg://postgres:postgres@db:5432/smart_vending
-      # Schema from the models (the app's default). The Alembic migrations create enum
-      # labels in lowercase while the models store names in uppercase, so a migrated DB
-      # rejects every insert; flip to RUN_MIGRATIONS once they agree.
-      AUTO_CREATE_TABLES: "true"
-      RUN_MIGRATIONS: "false"
+      # Schema from the Alembic migrations, as in production. A volume created before this
+      # (by AUTO_CREATE_TABLES) needs a one-time `docker compose down -v`; the entrypoint says so.
+      AUTO_CREATE_TABLES: "false"
+      RUN_MIGRATIONS: "true"
       SEED_DEMO: "true"
       DEBUG: "true"
     ports:

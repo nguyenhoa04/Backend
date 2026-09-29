@@ -16,7 +16,7 @@ class RegistrationQrTokenStatus(str, enum.Enum):
 class RegistrationQrToken(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "registration_qr_tokens"
 
-    cabinet_id = mapped_column(ForeignKey("cabinets.id", ondelete="CASCADE"), nullable=False)
+    cabinet_id = mapped_column(ForeignKey("cabinets.id", ondelete="CASCADE"), index=True, nullable=False)
     token: Mapped[str] = mapped_column(String(128), unique=True, index=True, nullable=False)
     status: Mapped[RegistrationQrTokenStatus] = mapped_column(
         Enum(RegistrationQrTokenStatus, name="registration_qr_token_status"),
