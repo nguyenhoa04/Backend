@@ -50,7 +50,7 @@ BASE_URL=http://127.0.0.1:8000 \
 CABINET_CODE=CAB-DEMO-001 \
 DEVICE_CODE=PI-CAB-DEMO-001 \
 DEVICE_KEY=<cabinet-device-key> \
-scripts/demo_flow.sh
+backend/scripts/demo_flow.sh
 ```
 
 If you want to use the shared demo key instead:
@@ -59,7 +59,7 @@ If you want to use the shared demo key instead:
 BASE_URL=http://127.0.0.1:8000 \
 CABINET_CODE=CAB-DEMO-001 \
 PI_SHARED_API_KEY=demo-pi-key \
-scripts/demo_flow.sh
+backend/scripts/demo_flow.sh
 ```
 
 ## What the Script Does
@@ -107,6 +107,6 @@ If something needs manual inspection during the presentation:
 
 ## Notes
 
-- `scripts/demo_flow.sh` requires `jq`
+- `backend/scripts/demo_flow.sh` requires `jq`
 - the script is intentionally curl-based so it is easy to explain live
 - if you re-run the same demo quickly, use a different email or phone number

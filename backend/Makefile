@@ -1,7 +1,9 @@
-PYTHON=.venv313/bin/python
-UVICORN=.venv313/bin/uvicorn
-ALEMBIC=.venv313/bin/alembic
-PIP=.venv313/bin/pip
+# Virtualenv lookup: backend/.venv, backend/.venv313, then the repo root equivalents.
+VENV ?= $(firstword $(wildcard .venv .venv313 ../.venv ../.venv313))
+PYTHON=$(VENV)/bin/python
+UVICORN=$(VENV)/bin/uvicorn
+ALEMBIC=$(VENV)/bin/alembic
+PIP=$(VENV)/bin/pip
 
 .PHONY: install run test compile seed migrate migrate-down migrate-revision demo pi-demo
 
@@ -15,10 +17,10 @@ test:
 	$(PYTHON) -m pytest -q
 
 compile:
-	python3 -m compileall main.py app scripts tests migrations
+	$(PYTHON) -m compileall -q main.py app scripts tests migrations
 
 seed:
-	$(PYTHON) scripts/seed_demo.py
+	$(PYTHON) -m scripts.seed_demo
 
 demo:
 	bash scripts/demo_flow.sh

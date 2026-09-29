@@ -2,25 +2,29 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BACKEND_DIR="${ROOT_DIR}/backend"
 
-if [[ -x "${ROOT_DIR}/.venv/bin/python" ]]; then
-  VENV_DIR="${ROOT_DIR}/.venv"
-elif [[ -x "${ROOT_DIR}/.venv313/bin/python" ]]; then
-  VENV_DIR="${ROOT_DIR}/.venv313"
-else
-  echo "Python virtualenv not found. Create ${ROOT_DIR}/.venv or ${ROOT_DIR}/.venv313 first."
+VENV_DIR=""
+for candidate in "${BACKEND_DIR}/.venv" "${BACKEND_DIR}/.venv313" "${ROOT_DIR}/.venv" "${ROOT_DIR}/.venv313"; do
+  if [[ -x "${candidate}/bin/python" ]]; then
+    VENV_DIR="${candidate}"
+    break
+  fi
+done
+if [[ -z "${VENV_DIR}" ]]; then
+  echo "Python virtualenv not found. Create ${BACKEND_DIR}/.venv first."
   exit 1
 fi
 
-if [[ ! -f "${ROOT_DIR}/.env" ]]; then
-  echo "Missing ${ROOT_DIR}/.env. Copy .env.example to .env and update it first."
+if [[ ! -f "${BACKEND_DIR}/.env" ]]; then
+  echo "Missing ${BACKEND_DIR}/.env. Copy backend/.env.example to backend/.env and update it first."
   exit 1
 fi
 
 HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-8000}"
 
-cd "${ROOT_DIR}"
+cd "${BACKEND_DIR}"
 source "${VENV_DIR}/bin/activate"
 
 echo "Starting FastAPI backend on ${HOST}:${PORT}"

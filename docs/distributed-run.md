@@ -13,7 +13,7 @@ This guide matches the deployment model:
 
 Run only:
 
-- `pi_gateway/app.py`
+- `edge/pi_gateway/app.py`
 
 This single process already contains:
 
@@ -32,27 +32,27 @@ Run only:
 
 Run only:
 
-- `smart_vending_app`
+- `mobile/` (Flutter app)
 
 ### ESP32
 
 Run only:
 
-- the cabinet firmware that talks to the Pi over UART
+- the cabinet firmware in `firmware/esp32_smart_cabinet` that talks to the Pi over UART
 
 ## 2. Run backend on laptop / server / VPS
 
 Clone the repo, then:
 
 ```bash
-cd ~/Backend
+cd ~/Backend/backend
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
 cp .env.example .env
 ```
 
-Update `.env`:
+Update `backend/.env`:
 
 ```env
 DATABASE_URL=postgresql+psycopg://postgres:postgres@localhost:5432/smart_vending
@@ -71,9 +71,9 @@ bash scripts/run_backend_remote.sh
 If you want demo data:
 
 ```bash
-cd ~/Backend
+cd ~/Backend/backend
 source .venv/bin/activate
-python scripts/seed_demo.py
+python -m scripts.seed_demo
 ```
 
 The backend must be reachable from both the Raspberry Pi and the phone.
@@ -88,14 +88,14 @@ Examples:
 On the Pi:
 
 ```bash
-cd ~/Backend
+cd ~/Backend/edge/pi_gateway
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r pi_gateway/requirements.txt
-cp pi_gateway/.env.example pi_gateway/.env
+pip install -r requirements.txt
+cp .env.example .env
 ```
 
-Update `pi_gateway/.env`:
+Update `edge/pi_gateway/.env`:
 
 ```env
 BACKEND_BASE_URL=http://192.168.68.59:8000
@@ -139,7 +139,7 @@ Then log out and back in.
 From the Flutter project:
 
 ```bash
-cd ~/Backend/smart_vending_app
+cd ~/Backend/mobile
 flutter pub get
 flutter run --dart-define=BASE_URL=http://192.168.68.59:8000
 ```
