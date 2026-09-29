@@ -17,6 +17,7 @@ from app.models.cabinet import CabinetStatus
 from app.models.qr_access_token import QrAccessToken, QrAccessTokenStatus
 from app.models.user import UserStatus
 from app.repositories.cabinet_repository import CabinetRepository
+from app.repositories.locking import lock_and_refresh
 from app.repositories.qr_access_repository import QrAccessRepository
 from app.repositories.user_repository import UserRepository
 from app.schemas.qr_access import QrAccessTokenCreate, QrAccessTokenValidateRequest
@@ -42,20 +43,23 @@ class QrAccessService:
         if cabinet.status != CabinetStatus.ACTIVE:
             raise ConflictError("Cabinet is not available for QR access.")
 
-        existing_token = self.qr_access_repository.get_active_token_for_user_and_cabinet(
-            user_id=user.id,
-            cabinet_id=cabinet.id,
-        )
-        if existing_token:
-            self.expire_token_if_needed(existing_token)
-            if existing_token.status == QrAccessTokenStatus.VALID:
-                raise ConflictError("An active QR token already exists for this user and cabinet.")
+        # Serialize generates per user so two quick taps cannot leave two valid tokens.
+        lock_and_refresh(self.db, user)
+
+        # The newest QR wins: any older unused token for this user and cabinet is revoked, so a
+        # double tap, an app restart, or a failed scan never blocks the user until it expires.
+        now = utcnow()
+        for previous in self.qr_access_repository.list_valid_tokens_for_user_and_cabinet(user.id, cabinet.id):
+            previous.status = (
+                QrAccessTokenStatus.EXPIRED if ensure_utc(previous.expires_at) <= now else QrAccessTokenStatus.REVOKED
+            )
+            self.qr_access_repository.update(previous)
 
         qr_token = QrAccessToken(
             user_id=user.id,
             cabinet_id=cabinet.id,
             token=token_urlsafe(32),
-            expires_at=utcnow() + timedelta(minutes=settings.QR_TOKEN_TTL_MINUTES),
+            expires_at=now + timedelta(minutes=settings.QR_TOKEN_TTL_MINUTES),
         )
         try:
             self.qr_access_repository.create(qr_token)

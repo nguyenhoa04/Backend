@@ -18,15 +18,10 @@ class QrAccessRepository(BaseRepository[QrAccessToken]):
         )
         return self.db.scalar(stmt)
 
-    def get_active_token_for_user_and_cabinet(self, user_id: UUID, cabinet_id: UUID) -> QrAccessToken | None:
-        stmt = (
-            select(QrAccessToken)
-            .options(joinedload(QrAccessToken.cabinet))
-            .where(
-                QrAccessToken.user_id == user_id,
-                QrAccessToken.cabinet_id == cabinet_id,
-                QrAccessToken.status == QrAccessTokenStatus.VALID,
-            )
-            .order_by(QrAccessToken.created_at.desc())
+    def list_valid_tokens_for_user_and_cabinet(self, user_id: UUID, cabinet_id: UUID) -> list[QrAccessToken]:
+        stmt = select(QrAccessToken).where(
+            QrAccessToken.user_id == user_id,
+            QrAccessToken.cabinet_id == cabinet_id,
+            QrAccessToken.status == QrAccessTokenStatus.VALID,
         )
-        return self.db.scalar(stmt)
+        return list(self.db.scalars(stmt).all())

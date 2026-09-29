@@ -218,3 +218,57 @@ def test_create_session_without_device_key_should_fail(client, cabinet_factory):
 
     assert response.status_code == 401
     assert response.json()["detail"] == "Missing X-Device-Key header."
+
+
+def test_generating_again_revokes_the_previous_unused_token(client, cabinet_factory, device_headers):
+    user = create_user(client, "qr-rotate@example.com", "0903000101")
+    cabinet = cabinet_factory(cabinet_code="CAB-QR-ROT")
+
+    first = generate_token(client, user["id"], cabinet.cabinet_code)
+    second = generate_token(client, user["id"], cabinet.cabinet_code)
+
+    assert first.status_code == second.status_code == 201
+    first_token, second_token = first.json()["token"], second.json()["token"]
+    assert first_token != second_token
+    assert client.get(f"/api/v1/qr-access/{first_token}").json()["status"] == "revoked"
+    assert client.get(f"/api/v1/qr-access/{second_token}").json()["status"] == "valid"
+
+    # The old QR can no longer open the cabinet; the newest one can.
+    old_scan = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": first_token, "cabinet_code": cabinet.cabinet_code},
+        headers=device_headers,
+    )
+    assert old_scan.status_code == 400
+    assert "revoked" in old_scan.json()["detail"]
+    new_scan = client.post(
+        "/api/v1/sessions/from-qr",
+        json={"token": second_token, "cabinet_code": cabinet.cabinet_code},
+        headers=device_headers,
+    )
+    assert new_scan.status_code == 201
+
+
+def test_generating_again_marks_an_expired_leftover_as_expired(client, cabinet_factory, db_session):
+    user = create_user(client, "qr-rotate-expired@example.com", "0903000102")
+    cabinet = cabinet_factory(cabinet_code="CAB-QR-ROT2")
+    first = generate_token(client, user["id"], cabinet.cabinet_code).json()
+
+    token = db_session.get(QrAccessToken, UUID(first["id"]))
+    token.expires_at = datetime.now(timezone.utc) - timedelta(minutes=1)
+    db_session.commit()
+
+    assert generate_token(client, user["id"], cabinet.cabinet_code).status_code == 201
+    db_session.expire_all()
+    assert db_session.get(QrAccessToken, UUID(first["id"])).status == QrAccessTokenStatus.EXPIRED
+
+
+def test_tokens_for_other_cabinets_are_not_revoked(client, cabinet_factory):
+    user = create_user(client, "qr-rotate-other@example.com", "0903000103")
+    cabinet_a = cabinet_factory(cabinet_code="CAB-QR-ROTA")
+    cabinet_b = cabinet_factory(cabinet_code="CAB-QR-ROTB")
+
+    token_a = generate_token(client, user["id"], cabinet_a.cabinet_code).json()["token"]
+    generate_token(client, user["id"], cabinet_b.cabinet_code)
+
+    assert client.get(f"/api/v1/qr-access/{token_a}").json()["status"] == "valid"

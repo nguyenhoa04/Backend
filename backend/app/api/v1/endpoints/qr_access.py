@@ -20,7 +20,11 @@ router = APIRouter()
     response_model=QrAccessTokenResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Generate QR access token",
-    description="Generate a short-lived single-use QR access token for a user and cabinet.",
+    description=(
+        "Generate a short-lived single-use QR access token for a user and cabinet. "
+        "Generating again revokes any earlier unused token for the same user and cabinet, "
+        "so the newest QR is always the one that works."
+    ),
     responses={
         404: {"model": ErrorEnvelopeResponse},
         409: {"model": ErrorEnvelopeResponse},
