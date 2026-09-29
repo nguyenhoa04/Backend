@@ -247,7 +247,8 @@ Các feature flag quan trọng gồm `AI_FUSION_ENABLED`, `AI_TRACKING_ENABLED`,
 
 Vẫn cần xác nhận trên tủ thật:
 
-- ROI theo góc C270 thực tế và `.eim` với đúng năm SKU-only labels;
+- ROI theo góc C270 thực tế và `.eim` với đúng năm AI labels
+  (`th_milk`, `milo`, `pepsi`, `pocky`, `nabati`) được map sang canonical SKU;
 - weight distribution/tolerance cho từng SKU và shelf;
 - pickup/return nhanh, occlusion và wrong-shelf return;
 - đồng thời nhiều sản phẩm;

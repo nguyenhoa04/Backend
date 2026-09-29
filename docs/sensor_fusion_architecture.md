@@ -48,13 +48,23 @@ push uses an authenticated WebSocket with REST fallback.
 
 ## Product and shelf configuration
 
-The canonical Pi catalog is `pi_gateway/product_catalog.py`. Labels are SKU-only:
+The canonical Pi catalog is `pi_gateway/product_catalog.py`. Edge Impulse class names
+are model-boundary identifiers and are mapped there to stable business SKUs:
 
-- `th_true_milk_110ml` — 113 g, shelf 1
-- `milo_180ml` — 190 g, shelf 2
-- `pepsi_can_330ml` — 345 g, shelf 2
-- `pocky_strawberry_38g` — 48 g, shelf 1
-- `nabati_cheese_50g` — 52 g, shelf 1
+| Edge Impulse class | Canonical SKU | Weight | Shelf |
+| --- | --- | ---: | --- |
+| `th_milk` | `th_true_milk_110ml` | 113 g | `shelf_1` |
+| `milo` | `milo_180ml` | 190 g | `shelf_2` |
+| `pepsi` | `pepsi_can_330ml` | 345 g | `shelf_2` |
+| `pocky` | `pocky_strawberry_38g` | 48 g | `shelf_1` |
+| `nabati` | `nabati_cheese_50g` | 52 g | `shelf_1` |
+
+`ProductCatalog.resolve_product()` is the single normalization path and accepts either
+an AI class (for example, `milo`) or a canonical SKU (`milo_180ml`). Fusion resolves
+the vision identifier before shelf and weight validation. Confirmed and recognized
+unresolved results carry the canonical SKU. Shelf configuration, fusion results,
+`TempCart`, backend and inventory records, and Flutter all continue to use canonical
+SKUs; the short class name exists only at the vision/model boundary.
 
 Shelf-to-SKU mapping and normalized polygons live in one deploy-time JSON file; start
 from `pi_gateway/shelf_config.example.json`. Changing shelf placement requires updating
@@ -65,9 +75,10 @@ configuration, not retraining or renaming Edge Impulse classes.
 ### PICKUP
 
 The tracker must observe `shelf -> transition -> gate -> outside`. The selected stable
-vision label, source shelf, negative stable weight event, time window, and configured
-weight tolerance must all agree. Fusion then persists `CONFIRMED/PICKUP`, increments the
-derived cart, and queues the normalized backend event.
+vision label (resolved through the product catalog), source shelf, negative stable
+weight event, time window, and configured weight tolerance must all agree. Fusion then
+persists `CONFIRMED/PICKUP` with the canonical SKU, increments the derived cart, and
+queues the normalized backend event.
 
 ### RETURN
 
@@ -160,7 +171,8 @@ cp shelf_config.example.json shelf_config.json
 
 Set the model path, camera index, serial port, backend URL/device credentials, config
 paths, and ledger/queue paths in `.env`. The deployed `.eim` must expose exactly the five
-SKU labels. Verify the C270 independently, then run:
+AI classes `th_milk`, `milo`, `pepsi`, `pocky`, and `nabati`. Verify the C270
+independently, then run:
 
 ```bash
 python app.py

@@ -18,31 +18,31 @@ class DemoProductDefinition(TypedDict):
 
 DEMO_PRODUCTS: Final[tuple[DemoProductDefinition, ...]] = (
     {
-        "sku": "th_true_milk_110ml", "ai_class": "th_true_milk_110ml",
+        "sku": "th_true_milk_110ml", "ai_class": "th_milk",
         "name": "TH true MILK 110ml", "unit_price": Decimal("12000.00"),
         "unit_weight_grams": 113.0, "tolerance_grams": 10.0,
         "expected_shelf": "shelf_1", "initial_quantity": 3, "unit": "box",
     },
     {
-        "sku": "milo_180ml", "ai_class": "milo_180ml",
+        "sku": "milo_180ml", "ai_class": "milo",
         "name": "Milo 180ml", "unit_price": Decimal("12000.00"),
         "unit_weight_grams": 190.0, "tolerance_grams": 12.0,
         "expected_shelf": "shelf_2", "initial_quantity": 4, "unit": "box",
     },
     {
-        "sku": "pepsi_can_330ml", "ai_class": "pepsi_can_330ml",
+        "sku": "pepsi_can_330ml", "ai_class": "pepsi",
         "name": "Pepsi lon 330ml", "unit_price": Decimal("12000.00"),
         "unit_weight_grams": 345.0, "tolerance_grams": 15.0,
         "expected_shelf": "shelf_2", "initial_quantity": 2, "unit": "can",
     },
     {
-        "sku": "pocky_strawberry_38g", "ai_class": "pocky_strawberry_38g",
+        "sku": "pocky_strawberry_38g", "ai_class": "pocky",
         "name": "Pocky dâu 38g", "unit_price": Decimal("12000.00"),
         "unit_weight_grams": 48.0, "tolerance_grams": 7.0,
         "expected_shelf": "shelf_1", "initial_quantity": 3, "unit": "box",
     },
     {
-        "sku": "nabati_cheese_50g", "ai_class": "nabati_cheese_50g",
+        "sku": "nabati_cheese_50g", "ai_class": "nabati",
         "name": "Nabati Wafer phô mai 50g", "unit_price": Decimal("12000.00"),
         "unit_weight_grams": 52.0, "tolerance_grams": 7.0,
         "expected_shelf": "shelf_1", "initial_quantity": 3, "unit": "pack",

@@ -122,7 +122,7 @@ Then apply migrations:
 .venv313/bin/uvicorn main:app --reload --host 0.0.0.0 --port 8000
 ```
 
-Use `0.0.0.0` when you want a physical phone on the same Wi-Fi network to reach the backend at your LAN IP, for example `http://192.168.0.105:8000`.
+Use `0.0.0.0` when you want a physical phone on the same Wi-Fi network to reach the backend at your LAN IP, for example `http://192.168.0.102:8000`.
 
 ## Database Migrations
 
@@ -238,7 +238,7 @@ scripts/demo_flow.sh
 For the Raspberry Pi demo flow with QR generation, session creation, device events, finalize-cart, order lookup, payment, and retry-safe idempotency handling:
 
 ```bash
-BASE_URL=http://192.168.0.105:8000 \
+BASE_URL=http://192.168.0.102:8000 \
 ./scripts/pi_demo_flow.sh
 ```
 
@@ -253,7 +253,7 @@ The script includes default demo values for:
 You can override any of them at runtime:
 
 ```bash
-BASE_URL=http://192.168.0.105:8000 \
+BASE_URL=http://192.168.0.102:8000 \
 DEVICE_KEY=demo-pi-key \
 RUN_ID=pi-demo-001 \
 ./scripts/pi_demo_flow.sh

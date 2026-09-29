@@ -119,7 +119,7 @@ class SensorFusionEngine:
         if vision.stable_label_confidence < self.config.min_vision_confidence:
             return self._unresolved(vision, weight, "vision_confidence_below_threshold")
 
-        product = self.catalog.get_by_sku(vision.sku_id)
+        product = self.catalog.resolve_product(vision.sku_id)
         if product is None:
             return self._unresolved(vision, weight, "vision_label_not_in_catalog")
         expected_shelf = self.shelves.shelf_for_sku(product.sku)
@@ -230,13 +230,17 @@ class SensorFusionEngine:
             if weight and weight.delta_weight_g < 0
             else EventAction.RETURN if weight else None
         )
-        product = self.catalog.get_by_sku(vision.sku_id) if vision and vision.sku_id else None
+        product = (
+            self.catalog.resolve_product(vision.sku_id)
+            if vision and vision.sku_id
+            else None
+        )
         expected_shelf = self.shelves.shelf_for_sku(product.sku) if product else None
         result = FusionResult(
             event_id=event_id,
             action=action,
             status=FusionStatus.UNRESOLVED,
-            sku_id=vision.sku_id if vision else None,
+            sku_id=product.sku if product else vision.sku_id if vision else None,
             track_id=vision.track_id if vision else None,
             source_shelf=vision.source_shelf if vision else (weight.shelf_id if weight and action == EventAction.PICKUP else None),
             destination_shelf=vision.destination_shelf if vision else (weight.shelf_id if weight and action == EventAction.RETURN else None),

@@ -37,16 +37,23 @@ def test_raw_detection_does_not_publish_fusion_candidate_without_tracker() -> No
     assert candidates.drain() == []
 
 
-def test_all_five_model_labels_are_sku_only_labels() -> None:
+def test_all_five_model_labels_map_to_canonical_skus() -> None:
     from product_catalog import load_default_catalog
 
     catalog = load_default_catalog()
     expected = {
-        "th_true_milk_110ml",
-        "milo_180ml",
-        "pepsi_can_330ml",
-        "pocky_strawberry_38g",
-        "nabati_cheese_50g",
+        "th_milk": "th_true_milk_110ml",
+        "milo": "milo_180ml",
+        "pepsi": "pepsi_can_330ml",
+        "pocky": "pocky_strawberry_38g",
+        "nabati": "nabati_cheese_50g",
     }
-    assert {product.ai_class for product in catalog.all_products()} == expected
-    assert all("shelf" not in label for label in expected)
+    assert {
+        product.ai_class: product.sku for product in catalog.all_products()
+    } == expected
+    for ai_class, sku in expected.items():
+        assert catalog.resolve_product(ai_class).sku == sku
+        assert catalog.resolve_product(ai_class.upper()).sku == sku
+        assert catalog.resolve_product(sku).sku == sku
+
+    assert catalog.resolve_product("unknown_product") is None

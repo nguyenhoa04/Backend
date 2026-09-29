@@ -7,7 +7,7 @@ from shelf_config import ShelfConfiguration, load_default_shelf_configuration
 PRODUCT_CATALOG = {
     "th_true_milk_110ml": {
         "sku": "th_true_milk_110ml",
-        "ai_class": "th_true_milk_110ml",
+        "ai_class": "th_milk",
         "name": "TH true MILK 110ml",
         "unit_price": 12_000,
         "unit_weight_grams": 113.0,
@@ -15,7 +15,7 @@ PRODUCT_CATALOG = {
     },
     "milo_180ml": {
         "sku": "milo_180ml",
-        "ai_class": "milo_180ml",
+        "ai_class": "milo",
         "name": "Milo 180ml",
         "unit_price": 12_000,
         "unit_weight_grams": 190.0,
@@ -23,7 +23,7 @@ PRODUCT_CATALOG = {
     },
     "pepsi_can_330ml": {
         "sku": "pepsi_can_330ml",
-        "ai_class": "pepsi_can_330ml",
+        "ai_class": "pepsi",
         "name": "Pepsi lon 330ml",
         "unit_price": 12_000,
         "unit_weight_grams": 345.0,
@@ -31,7 +31,7 @@ PRODUCT_CATALOG = {
     },
     "pocky_strawberry_38g": {
         "sku": "pocky_strawberry_38g",
-        "ai_class": "pocky_strawberry_38g",
+        "ai_class": "pocky",
         "name": "Pocky dâu 38g",
         "unit_price": 12_000,
         "unit_weight_grams": 48.0,
@@ -39,7 +39,7 @@ PRODUCT_CATALOG = {
     },
     "nabati_cheese_50g": {
         "sku": "nabati_cheese_50g",
-        "ai_class": "nabati_cheese_50g",
+        "ai_class": "nabati",
         "name": "Nabati Wafer phô mai 50g",
         "unit_price": 12_000,
         "unit_weight_grams": 52.0,
@@ -66,6 +66,11 @@ class ProductCatalog:
 
     def get_by_ai_class(self, ai_class: str) -> ProductCatalogItem | None:
         return self._by_ai_class.get(ai_class.strip().lower())
+
+    def resolve_product(self, identifier: str) -> ProductCatalogItem | None:
+        """Resolve a canonical SKU or an Edge Impulse class to one product."""
+        normalized = identifier.strip().lower()
+        return self._by_sku.get(normalized) or self._by_ai_class.get(normalized)
 
     def products_for_shelf(self, shelf_id: str) -> list[ProductCatalogItem]:
         return [product for product in self._products if product.expected_shelf == shelf_id]

@@ -78,13 +78,14 @@ def weight(*, shelf: str, delta: float, timestamp: float = 10.7) -> WeightEvent:
 
 def test_normal_pepsi_pickup_confirms_and_adds_to_cart() -> None:
     result = fusion().fuse(
-        vision(action=EventAction.PICKUP, sku="pepsi_can_330ml", shelf="shelf_2"),
+        vision(action=EventAction.PICKUP, sku="pepsi", shelf="shelf_2"),
         weight(shelf="shelf_2", delta=-346.0),
     )
     cart = TempCartReducer(load_default_catalog()).rebuild([result])
 
     assert result.status == FusionStatus.CONFIRMED
     assert result.action == EventAction.PICKUP
+    assert result.sku_id == "pepsi_can_330ml"
     assert cart.quantity_of("pepsi_can_330ml") == 1
 
 
@@ -131,6 +132,69 @@ def test_pocky_pickup_uses_vision_identity_with_compatible_weight() -> None:
     )
     assert result.status == FusionStatus.CONFIRMED
     assert result.sku_id == "pocky_strawberry_38g"
+
+
+def test_edge_impulse_labels_resolve_to_canonical_skus() -> None:
+    cases = (
+        ("milo", "milo_180ml", "shelf_2", -190.0),
+        ("pepsi", "pepsi_can_330ml", "shelf_2", -345.0),
+        ("th_milk", "th_true_milk_110ml", "shelf_1", -113.0),
+        ("pocky", "pocky_strawberry_38g", "shelf_1", -48.0),
+        ("nabati", "nabati_cheese_50g", "shelf_1", -52.0),
+    )
+
+    for ai_class, expected_sku, shelf, delta in cases:
+        result = fusion().fuse(
+            vision(action=EventAction.PICKUP, sku=ai_class, shelf=shelf),
+            weight(shelf=shelf, delta=delta),
+        )
+
+        assert result.status == FusionStatus.CONFIRMED
+        assert result.sku_id == expected_sku
+
+
+def test_direct_canonical_sku_still_resolves() -> None:
+    result = fusion().fuse(
+        vision(action=EventAction.PICKUP, sku="milo_180ml", shelf="shelf_2"),
+        weight(shelf="shelf_2", delta=-190.0),
+    )
+
+    assert result.status == FusionStatus.CONFIRMED
+    assert result.sku_id == "milo_180ml"
+
+
+def test_unknown_ai_label_is_unresolved_and_cart_unchanged() -> None:
+    result = fusion().fuse(
+        vision(action=EventAction.PICKUP, sku="unknown", shelf="shelf_2"),
+        weight(shelf="shelf_2", delta=-190.0),
+    )
+    cart = TempCartReducer(load_default_catalog()).rebuild([result])
+
+    assert result.status == FusionStatus.UNRESOLVED
+    assert result.evidence["reason"] == "vision_label_not_in_catalog"
+    assert cart.total_quantity == 0
+
+
+def test_ai_label_with_incompatible_weight_does_not_infer_another_sku() -> None:
+    result = fusion().fuse(
+        vision(action=EventAction.PICKUP, sku="milo", shelf="shelf_2"),
+        weight(shelf="shelf_2", delta=-345.0),
+    )
+
+    assert result.status == FusionStatus.UNRESOLVED
+    assert result.sku_id == "milo_180ml"
+    assert result.evidence["reason"] == "weight_not_compatible_with_vision_sku"
+
+
+def test_ai_label_pickup_from_wrong_shelf_is_unresolved() -> None:
+    result = fusion().fuse(
+        vision(action=EventAction.PICKUP, sku="milo", shelf="shelf_1"),
+        weight(shelf="shelf_1", delta=-190.0),
+    )
+
+    assert result.status == FusionStatus.UNRESOLVED
+    assert result.sku_id == "milo_180ml"
+    assert result.evidence["reason"] == "pickup_source_conflicts_catalog"
 
 
 def test_ambiguous_pocky_nabati_is_unresolved_and_cart_unchanged() -> None:

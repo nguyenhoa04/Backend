@@ -58,11 +58,11 @@ def seed_demo_inventory(db_session, cabinet, quantity: int = 10) -> None:
 
 def test_demo_catalog_uses_trained_ai_labels() -> None:
     assert AI_CLASS_TO_SKU == {
-        "th_true_milk_110ml": "th_true_milk_110ml",
-        "milo_180ml": "milo_180ml",
-        "pepsi_can_330ml": "pepsi_can_330ml",
-        "pocky_strawberry_38g": "pocky_strawberry_38g",
-        "nabati_cheese_50g": "nabati_cheese_50g",
+        "th_milk": "th_true_milk_110ml",
+        "milo": "milo_180ml",
+        "pepsi": "pepsi_can_330ml",
+        "pocky": "pocky_strawberry_38g",
+        "nabati": "nabati_cheese_50g",
     }
 
 
