@@ -12,6 +12,8 @@ from .models import HardwareStatus, SessionContext
 
 logger = logging.getLogger(__name__)
 
+DEVICE_TYPE = "raspberry_pi"
+
 
 class BackendClient:
     def __init__(self, settings: Settings) -> None:
@@ -77,7 +79,7 @@ class BackendClient:
         payload = {
             "cabinet_id": cabinet_id,
             "session_id": session_id,
-            "device_type": "raspberry_pi",
+            "device_type": DEVICE_TYPE,
             "device_code": self._settings.device_code,
             "event_type": event_type,
             "correlation_id": correlation_id,
@@ -86,36 +88,13 @@ class BackendClient:
         return self._request("POST", "/device-events", json=payload) is not None
 
     def send_hardware_status(self, status: HardwareStatus) -> bool:
-        data = self._request(
-            "POST",
-            "/device-telemetry/hardware-status",
-            json=status.to_hardware_status_payload(),
-            allow_404=True,
-        )
-        return data is not None
+        return self._post_telemetry("/device-telemetry/hardware-status", status.to_hardware_status_payload())
 
     def send_weight_telemetry(self, status: HardwareStatus) -> bool:
-        data = self._request(
-            "POST",
-            "/device-telemetry/weight",
-            json=status.to_weight_payload(),
-            allow_404=True,
-        )
-        return data is not None
+        return self._post_telemetry("/device-telemetry/weight", status.to_weight_payload())
 
-    def send_temp_cart_snapshot(
-        self,
-        *,
-        session_id: str,
-        payload: dict[str, Any],
-    ) -> bool:
-        data = self._request(
-            "POST",
-            "/device-telemetry/temp-cart",
-            json=payload,
-            allow_404=True,
-        )
-        return data is not None
+    def send_temp_cart_snapshot(self, payload: dict[str, Any]) -> bool:
+        return self._post_telemetry("/device-telemetry/temp-cart", payload)
 
     def finalize_cart(
         self,
@@ -140,10 +119,9 @@ class BackendClient:
         session_id: str | None = None,
         details_json: dict[str, Any] | None = None,
     ) -> bool:
-        data = self._request(
-            "POST",
+        return self._post_telemetry(
             "/device-telemetry/sync-result",
-            json={
+            {
                 "session_id": session_id,
                 "operation_type": "weight_sync",
                 "status": status,
@@ -151,9 +129,11 @@ class BackendClient:
                 "baseline_weight_g": baseline_weight_g,
                 "details_json": details_json,
             },
-            allow_404=True,
         )
-        return data is not None
+
+    def _post_telemetry(self, path: str, payload: dict[str, Any]) -> bool:
+        # The backend does not expose /device-telemetry yet, so a 404 is expected and not an error.
+        return self._request("POST", path, json=payload, allow_404=True) is not None
 
     def _request(
         self,

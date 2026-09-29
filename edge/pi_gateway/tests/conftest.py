@@ -102,7 +102,7 @@ class FakeBackend:
         self.weight_pushes += 1
         return True
 
-    def send_temp_cart_snapshot(self, *, session_id=None, payload) -> bool:
+    def send_temp_cart_snapshot(self, payload) -> bool:
         self.cart_pushes.append(payload)
         return True
 

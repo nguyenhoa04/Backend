@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import logging
 import time
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
 
 from .backend_client import BackendClient
 from .config import Settings
@@ -13,16 +16,33 @@ from .utils import payload_fingerprint
 logger = logging.getLogger(__name__)
 
 
+@dataclass
+class _Channel:
+    """Throttle for one telemetry stream: push when forced, when the payload changed, or when the interval elapsed."""
+
+    interval_seconds: float
+    last_push_at: float = 0.0
+    last_fingerprint: str | None = None
+
+    def push(self, payload: dict[str, Any], send: Callable[[], bool], *, force: bool) -> bool:
+        fingerprint = payload_fingerprint(payload)
+        now = time.monotonic()
+        due = now - self.last_push_at >= self.interval_seconds
+        if not (force or due or fingerprint != self.last_fingerprint):
+            return False
+        if not send():
+            return False
+        self.last_push_at = now
+        self.last_fingerprint = fingerprint
+        return True
+
+
 class TelemetryService:
     def __init__(self, settings: Settings, backend: BackendClient) -> None:
-        self._settings = settings
         self._backend = backend
-        self._last_status_push_at = 0.0
-        self._last_weight_push_at = 0.0
-        self._last_cart_push_at = 0.0
-        self._last_status_hash: str | None = None
-        self._last_weight_hash: str | None = None
-        self._last_cart_hash: str | None = None
+        self._status = _Channel(settings.hardware_status_interval_seconds)
+        self._weight = _Channel(settings.weight_telemetry_interval_seconds)
+        self._cart = _Channel(settings.temp_cart_push_interval_seconds)
 
     def push_if_needed(
         self,
@@ -34,47 +54,26 @@ class TelemetryService:
         force_weight: bool = False,
         force_cart: bool = False,
     ) -> None:
-        self._maybe_push_hardware_status(hardware_status, force=force_status)
-        self._maybe_push_weight(hardware_status, force=force_weight)
+        self._status.push(
+            hardware_status.to_hardware_status_payload(),
+            lambda: self._backend.send_hardware_status(hardware_status),
+            force=force_status,
+        )
+
+        if hardware_status.current_weight_g is not None:
+            self._weight.push(
+                hardware_status.to_weight_payload(),
+                lambda: self._backend.send_weight_telemetry(hardware_status),
+                force=force_weight,
+            )
+
         if session:
-            self._maybe_push_cart(session.session_id, cart, force=force_cart)
+            self._push_cart(session.session_id, cart, force=force_cart)
 
-    def _maybe_push_hardware_status(self, hardware_status: HardwareStatus, *, force: bool) -> None:
-        payload = hardware_status.to_hardware_status_payload()
-        fingerprint = payload_fingerprint(payload)
-        now = time.monotonic()
-        due = now - self._last_status_push_at >= self._settings.hardware_status_interval_seconds
-
-        if force or due or fingerprint != self._last_status_hash:
-            if self._backend.send_hardware_status(hardware_status):
-                self._last_status_push_at = now
-                self._last_status_hash = fingerprint
-
-    def _maybe_push_weight(self, hardware_status: HardwareStatus, *, force: bool) -> None:
-        if hardware_status.current_weight_g is None:
-            return
-
-        payload = hardware_status.to_weight_payload()
-        fingerprint = payload_fingerprint(payload)
-        now = time.monotonic()
-        due = now - self._last_weight_push_at >= self._settings.weight_telemetry_interval_seconds
-
-        if force or due or fingerprint != self._last_weight_hash:
-            if self._backend.send_weight_telemetry(hardware_status):
-                self._last_weight_push_at = now
-                self._last_weight_hash = fingerprint
-
-    def _maybe_push_cart(self, session_id: str, cart: TempCart, *, force: bool) -> None:
+    def _push_cart(self, session_id: str, cart: TempCart, *, force: bool) -> None:
         payload = cart.to_temp_cart_payload(
             session_id=session_id,
             snapshot_version=f"{session_id}:{cart.total_quantity}:{cart.subtotal}:{cart.uncertain_events}",
         )
-        fingerprint = payload_fingerprint(payload)
-        now = time.monotonic()
-        due = now - self._last_cart_push_at >= self._settings.temp_cart_push_interval_seconds
-
-        if force or due or fingerprint != self._last_cart_hash:
-            if self._backend.send_temp_cart_snapshot(session_id=session_id, payload=payload):
-                self._last_cart_push_at = now
-                self._last_cart_hash = fingerprint
-                logger.info("Temp cart snapshot pushed | session=%s | items=%d", session_id, cart.total_quantity)
+        if self._cart.push(payload, lambda: self._backend.send_temp_cart_snapshot(payload), force=force):
+            logger.info("Temp cart snapshot pushed | session=%s | items=%d", session_id, cart.total_quantity)

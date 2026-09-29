@@ -7,65 +7,64 @@ from .models import UartMessage
 
 logger = logging.getLogger(__name__)
 
+# "<PREFIX>:<state>" lines from the ESP32 and the states each one may carry.
+STATE_MESSAGES: dict[str, tuple[str, frozenset[str]]] = {
+    "DOOR": ("door", frozenset({"open", "closed"})),
+    "LOCK": ("lock", frozenset({"opened", "failed", "locked", "unlocked"})),
+    "RELAY": ("relay", frozenset({"on", "off", "locked", "unlocked"})),
+}
+
 
 def parse_uart_line(raw_line: str) -> UartMessage | None:
     line = raw_line.strip()
     if not line:
         return None
 
-    upper = line.upper()
-
-    if upper == "READY":
+    if line.upper() == "READY":
         return UartMessage(kind="ready", raw=line)
 
-    if upper.startswith("WEIGHT:"):
-        return _parse_weight(line)
+    prefix, separator, body = line.partition(":")
+    if not separator:
+        logger.warning("Unsupported UART line ignored: %s", line)
+        return None
+    prefix = prefix.strip().upper()
+    body = body.strip()
 
-    if upper.startswith("DOOR:"):
-        state = line.split(":", 1)[1].strip().lower()
-        if state in {"open", "closed"}:
-            return UartMessage(kind="door", raw=line, text=state)
-        logger.warning("Malformed DOOR message: %s", line)
+    if prefix == "WEIGHT":
+        return _parse_weight(line, body)
+
+    if prefix in STATE_MESSAGES:
+        kind, allowed_states = STATE_MESSAGES[prefix]
+        state = body.lower()
+        if state in allowed_states:
+            return UartMessage(kind=kind, raw=line, text=state)
+        logger.warning("Malformed %s message: %s", prefix, line)
         return None
 
-    if upper.startswith("LOCK:"):
-        state = line.split(":", 1)[1].strip().lower()
-        if state in {"opened", "failed", "locked", "unlocked"}:
-            return UartMessage(kind="lock", raw=line, text=state)
-        logger.warning("Malformed LOCK message: %s", line)
-        return None
+    if prefix == "ERROR":
+        return UartMessage(kind="error", raw=line, text=body)
 
-    if upper.startswith("RELAY:"):
-        state = line.split(":", 1)[1].strip().lower()
-        if state in {"on", "off", "locked", "unlocked"}:
-            return UartMessage(kind="relay", raw=line, text=state)
-        logger.warning("Malformed RELAY message: %s", line)
-        return None
-
-    if upper.startswith("ERROR:"):
-        message = line.split(":", 1)[1].strip()
-        return UartMessage(kind="error", raw=line, text=message)
-
-    if upper.startswith("STATUS:"):
-        payload = {}
-        body = line.split(":", 1)[1].strip()
-        for part in body.split(";"):
-            part = part.strip()
-            if not part or "=" not in part:
-                continue
-            key, value = part.split("=", 1)
-            payload[key.strip().lower()] = value.strip()
-        return UartMessage(kind="status", raw=line, payload=payload)
+    if prefix == "STATUS":
+        return UartMessage(kind="status", raw=line, payload=_parse_status(body))
 
     logger.warning("Unsupported UART line ignored: %s", line)
     return None
 
 
-def _parse_weight(line: str) -> UartMessage | None:
-    raw_value = line.split(":", 1)[1].strip().rstrip("gG").strip()
+def _parse_weight(line: str, body: str) -> UartMessage | None:
     try:
-        value = float(raw_value)
+        value = float(body.rstrip("gG").strip())
     except ValueError:
         logger.warning("Malformed WEIGHT message: %s", line)
         return None
     return UartMessage(kind="weight", raw=line, value=value)
+
+
+def _parse_status(body: str) -> dict[str, str]:
+    """Parse 'key=value;key=value' into a dict with lower-case keys."""
+    payload: dict[str, str] = {}
+    for part in body.split(";"):
+        key, separator, value = part.partition("=")
+        if separator and key.strip():
+            payload[key.strip().lower()] = value.strip()
+    return payload

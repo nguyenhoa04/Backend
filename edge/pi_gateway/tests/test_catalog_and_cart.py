@@ -29,6 +29,10 @@ def test_candidates_restrict_search(catalog):
     assert match is None
 
 
+def test_empty_candidate_list_matches_nothing(catalog):
+    assert catalog.find_best_match(350.0, candidate_products=[]) is None
+
+
 def test_cart_add_remove_and_totals(catalog):
     cart = TempCart()
     juice = catalog.get_by_sku("OJ-330")

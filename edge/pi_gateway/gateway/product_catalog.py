@@ -17,9 +17,6 @@ class ProductCatalog:
         self._products = list(products)
         self._by_sku = {product.sku: product for product in products}
 
-    def all_products(self) -> list[ProductCatalogItem]:
-        return list(self._products)
-
     def get_by_sku(self, sku: str) -> ProductCatalogItem | None:
         return self._by_sku.get(sku)
 
@@ -30,7 +27,7 @@ class ProductCatalog:
         max_quantity: int = 3,
         candidate_products: list[ProductCatalogItem] | None = None,
     ) -> CatalogMatch | None:
-        products = candidate_products or self._products
+        products = self._products if candidate_products is None else candidate_products
         best: CatalogMatch | None = None
 
         for product in products:

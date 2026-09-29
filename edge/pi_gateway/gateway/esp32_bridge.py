@@ -27,7 +27,7 @@ class Esp32Bridge:
         self._baud_rate = baud_rate
         self._timeout_seconds = timeout_seconds
         self._reconnect_delay_seconds = reconnect_delay_seconds
-        self._serial: serial.Serial | None = None if serial else None
+        self._serial = None
         self._lock = threading.Lock()
         self._last_connect_error: str | None = None
 
@@ -108,6 +108,3 @@ class Esp32Bridge:
         if line:
             logger.debug("UART <- ESP32 | %s", line)
         return line or None
-
-    def ping(self) -> bool:
-        return self.send_command("PING")

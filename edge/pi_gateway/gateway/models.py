@@ -1,12 +1,34 @@
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 
+from .utils import utc_now
 
-def utc_now() -> datetime:
-    return datetime.now(timezone.utc)
+
+class DeviceEventType:
+    """Event types accepted by the backend's POST /device-events."""
+
+    UNLOCK_SENT = "unlock_sent"
+    UNLOCK_FAILED = "unlock_failed"
+    DOOR_OPENED = "door_opened"
+    DOOR_CLOSED = "door_closed"
+    CART_READY = "cart_ready"
+    DEVICE_ONLINE = "device_online"
+    DEVICE_OFFLINE = "device_offline"
+
+
+class Direction:
+    PICKUP = "pickup"
+    PUT_BACK = "put_back"
+    UNCERTAIN = "uncertain"
+
+
+class Confidence:
+    HIGH = "high"
+    LOW = "low"
+    UNCERTAIN = "uncertain"
 
 
 @dataclass(frozen=True)
@@ -42,14 +64,7 @@ class TempCartItem:
         }
 
     def to_snapshot_item(self) -> dict[str, Any]:
-        return {
-            "product_id": self.product_id,
-            "sku": self.sku,
-            "name": self.name,
-            "quantity": self.quantity,
-            "unit_price": self.unit_price,
-            "unit_weight_grams": self.unit_weight_grams,
-        }
+        return {**self.to_finalize_item(), "unit_weight_grams": self.unit_weight_grams}
 
 
 @dataclass
@@ -79,30 +94,25 @@ class HardwareStatus:
         self.latest_event = event_name
         self.latest_event_at = utc_now()
 
-    def to_hardware_status_payload(self) -> dict[str, Any]:
+    def to_weight_payload(self) -> dict[str, Any]:
         return {
             "session_id": self.active_session_id,
-            "device_timestamp": self.last_seen_at.isoformat() if self.last_seen_at else utc_now().isoformat(),
+            "device_timestamp": (self.last_seen_at or utc_now()).isoformat(),
+            "current_weight_g": self.current_weight_g,
+            "stable_weight_g": self.stable_weight_g,
+            "baseline_weight_g": self.baseline_weight_g,
+            "is_weight_stable": self.is_weight_stable,
+        }
+
+    def to_hardware_status_payload(self) -> dict[str, Any]:
+        return {
+            **self.to_weight_payload(),
             "is_online": self.is_online,
             "door_state": self.door_state,
             "lock_state": self.lock_state,
             "relay_state": self.relay_state,
-            "current_weight_g": self.current_weight_g,
-            "stable_weight_g": self.stable_weight_g,
-            "baseline_weight_g": self.baseline_weight_g,
-            "is_weight_stable": self.is_weight_stable,
             "sync_state": self.sync_state,
             "sync_message": self.sync_message,
-        }
-
-    def to_weight_payload(self) -> dict[str, Any]:
-        return {
-            "session_id": self.active_session_id,
-            "device_timestamp": self.last_seen_at.isoformat() if self.last_seen_at else utc_now().isoformat(),
-            "current_weight_g": self.current_weight_g,
-            "stable_weight_g": self.stable_weight_g,
-            "baseline_weight_g": self.baseline_weight_g,
-            "is_weight_stable": self.is_weight_stable,
         }
 
 
@@ -123,19 +133,16 @@ class SessionContext:
     next_finalize_attempt_at: float = 0.0
     cart_ready_sent: bool = False
 
-    @property
-    def is_active(self) -> bool:
-        return not self.finalize_started
-
     def touch(self) -> None:
         self.last_activity_at = utc_now()
 
+    def mark_finalize_started(self) -> None:
+        self.finalize_started = True
+        self.finalize_attempts += 1
 
-@dataclass
-class SyncStatus:
-    state: str = "idle"
-    message: str | None = None
-    updated_at: datetime = field(default_factory=utc_now)
+    def schedule_finalize_retry(self, next_attempt_at: float) -> None:
+        self.finalize_started = False
+        self.next_finalize_attempt_at = next_attempt_at
 
 
 @dataclass
@@ -161,6 +168,10 @@ class WeightDetection:
     unit_price: int | None = None
     quantity: int = 0
     applied: bool = False
+
+    @property
+    def is_actionable(self) -> bool:
+        return self.confidence != Confidence.UNCERTAIN and self.sku is not None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

@@ -5,8 +5,8 @@ import time
 from collections import deque
 
 from .config import Settings
-from .models import ProductCatalogItem, WeightDetection
-from .product_catalog import ProductCatalog
+from .models import Confidence, Direction, WeightDetection
+from .product_catalog import CatalogMatch, ProductCatalog
 from .temp_cart import TempCart
 
 
@@ -14,6 +14,12 @@ logger = logging.getLogger(__name__)
 
 
 class StableWeightEngine:
+    """Turns raw load-cell readings into pickup / put-back detections.
+
+    A reading only counts once `stable_window_size` consecutive samples stay within
+    `stable_max_spread_g`. Each detection is measured against the previous stable weight.
+    """
+
     def __init__(self, settings: Settings, catalog: ProductCatalog) -> None:
         self._settings = settings
         self._catalog = catalog
@@ -68,14 +74,7 @@ class StableWeightEngine:
         if abs(delta_g) > self._settings.max_delta_g:
             logger.warning("Ignoring implausible weight delta %.2fg", delta_g)
             self._reference_weight_g = stable_weight
-            return WeightDetection(
-                direction="uncertain",
-                confidence="uncertain",
-                delta_g=delta_g,
-                matched_weight_g=None,
-                residual_g=None,
-                reason="delta_above_max_threshold",
-            )
+            return _uncertain(Direction.UNCERTAIN, delta_g, "delta_above_max_threshold")
 
         now = time.monotonic()
         if now - self._last_detection_at < self._settings.detection_cooldown_seconds:
@@ -91,48 +90,33 @@ class StableWeightEngine:
             return None
 
         readings = list(self._buffer)
-        spread = max(readings) - min(readings)
-        if spread > self._settings.stable_max_spread_g:
+        if max(readings) - min(readings) > self._settings.stable_max_spread_g:
             return None
 
         return round(sum(readings) / len(readings), 2)
 
     def _build_detection(self, delta_g: float, cart: TempCart) -> WeightDetection:
         abs_delta = abs(delta_g)
-        direction = "pickup" if delta_g < 0 else "put_back"
+        direction = Direction.PICKUP if delta_g < 0 else Direction.PUT_BACK
 
         if abs_delta < self._settings.min_noise_delta_g:
-            return WeightDetection(
-                direction=direction,
-                confidence="uncertain",
-                delta_g=delta_g,
-                matched_weight_g=None,
-                residual_g=None,
-                reason="below_noise_threshold",
-            )
+            return _uncertain(direction, delta_g, "below_noise_threshold")
 
-        if direction == "pickup":
+        if direction == Direction.PICKUP:
             match = self._catalog.find_best_match(
                 abs_delta_g=abs_delta,
                 max_quantity=self._settings.max_match_quantity,
             )
-            return self._match_to_detection(delta_g, match)
+            return _to_detection(direction, delta_g, match)
 
-        candidate_products: list[ProductCatalogItem] = []
-        for item in cart.items():
-            product = self._catalog.get_by_sku(item.sku)
-            if product and item.quantity > 0:
-                candidate_products.append(product)
-
+        # A put-back can only return something that is currently in the cart.
+        candidate_products = [
+            product
+            for item in cart.items()
+            if item.quantity > 0 and (product := self._catalog.get_by_sku(item.sku))
+        ]
         if not candidate_products:
-            return WeightDetection(
-                direction=direction,
-                confidence="uncertain",
-                delta_g=delta_g,
-                matched_weight_g=None,
-                residual_g=None,
-                reason="put_back_with_empty_cart",
-            )
+            return _uncertain(direction, delta_g, "put_back_with_empty_cart")
 
         match = self._catalog.find_best_match(
             abs_delta_g=abs_delta,
@@ -141,31 +125,36 @@ class StableWeightEngine:
         )
         if match and cart.quantity_of(match.product.sku) < match.quantity:
             match = None
-        return self._match_to_detection(delta_g, match)
+        return _to_detection(direction, delta_g, match)
 
-    def _match_to_detection(self, delta_g: float, match) -> WeightDetection:
-        direction = "pickup" if delta_g < 0 else "put_back"
-        if match is None:
-            return WeightDetection(
-                direction=direction,
-                confidence="uncertain",
-                delta_g=delta_g,
-                matched_weight_g=None,
-                residual_g=None,
-                reason="no_catalog_match",
-            )
 
-        confidence = "high" if match.residual_g <= (match.product.tolerance_grams / 2.0) else "low"
-        return WeightDetection(
-            direction=direction,
-            confidence=confidence,
-            delta_g=delta_g,
-            matched_weight_g=match.product.unit_weight_grams * match.quantity,
-            residual_g=match.residual_g,
-            reason="catalog_match",
-            sku=match.product.sku,
-            product_name=match.product.name,
-            product_id=match.product.product_id,
-            unit_price=match.product.unit_price,
-            quantity=match.quantity,
-        )
+def _uncertain(direction: str, delta_g: float, reason: str) -> WeightDetection:
+    return WeightDetection(
+        direction=direction,
+        confidence=Confidence.UNCERTAIN,
+        delta_g=delta_g,
+        matched_weight_g=None,
+        residual_g=None,
+        reason=reason,
+    )
+
+
+def _to_detection(direction: str, delta_g: float, match: CatalogMatch | None) -> WeightDetection:
+    if match is None:
+        return _uncertain(direction, delta_g, "no_catalog_match")
+
+    product = match.product
+    confidence = Confidence.HIGH if match.residual_g <= product.tolerance_grams / 2.0 else Confidence.LOW
+    return WeightDetection(
+        direction=direction,
+        confidence=confidence,
+        delta_g=delta_g,
+        matched_weight_g=product.unit_weight_grams * match.quantity,
+        residual_g=match.residual_g,
+        reason="catalog_match",
+        sku=product.sku,
+        product_name=product.name,
+        product_id=product.product_id,
+        unit_price=product.unit_price,
+        quantity=match.quantity,
+    )

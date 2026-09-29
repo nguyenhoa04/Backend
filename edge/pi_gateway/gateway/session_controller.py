@@ -2,13 +2,13 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import Any
 
 from .backend_client import BackendClient
 from .config import Settings
 from .esp32_bridge import Esp32Bridge
-from .models import HardwareStatus, SessionContext, UartMessage, WeightDetection
+from .models import DeviceEventType, Direction, HardwareStatus, SessionContext, UartMessage, WeightDetection
 from .product_catalog import ProductCatalog
-from .session_context import SessionContextStore
 from .stable_weight import StableWeightEngine
 from .telemetry_service import TelemetryService
 from .temp_cart import TempCart
@@ -18,8 +18,19 @@ from .utils import utc_now
 
 logger = logging.getLogger(__name__)
 
+# Seconds to wait before retrying a step of the finalize flow.
+EMPTY_CART_RECHECK_SECONDS = 10.0
+CART_READY_RETRY_SECONDS = 5.0
+FINALIZE_RETRY_SECONDS = 5.0
+
 
 class SessionController:
+    """Owns the single active shopping session and reacts to ESP32 messages.
+
+    Flow: QR -> backend session -> UNLOCK -> door/weight events update the temp cart ->
+    door closed -> cart_ready event -> finalize-cart -> session cleared.
+    """
+
     def __init__(
         self,
         *,
@@ -34,7 +45,7 @@ class SessionController:
         self._catalog = catalog
         self._telemetry = TelemetryService(settings, backend)
         self._cart = TempCart()
-        self._sessions = SessionContextStore()
+        self._session: SessionContext | None = None
         self._weight_engine = StableWeightEngine(settings, catalog)
         self._hardware = HardwareStatus(
             cabinet_code=settings.cabinet_code,
@@ -45,6 +56,15 @@ class SessionController:
         self._offline_event_sent = False
         self._last_device_seen_monotonic = 0.0
         self._last_ping_sent_monotonic = 0.0
+        self._message_handlers = {
+            "ready": lambda message: self._hardware.mark_event("esp32_ready"),
+            "weight": lambda message: self._handle_weight(message.value),
+            "door": lambda message: self._handle_door(message.text or ""),
+            "lock": lambda message: self._handle_lock(message.text or ""),
+            "relay": lambda message: self._handle_relay(message.text or "unknown"),
+            "status": lambda message: self._apply_status_payload(message.payload),
+            "error": lambda message: self._handle_error(message.text),
+        }
 
     @property
     def hardware_status(self) -> HardwareStatus:
@@ -52,7 +72,9 @@ class SessionController:
 
     @property
     def session(self) -> SessionContext | None:
-        return self._sessions.current
+        return self._session
+
+    # --- Public commands -------------------------------------------------
 
     def bootstrap(self) -> None:
         self._hardware.cabinet_id = self._backend.resolve_cabinet_id() or self._hardware.cabinet_id
@@ -61,18 +83,12 @@ class SessionController:
         self._hardware.touch()
         if connected:
             self._last_device_seen_monotonic = time.monotonic()
-        if connected:
             self._emit_online_event_once()
             self.request_status()
-        self._telemetry.push_if_needed(
-            hardware_status=self._hardware,
-            session=self.session,
-            cart=self._cart,
-            force_status=True,
-        )
+        self._push_telemetry(force_status=True)
 
     def start_session_from_qr(self, qr_token: str) -> bool:
-        if self.session:
+        if self._session:
             logger.warning("Ignoring QR token because a session is already active")
             return False
 
@@ -81,7 +97,7 @@ class SessionController:
             logger.warning("Failed to create session from QR token")
             return False
 
-        self._sessions.start(session)
+        self._session = session
         self._hardware.active_session_id = session.session_id
         self._hardware.cabinet_id = session.cabinet_id
         self._cart.clear()
@@ -91,27 +107,15 @@ class SessionController:
 
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
-            self._send_device_event(
-                event_type="unlock_sent",
-                session_id=session.session_id,
-                payload_json={"qr_token": qr_token},
-            )
+            self._send_device_event(DeviceEventType.UNLOCK_SENT, session.session_id, {"qr_token": qr_token})
         else:
             self._hardware.lock_state = "failed"
             self._send_device_event(
-                event_type="unlock_failed",
-                session_id=session.session_id,
-                payload_json={"reason": "serial_unavailable"},
+                DeviceEventType.UNLOCK_FAILED, session.session_id, {"reason": "serial_unavailable"}
             )
 
         self._hardware.mark_event("session_started")
-        self._telemetry.push_if_needed(
-            hardware_status=self._hardware,
-            session=self.session,
-            cart=self._cart,
-            force_status=True,
-            force_cart=True,
-        )
+        self._push_telemetry(force_status=True, force_cart=True)
         logger.info("Session started | session_id=%s", session.session_id)
         return True
 
@@ -122,7 +126,7 @@ class SessionController:
         return self._bridge.send_command("PING")
 
     def request_unlock(self) -> bool:
-        if not self.session:
+        if not self._session:
             logger.warning("No active session for manual unlock")
             return False
         return self._bridge.send_command("UNLOCK")
@@ -136,14 +140,10 @@ class SessionController:
 
         self._handle_heartbeat()
         self._maybe_finalize_session()
-        self._telemetry.push_if_needed(
-            hardware_status=self._hardware,
-            session=self.session,
-            cart=self._cart,
-        )
+        self._push_telemetry()
 
     def force_finalize(self) -> None:
-        current = self.session
+        current = self._session
         if not current:
             logger.warning("No active session to finalize")
             return
@@ -152,6 +152,8 @@ class SessionController:
         current.next_finalize_attempt_at = 0.0
         self._maybe_finalize_session(force=True)
 
+    # --- UART message handling -------------------------------------------
+
     def _handle_uart_message(self, message: UartMessage) -> None:
         self._hardware.is_online = True
         self._hardware.touch()
@@ -159,39 +161,12 @@ class SessionController:
         self._offline_event_sent = False
         self._emit_online_event_once()
 
-        if self.session:
-            self.session.touch()
+        if self._session:
+            self._session.touch()
 
-        if message.kind == "ready":
-            self._hardware.mark_event("esp32_ready")
-            return
-
-        if message.kind == "weight":
-            self._handle_weight(message.value)
-            return
-
-        if message.kind == "door":
-            self._handle_door(message.text or "")
-            return
-
-        if message.kind == "lock":
-            self._handle_lock(message.text or "")
-            return
-
-        if message.kind == "relay":
-            self._hardware.relay_state = (message.text or "unknown").lower()
-            self._hardware.mark_event(f"relay_{self._hardware.relay_state}")
-            return
-
-        if message.kind == "status":
-            self._apply_status_payload(message.payload)
-            return
-
-        if message.kind == "error":
-            self._hardware.sync_state = "failed"
-            self._hardware.sync_message = message.text
-            self._hardware.mark_event("hardware_error")
-            logger.warning("ESP32 error: %s", message.text)
+        handler = self._message_handlers.get(message.kind)
+        if handler:
+            handler(message)
 
     def _handle_weight(self, weight_g: float | None) -> None:
         if weight_g is None:
@@ -210,26 +185,37 @@ class SessionController:
         self._hardware.door_state = state
         self._hardware.mark_event(f"door_{state}")
 
-        current = self.session
+        current = self._session
         if not current:
             return
 
         if state == "open" and current.door_opened_at is None:
             current.door_opened_at = utc_now()
-            self._send_device_event("door_opened", current.session_id)
+            self._send_device_event(DeviceEventType.DOOR_OPENED, current.session_id)
 
         if state == "closed":
             current.door_closed_at = utc_now()
-            self._send_device_event("door_closed", current.session_id)
+            self._send_device_event(DeviceEventType.DOOR_CLOSED, current.session_id)
 
     def _handle_lock(self, state: str) -> None:
         normalized = "unlocked" if state == "opened" else state
         self._hardware.lock_state = normalized
         self._hardware.mark_event(f"lock_{normalized}")
 
-        current = self.session
-        if current and normalized == "failed":
-            self._send_device_event("unlock_failed", current.session_id, payload_json={"reason": "lock_failed"})
+        if self._session and normalized == "failed":
+            self._send_device_event(
+                DeviceEventType.UNLOCK_FAILED, self._session.session_id, {"reason": "lock_failed"}
+            )
+
+    def _handle_relay(self, state: str) -> None:
+        self._hardware.relay_state = state.lower()
+        self._hardware.mark_event(f"relay_{self._hardware.relay_state}")
+
+    def _handle_error(self, text: str | None) -> None:
+        self._hardware.sync_state = "failed"
+        self._hardware.sync_message = text
+        self._hardware.mark_event("hardware_error")
+        logger.warning("ESP32 error: %s", text)
 
     def _apply_status_payload(self, payload: dict[str, str]) -> None:
         if "door" in payload:
@@ -248,15 +234,10 @@ class SessionController:
     def _apply_weight_detection(self, detection: WeightDetection) -> None:
         logger.info("Weight detection | %s", detection.to_dict())
 
-        if detection.confidence == "uncertain" or not detection.sku:
+        if not detection.is_actionable:
             self._cart.increment_uncertain()
             self._hardware.mark_event("uncertain_weight_delta")
-            self._telemetry.push_if_needed(
-                hardware_status=self._hardware,
-                session=self.session,
-                cart=self._cart,
-                force_weight=True,
-            )
+            self._push_telemetry(force_weight=True)
             return
 
         product = self._catalog.get_by_sku(detection.sku)
@@ -264,33 +245,25 @@ class SessionController:
             self._cart.increment_uncertain()
             return
 
-        applied = False
-        if detection.direction == "pickup":
+        if detection.direction == Direction.PICKUP:
             self._cart.add_item(product, detection.quantity)
-            applied = True
-        elif detection.direction == "put_back":
-            applied = self._cart.remove_item(product.sku, detection.quantity)
+            detection.applied = True
+        elif detection.direction == Direction.PUT_BACK:
+            detection.applied = self._cart.remove_item(product.sku, detection.quantity)
 
-        detection.applied = applied
         self._hardware.mark_event(f"temp_cart_{detection.direction}")
-        self._telemetry.push_if_needed(
-            hardware_status=self._hardware,
-            session=self.session,
-            cart=self._cart,
-            force_weight=True,
-            force_cart=True,
-        )
+        self._push_telemetry(force_weight=True, force_cart=True)
+
+    # --- Finalize / heartbeat --------------------------------------------
 
     def _maybe_finalize_session(self, force: bool = False) -> None:
-        current = self.session
+        current = self._session
         if not current or current.door_closed_at is None:
             return
 
         now = time.monotonic()
         if not force:
-            if current.finalize_started:
-                return
-            if now < current.next_finalize_attempt_at:
+            if current.finalize_started or now < current.next_finalize_attempt_at:
                 return
             closed_age = utc_now() - current.door_closed_at
             if closed_age.total_seconds() < self._settings.session_finalize_delay_seconds:
@@ -300,24 +273,20 @@ class SessionController:
             logger.warning(
                 "Session closed with empty temp cart. Backend currently has no separate empty-session close endpoint."
             )
-            current.next_finalize_attempt_at = now + 10.0
+            current.next_finalize_attempt_at = now + EMPTY_CART_RECHECK_SECONDS
             return
 
         if not current.cart_ready_sent:
-            sent = self._send_device_event(
-                "cart_ready",
+            current.cart_ready_sent = self._send_device_event(
+                DeviceEventType.CART_READY,
                 current.session_id,
-                payload_json={
-                    "item_count": self._cart.total_quantity,
-                    "subtotal": self._cart.subtotal,
-                },
+                {"item_count": self._cart.total_quantity, "subtotal": self._cart.subtotal},
             )
-            current.cart_ready_sent = sent
-            if not sent:
-                current.next_finalize_attempt_at = now + 5.0
+            if not current.cart_ready_sent:
+                current.next_finalize_attempt_at = now + CART_READY_RETRY_SECONDS
                 return
 
-        self._sessions.mark_finalize_started()
+        current.mark_finalize_started()
         payload = self._cart.to_finalize_payload(
             source="raspberry_pi_gateway",
             confidence=self._settings.default_confidence,
@@ -335,7 +304,7 @@ class SessionController:
             return
 
         logger.warning("Cart finalization failed | session=%s", current.session_id)
-        self._sessions.mark_finalize_retry(now + 5.0)
+        current.schedule_finalize_retry(now + FINALIZE_RETRY_SECONDS)
 
     def _handle_heartbeat(self) -> None:
         now = time.monotonic()
@@ -345,7 +314,7 @@ class SessionController:
             if age >= self._settings.heartbeat_interval_seconds * 2 and not self._offline_event_sent:
                 self._hardware.is_online = False
                 self._hardware.mark_event("device_offline")
-                self._send_device_event("device_offline", session_id=None, payload_json={"reason": "heartbeat_timeout"})
+                self._send_device_event(DeviceEventType.DEVICE_OFFLINE, None, {"reason": "heartbeat_timeout"})
                 self._offline_event_sent = True
                 self._online_event_sent = False
 
@@ -357,31 +326,35 @@ class SessionController:
         self._cart.clear()
         self._hardware.active_session_id = None
         self._weight_engine.reset(initial_baseline_g=self._hardware.stable_weight_g)
-        self._sessions.clear()
-        self._telemetry.push_if_needed(
-            hardware_status=self._hardware,
-            session=None,
-            cart=self._cart,
-            force_status=True,
-            force_cart=True,
-        )
+        self._session = None
+        self._push_telemetry(force_status=True, force_cart=True)
+
+    # --- Backend helpers -------------------------------------------------
 
     def _emit_online_event_once(self) -> None:
         if self._online_event_sent:
             return
-        sent = self._send_device_event("device_online", session_id=None, payload_json={"cabinet_code": self._settings.cabinet_code})
-        if sent:
-            self._online_event_sent = True
+        self._online_event_sent = self._send_device_event(
+            DeviceEventType.DEVICE_ONLINE, None, {"cabinet_code": self._settings.cabinet_code}
+        )
 
     def _send_device_event(
         self,
         event_type: str,
         session_id: str | None,
-        payload_json: dict | None = None,
+        payload_json: dict[str, Any] | None = None,
     ) -> bool:
         return self._backend.send_device_event(
             event_type=event_type,
             session_id=session_id,
             payload_json=payload_json,
             correlation_id=f"{event_type}:{session_id or 'cabinet'}:{int(time.time() * 1000)}",
+        )
+
+    def _push_telemetry(self, **force: bool) -> None:
+        self._telemetry.push_if_needed(
+            hardware_status=self._hardware,
+            session=self._session,
+            cart=self._cart,
+            **force,
         )

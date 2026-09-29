@@ -4,6 +4,7 @@ import logging
 import queue
 import threading
 import time
+from collections.abc import Callable
 
 from .backend_client import BackendClient
 from .config import load_settings
@@ -14,6 +15,9 @@ from .utils import setup_logging
 
 
 logger = logging.getLogger(__name__)
+
+POLL_INTERVAL_SECONDS = 0.05
+QUIT_COMMANDS = {"quit", "exit"}
 
 
 def main() -> None:
@@ -27,28 +31,24 @@ def main() -> None:
         reconnect_delay_seconds=settings.serial_reconnect_delay_seconds,
     )
     backend = BackendClient(settings)
-    catalog = load_default_catalog()
     controller = SessionController(
         settings=settings,
         bridge=bridge,
         backend=backend,
-        catalog=catalog,
+        catalog=load_default_catalog(),
     )
 
     commands: queue.Queue[str] = queue.Queue()
-    input_thread = threading.Thread(target=_console_input_loop, args=(commands,), daemon=True)
-    input_thread.start()
+    threading.Thread(target=_console_input_loop, args=(commands,), daemon=True).start()
 
     logger.info("Starting Raspberry Pi gateway")
     logger.info("Type 'qr <token>' to create a session, 'status', 'unlock', 'finalize', or 'quit'")
     controller.bootstrap()
 
     try:
-        running = True
-        while running:
-            running = _drain_commands(commands, controller)
+        while _drain_commands(commands, controller):
             controller.poll_once()
-            time.sleep(0.05)
+            time.sleep(POLL_INTERVAL_SECONDS)
     except KeyboardInterrupt:
         logger.info("Gateway stopped by user")
     finally:
@@ -66,42 +66,29 @@ def _console_input_loop(commands: queue.Queue[str]) -> None:
 
 
 def _drain_commands(commands: queue.Queue[str], controller: SessionController) -> bool:
+    """Run every queued console command. Returns False once the user asked to quit."""
+    simple_commands: dict[str, Callable[[], object]] = {
+        "status": controller.request_status,
+        "unlock": controller.request_unlock,
+        "finalize": controller.force_finalize,
+    }
+
     keep_running = True
     while True:
         try:
             command = commands.get_nowait()
         except queue.Empty:
-            break
+            return keep_running
 
         if not command:
             continue
-
-        if command in {"quit", "exit"}:
+        if command in QUIT_COMMANDS:
             keep_running = False
-            continue
-
-        if command == "status":
-            controller.request_status()
-            continue
-
-        if command == "unlock":
-            controller.request_unlock()
-            continue
-
-        if command == "finalize":
-            controller.force_finalize()
-            continue
-
-        if command.startswith("qr "):
+        elif command in simple_commands:
+            simple_commands[command]()
+        elif command.startswith("qr "):
             token = command[3:].strip()
             if token:
                 controller.start_session_from_qr(token)
-            continue
-
-        logger.warning("Unknown command: %s", command)
-
-    return keep_running
-
-
-if __name__ == "__main__":
-    main()
+        else:
+            logger.warning("Unknown command: %s", command)
