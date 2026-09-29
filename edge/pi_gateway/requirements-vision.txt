@@ -1,0 +1,7 @@
+-r requirements.txt
+# The SDK imports pyaudio even for image models: on Raspberry Pi OS first run
+#   sudo apt install -y portaudio19-dev python3-opencv
+edge_impulse_linux>=1.2.2
+opencv-python-headless>=4.8
+numpy>=1.24
+six

@@ -12,6 +12,7 @@ from .product_catalog import load_default_catalog
 from .session_controller import SessionController
 from .telemetry_service import TelemetryService
 from .utils import setup_logging
+from .vision import EimClassifier, LatestFrameCamera, VisionService
 
 
 logger = logging.getLogger(__name__)
@@ -34,12 +35,14 @@ def main() -> None:
     backend = BackendClient(settings)
     # Telemetry gets its own HTTP client and worker thread so it never blocks the UART loop.
     telemetry_backend = BackendClient(settings)
+    vision = _start_vision(settings)
     controller = SessionController(
         settings=settings,
         bridge=bridge,
         backend=backend,
         catalog=load_default_catalog(),
         telemetry=TelemetryService(settings, telemetry_backend, background=True),
+        vision=vision,
     )
 
     commands: queue.Queue[str] = queue.Queue()
@@ -58,6 +61,26 @@ def main() -> None:
         bridge.close()
         backend.close()
         telemetry_backend.close()
+        if vision:
+            vision.stop()
+
+
+def _start_vision(settings) -> VisionService | None:
+    if not settings.vision_enabled:
+        return None
+    service = VisionService(
+        EimClassifier(settings.eim_model_path),
+        LatestFrameCamera(settings.camera_index, settings.camera_width, settings.camera_height),
+        min_score=settings.vision_min_score,
+        max_fps=settings.vision_max_fps,
+        smoothing_frames=settings.vision_smoothing_frames,
+    )
+    try:
+        service.start()
+    except Exception:  # noqa: BLE001 - weight-only mode is better than no gateway
+        logger.exception("Vision disabled: could not start camera or model %s", settings.eim_model_path)
+        return None
+    return service
 
 
 def run_loop(

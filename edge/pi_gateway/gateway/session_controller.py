@@ -14,6 +14,7 @@ from .telemetry_service import TelemetryService
 from .temp_cart import TempCart
 from .uart_parser import parse_uart_line
 from .utils import utc_now
+from .vision import VisionService, diff_counts
 
 
 logger = logging.getLogger(__name__)
@@ -39,12 +40,16 @@ class SessionController:
         backend: BackendClient,
         catalog: ProductCatalog,
         telemetry: TelemetryService | None = None,
+        vision: VisionService | None = None,
     ) -> None:
         self._settings = settings
         self._bridge = bridge
         self._backend = backend
         self._catalog = catalog
         self._telemetry = telemetry or TelemetryService(settings, backend)
+        self._vision = vision
+        self._vision_off_at: float | None = None
+        self._vision_counts_at_open: dict[str, int] | None = None
         self._cart = TempCart()
         self._session: SessionContext | None = None
         self._weight_engine = StableWeightEngine(settings, catalog)
@@ -105,6 +110,9 @@ class SessionController:
         self._weight_engine.reset(
             initial_baseline_g=self._hardware.stable_weight_g or self._hardware.current_weight_g
         )
+        # Start the camera model before the door opens so there is a "before" view of the shelf.
+        self._set_vision_active(True)
+        self._vision_counts_at_open = None
 
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
@@ -145,6 +153,7 @@ class SessionController:
                 self._handle_uart_message(message)
 
         self._handle_heartbeat()
+        self._maybe_stop_vision()
         self._maybe_finalize_session()
         self._push_telemetry()
         return len(raw_lines)
@@ -198,10 +207,12 @@ class SessionController:
 
         if state == "open" and current.door_opened_at is None:
             current.door_opened_at = utc_now()
+            self._vision_counts_at_open = self._vision_counts()
             self._send_device_event(DeviceEventType.DOOR_OPENED, current.session_id)
 
         if state == "closed":
             current.door_closed_at = utc_now()
+            self._schedule_vision_stop()
             self._send_device_event(DeviceEventType.DOOR_CLOSED, current.session_id)
 
     def _handle_lock(self, state: str) -> None:
@@ -239,7 +250,7 @@ class SessionController:
         self._hardware.mark_event("status_sync")
 
     def _apply_weight_detection(self, detection: WeightDetection) -> None:
-        logger.info("Weight detection | %s", detection.to_dict())
+        logger.info("Weight detection | %s | vision=%s", detection.to_dict(), self._vision_summary())
 
         if not detection.is_actionable:
             self._cart.increment_uncertain()
@@ -297,7 +308,7 @@ class SessionController:
         payload = self._cart.to_finalize_payload(
             source="raspberry_pi_gateway",
             confidence=self._settings.default_confidence,
-            note=f"uncertain_events={self._cart.uncertain_events}",
+            note=self._finalize_note(),
         )
         response = self._backend.finalize_cart(
             session_id=current.session_id,
@@ -334,7 +345,49 @@ class SessionController:
         self._hardware.active_session_id = None
         self._weight_engine.reset(initial_baseline_g=self._hardware.stable_weight_g)
         self._session = None
+        self._schedule_vision_stop()
         self._push_telemetry(force_status=True, force_cart=True)
+
+    # --- Vision ----------------------------------------------------------
+
+    def _set_vision_active(self, active: bool) -> None:
+        if self._vision:
+            self._vision.set_active(active)
+            self._vision_off_at = None
+
+    def _schedule_vision_stop(self) -> None:
+        if self._vision and self._vision.is_active and self._vision_off_at is None:
+            self._vision_off_at = time.monotonic() + self._settings.vision_linger_seconds
+
+    def _maybe_stop_vision(self) -> None:
+        if self._vision_off_at is None or time.monotonic() < self._vision_off_at:
+            return
+        # A door re-opened within the linger window keeps the camera running.
+        if self._session and self._hardware.door_state == "open":
+            self._vision_off_at = None
+            return
+        self._set_vision_active(False)
+
+    def _vision_counts(self) -> dict[str, int] | None:
+        result = self._vision.latest() if self._vision else None
+        return dict(result.counts) if result else None
+
+    def _vision_summary(self) -> dict[str, object] | None:
+        counts = self._vision_counts()
+        if counts is None:
+            return None
+        summary: dict[str, object] = {"counts": counts}
+        if self._vision_counts_at_open is not None:
+            summary["removed"] = diff_counts(self._vision_counts_at_open, counts)
+        return summary
+
+    def _finalize_note(self) -> str:
+        note = f"uncertain_events={self._cart.uncertain_events}"
+        summary = self._vision_summary()
+        if summary and "removed" in summary:
+            removed = ",".join(f"{label}:{count}" for label, count in summary["removed"].items())
+            note += f";vision_removed={removed or 'none'}"
+        return note
 
     # --- Backend helpers -------------------------------------------------
 

@@ -41,13 +41,23 @@ class Settings:
     default_confidence: float
     log_level: str
 
+    vision_enabled: bool = False
+    eim_model_path: str = "models/drink_v2.eim"
+    camera_index: int = 0
+    camera_width: int = 640
+    camera_height: int = 480
+    vision_min_score: float = 0.5
+    vision_max_fps: float = 5.0
+    vision_smoothing_frames: int = 3
+    vision_linger_seconds: float = 2.0
+
 
 def load_settings(env_path: str | None = None) -> Settings:
     if env_path:
         load_dotenv(env_path)
     else:
         # .env lives in edge/pi_gateway/, one level above this package.
-        default_env = Path(__file__).resolve().parent.parent / ".env"
+        default_env = _PROJECT_DIR / ".env"
         if default_env.exists():
             load_dotenv(default_env)
 
@@ -78,7 +88,32 @@ def load_settings(env_path: str | None = None) -> Settings:
         max_match_quantity=_get_int("MAX_MATCH_QUANTITY", 3),
         default_confidence=_get_float("DEFAULT_CONFIDENCE", 0.90),
         log_level=_get_str("LOG_LEVEL", "INFO"),
+        vision_enabled=_get_bool("VISION_ENABLED", False),
+        eim_model_path=_resolve_path(_get_str("EIM_MODEL_PATH", "models/drink_v2.eim")),
+        camera_index=_get_int("CAMERA_INDEX", 0),
+        camera_width=_get_int("CAMERA_WIDTH", 640),
+        camera_height=_get_int("CAMERA_HEIGHT", 480),
+        vision_min_score=_get_float("VISION_MIN_SCORE", 0.5),
+        vision_max_fps=_get_float("VISION_MAX_FPS", 5.0),
+        vision_smoothing_frames=_get_int("VISION_SMOOTHING_FRAMES", 3),
+        vision_linger_seconds=_get_float("VISION_LINGER_SECONDS", 2.0),
     )
+
+
+# Relative paths in .env are resolved against edge/pi_gateway/, where .env lives.
+_PROJECT_DIR = Path(__file__).resolve().parent.parent
+
+
+def _resolve_path(value: str) -> str:
+    path = Path(value).expanduser()
+    return str(path if path.is_absolute() else _PROJECT_DIR / path)
+
+
+def _get_bool(name: str, default: bool) -> bool:
+    raw = os.getenv(name)
+    if raw is None or raw.strip() == "":
+        return default
+    return raw.strip().lower() in {"1", "true", "yes", "on"}
 
 
 def _get_str(name: str, default: str) -> str:
