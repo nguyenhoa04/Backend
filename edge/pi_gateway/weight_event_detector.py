@@ -49,6 +49,7 @@ class WeightEventDetector:
             state = self._new_state()
             state.reference_weight_g = weight_g
             state.current_stable_weight_g = weight_g
+            state.is_stable = True
             self._states[shelf_id] = state
 
     def process(self, reading: WeightReading) -> WeightEvent | None:

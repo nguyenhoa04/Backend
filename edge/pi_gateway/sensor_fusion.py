@@ -125,8 +125,10 @@ class SensorFusionEngine:
         expected_shelf = self.shelves.shelf_for_sku(product.sku)
         if expected_shelf is None:
             return self._unresolved(vision, weight, "sku_shelf_mapping_missing_or_ambiguous")
-        residual = abs(abs(weight.delta_weight_g) - product.unit_weight_grams)
-        if residual > product.tolerance_grams:
+        expected_weight = product.calibration_mean_g or product.unit_weight_grams
+        tolerance = self._weight_tolerance(product)
+        residual = abs(abs(weight.delta_weight_g) - expected_weight)
+        if residual > tolerance:
             return self._unresolved(vision, weight, "weight_not_compatible_with_vision_sku")
 
         if vision.action == EventAction.PICKUP and expected_shelf != actual_shelf:
@@ -136,7 +138,7 @@ class SensorFusionEngine:
         if vision.action == EventAction.RETURN and expected_shelf != actual_shelf:
             placement = PlacementStatus.WRONG_SHELF
 
-        score = max(0.0, 1.0 - residual / max(product.tolerance_grams, 1e-6))
+        score = max(0.0, 1.0 - residual / max(tolerance, 1e-6))
         result = FusionResult(
             event_id=self._event_id(vision, weight),
             action=vision.action,
@@ -149,7 +151,7 @@ class SensorFusionEngine:
             placement_status=placement,
             vision_confidence=vision.stable_label_confidence,
             weight_delta_g=weight.delta_weight_g,
-            expected_weight_g=product.unit_weight_grams,
+            expected_weight_g=expected_weight,
             weight_match_score=round(score, 4),
             timestamp_monotonic=max(
                 vision.timestamp_monotonic, weight.timestamp_monotonic
@@ -214,6 +216,18 @@ class SensorFusionEngine:
     def _within_window(self, left: float, right: float) -> bool:
         return abs(left - right) * 1000.0 <= self.config.fusion_time_window_ms
 
+    @staticmethod
+    def _weight_tolerance(product) -> float:
+        tolerance = product.tolerance_grams
+        if product.calibration_std_dev_g is not None:
+            tolerance = max(tolerance, product.calibration_std_dev_g * 3.0)
+        mean = product.calibration_mean_g or product.unit_weight_grams
+        if product.calibration_min_g is not None:
+            tolerance = max(tolerance, abs(mean - product.calibration_min_g))
+        if product.calibration_max_g is not None:
+            tolerance = max(tolerance, abs(product.calibration_max_g - mean))
+        return tolerance
+
     def _unresolved(
         self,
         vision: VisionCandidate | None,
@@ -248,7 +262,7 @@ class SensorFusionEngine:
             placement_status=PlacementStatus.UNKNOWN,
             vision_confidence=vision.stable_label_confidence if vision else None,
             weight_delta_g=weight.delta_weight_g if weight else None,
-            expected_weight_g=product.unit_weight_grams if product else None,
+            expected_weight_g=(product.calibration_mean_g or product.unit_weight_grams) if product else None,
             weight_match_score=None,
             timestamp_monotonic=max(
                 vision.timestamp_monotonic if vision else 0.0,
@@ -286,6 +300,7 @@ class SensorFusionEngine:
             "vision": vision.evidence if vision else None,
             "weight": {
                 "shelf_id": weight.shelf_id,
+                "direction": weight.direction.value,
                 "before_weight_g": weight.before_weight_g,
                 "after_weight_g": weight.after_weight_g,
                 "sample_count": weight.sample_count,

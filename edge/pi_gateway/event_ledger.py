@@ -22,6 +22,16 @@ class LedgerEntry:
     created_at: str
 
 
+@dataclass(frozen=True)
+class VisionStateEntry:
+    session_id: str
+    status: str
+    baseline: dict
+    current: dict
+    final: dict | None
+    updated_at: str
+
+
 class EventLedger:
     """Persistent edge source of truth for confirmed and unresolved interactions."""
 
@@ -81,6 +91,8 @@ class EventLedger:
         if status is not None:
             sql += " AND status = ?"
             params.append(status.value)
+            if status == FusionStatus.UNRESOLVED:
+                sql += " AND resolved_by_event_id IS NULL"
         sql += " ORDER BY sequence_no ASC"
         with self._connect() as connection:
             rows = connection.execute(sql, params).fetchall()
@@ -125,15 +137,85 @@ class EventLedger:
             )
             connection.commit()
 
+    def mark_unresolved_resolved(self, event_id: str, resolution_event_id: str) -> None:
+        with self._connect() as connection:
+            connection.execute(
+                """
+                UPDATE fusion_event_ledger
+                SET resolved_by_event_id = ?, updated_at = ?
+                WHERE event_id = ? AND status = 'UNRESOLVED'
+                  AND resolved_by_event_id IS NULL
+                """,
+                (resolution_event_id, _utc_now_iso(), event_id),
+            )
+            connection.commit()
+
     def count(self, *, status: FusionStatus | None = None) -> int:
         sql = "SELECT COUNT(*) AS count FROM fusion_event_ledger"
         params: tuple[object, ...] = ()
         if status is not None:
             sql += " WHERE status = ?"
             params = (status.value,)
+            if status == FusionStatus.UNRESOLVED:
+                sql += " AND resolved_by_event_id IS NULL"
         with self._connect() as connection:
             row = connection.execute(sql, params).fetchone()
         return int(row["count"])
+
+    def save_vision_state(
+        self,
+        session_id: str,
+        *,
+        status: str,
+        baseline: dict,
+        current: dict,
+        final: dict | None = None,
+    ) -> None:
+        now = _utc_now_iso()
+        with self._connect() as connection:
+            connection.execute(
+                """
+                INSERT INTO session_vision_state (
+                    session_id, status, baseline_json, current_json,
+                    final_json, created_at, updated_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(session_id) DO UPDATE SET
+                    status = excluded.status,
+                    baseline_json = excluded.baseline_json,
+                    current_json = excluded.current_json,
+                    final_json = excluded.final_json,
+                    updated_at = excluded.updated_at
+                """,
+                (
+                    session_id,
+                    status,
+                    json.dumps(baseline, sort_keys=True, separators=(",", ":")),
+                    json.dumps(current, sort_keys=True, separators=(",", ":")),
+                    json.dumps(final, sort_keys=True, separators=(",", ":"))
+                    if final is not None
+                    else None,
+                    now,
+                    now,
+                ),
+            )
+            connection.commit()
+
+    def load_vision_state(self, session_id: str) -> VisionStateEntry | None:
+        with self._connect() as connection:
+            row = connection.execute(
+                "SELECT * FROM session_vision_state WHERE session_id = ?",
+                (session_id,),
+            ).fetchone()
+        if row is None:
+            return None
+        return VisionStateEntry(
+            session_id=row["session_id"],
+            status=row["status"],
+            baseline=json.loads(row["baseline_json"]),
+            current=json.loads(row["current_json"]),
+            final=json.loads(row["final_json"]) if row["final_json"] else None,
+            updated_at=row["updated_at"],
+        )
 
     def _init_db(self) -> None:
         with self._connect() as connection:
@@ -163,11 +245,34 @@ class EventLedger:
                 )
                 """
             )
+            columns = {
+                row["name"]
+                for row in connection.execute(
+                    "PRAGMA table_info(fusion_event_ledger)"
+                ).fetchall()
+            }
+            if "resolved_by_event_id" not in columns:
+                connection.execute(
+                    "ALTER TABLE fusion_event_ledger ADD COLUMN resolved_by_event_id TEXT"
+                )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS ix_fusion_ledger_session ON fusion_event_ledger(session_id, sequence_no)"
             )
             connection.execute(
                 "CREATE INDEX IF NOT EXISTS ix_fusion_ledger_sync ON fusion_event_ledger(sync_status, sequence_no)"
+            )
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS session_vision_state (
+                    session_id TEXT PRIMARY KEY,
+                    status TEXT NOT NULL,
+                    baseline_json TEXT NOT NULL,
+                    current_json TEXT NOT NULL,
+                    final_json TEXT,
+                    created_at TEXT NOT NULL,
+                    updated_at TEXT NOT NULL
+                )
+                """
             )
             connection.commit()
 

@@ -27,6 +27,15 @@ class CartInventoryService:
         catalog = self._catalog_by_sku(cabinet_id)
         if not catalog:
             # Compatibility for old test/demo cabinets that have no catalog yet.
+            if any(
+                item.name is None
+                or item.unit_price is None
+                or item.unit_weight_grams is None
+                for item in payload.items
+            ):
+                raise BusinessValidationError(
+                    "SKU-only temp cart requires backend cabinet inventory metadata."
+                )
             return payload
 
         resolved: list[TempCartTelemetryItem] = []
@@ -61,6 +70,10 @@ class CartInventoryService:
     ) -> FinalizeCartRequest:
         catalog = self._catalog_by_sku(cabinet_id)
         if not catalog:
+            if any(item.name is None or item.unit_price is None for item in payload.items):
+                raise BusinessValidationError(
+                    "SKU-only finalization requires backend cabinet inventory metadata."
+                )
             return payload
 
         resolved: list[FinalizeCartItem] = []

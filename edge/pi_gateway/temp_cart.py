@@ -37,6 +37,9 @@ class TempCart:
     def increment_uncertain(self) -> None:
         self._uncertain_events += 1
 
+    def decrement_uncertain(self) -> None:
+        self._uncertain_events = max(0, self._uncertain_events - 1)
+
     def add_item(self, product: ProductCatalogItem, quantity: int = 1) -> None:
         if quantity <= 0:
             return

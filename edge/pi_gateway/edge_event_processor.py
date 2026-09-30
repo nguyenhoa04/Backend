@@ -100,6 +100,14 @@ class EdgeEventProcessor:
     def expire(self, now_monotonic: float | None = None) -> list[FusionResult]:
         return self._commit(self._fusion.expire(now_monotonic or time.monotonic()))
 
+    def commit_reconciliation(self, results: list[FusionResult]) -> list[FusionResult]:
+        return self._commit(results)
+
+    def session_results(self) -> list[FusionResult]:
+        if self._session_id is None:
+            return []
+        return [entry.result for entry in self._ledger.list_session(self._session_id)]
+
     def _commit(self, results: list[FusionResult]) -> list[FusionResult]:
         session_id = self._session_id
         if session_id is None:
@@ -117,6 +125,12 @@ class EdgeEventProcessor:
                 continue
 
             self.metrics.confirmed_events += 1
+            resolved_event_id = result.evidence.get("resolves_unresolved_event_id")
+            if resolved_event_id:
+                self._ledger.mark_unresolved_resolved(
+                    str(resolved_event_id), result.event_id
+                )
+                self._cart.decrement_uncertain()
             if result.placement_status.value == "WRONG_SHELF":
                 self.metrics.wrong_shelf_events += 1
             applied = self._reducer.apply_event(self._cart, result)

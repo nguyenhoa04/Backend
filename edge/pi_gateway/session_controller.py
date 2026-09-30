@@ -8,9 +8,11 @@ from backend_client import BackendClient
 from config import Settings
 from edge_event_processor import EdgeEventProcessor
 from esp32_bridge import Esp32Bridge
+from final_reconciliation import FinalInventoryReconciler
 from models import HardwareStatus, SessionContext, UartMessage, WeightReading
 from product_catalog import ProductCatalog
 from session_context import SessionContextStore
+from shelf_vision import ShelfVisionCoordinator
 from shelf_config import normalize_shelf_id
 from telemetry_service import TelemetryService
 from temp_cart import TempCart
@@ -34,6 +36,8 @@ class SessionController:
         edge_event_processor: EdgeEventProcessor | None = None,
         weight_event_detector: WeightEventDetector | None = None,
         vision_candidate_store: VisionCandidateStore | None = None,
+        shelf_vision: ShelfVisionCoordinator | None = None,
+        final_reconciler: FinalInventoryReconciler | None = None,
     ) -> None:
         self._settings = settings
         self._bridge = bridge
@@ -42,6 +46,8 @@ class SessionController:
         self._edge_event_processor = edge_event_processor
         self._weight_event_detector = weight_event_detector
         self._vision_candidate_store = vision_candidate_store
+        self._shelf_vision = shelf_vision
+        self._final_reconciler = final_reconciler
         self._telemetry = TelemetryService(settings, backend)
         self._cart = TempCart()
         self._sessions = SessionContextStore()
@@ -62,6 +68,9 @@ class SessionController:
         self._latest_shelf_weights: dict[str, float] = {}
         self._last_shelf_sample_monotonic: dict[str, float] = {}
         self._finalize_review_logged_for: str | None = None
+        self._pending_baseline_unlock: tuple[SessionContext, dict] | None = None
+        self._baseline_retry_at = 0.0
+        self._door_closed_event_sent_for: str | None = None
 
     @property
     def hardware_status(self) -> HardwareStatus:
@@ -103,6 +112,9 @@ class SessionController:
             self._hardware.cabinet_id = recovered.cabinet_id
             self._restore_or_clear_cart(recovered.session_id)
             self._reset_weight_state()
+            shelf_vision = getattr(self, "_shelf_vision", None)
+            if shelf_vision is not None:
+                shelf_vision.start_session(recovered.session_id)
             if (
                 recovered.status == "pending_checkout"
                 and recovered.door_closed_at is None
@@ -111,6 +123,8 @@ class SessionController:
                 # recovery response does not currently include closed_at, so
                 # start the local finalization delay from recovery time.
                 recovered.door_closed_at = utc_now()
+            if recovered.status == "pending_checkout":
+                self._door_closed_event_sent_for = recovered.session_id
             logger.warning(
                 "Recovered active backend session after gateway restart | session=%s | status=%s",
                 recovered.session_id,
@@ -138,21 +152,7 @@ class SessionController:
         self._hardware.cabinet_id = session.cabinet_id
         self._restore_or_clear_cart(session.session_id)
         self._reset_weight_state()
-
-        if self._bridge.send_command("UNLOCK"):
-            self._hardware.lock_state = "unlocking"
-            self._send_device_event(
-                event_type="unlock_sent",
-                session_id=session.session_id,
-                payload_json={"qr_token": qr_token},
-            )
-        else:
-            self._hardware.lock_state = "failed"
-            self._send_device_event(
-                event_type="unlock_failed",
-                session_id=session.session_id,
-                payload_json={"reason": "serial_unavailable"},
-            )
+        self._prepare_unlock(session, {"qr_token": qr_token})
 
         self._hardware.mark_event("session_started")
         self._telemetry.push_if_needed(
@@ -175,6 +175,12 @@ class SessionController:
         if not self.session:
             logger.warning("No active session for manual unlock")
             return False
+        shelf_vision = getattr(self, "_shelf_vision", None)
+        if shelf_vision is not None:
+            state = shelf_vision.state
+            if state is None or not state.baseline_valid:
+                logger.warning("Unlock blocked until a valid two-shelf baseline exists")
+                return False
         return self._bridge.send_command("UNLOCK")
 
     def _check_pending_unlock(self) -> None:
@@ -233,21 +239,7 @@ class SessionController:
         self._hardware.cabinet_id = session.cabinet_id
         self._restore_or_clear_cart(session.session_id)
         self._reset_weight_state()
-
-        if self._bridge.send_command("UNLOCK"):
-            self._hardware.lock_state = "unlocking"
-            self._send_device_event(
-                event_type="unlock_sent",
-                session_id=session.session_id,
-                payload_json={"source": "static_qr"},
-            )
-        else:
-            self._hardware.lock_state = "failed"
-            self._send_device_event(
-                event_type="unlock_failed",
-                session_id=session.session_id,
-                payload_json={"reason": "serial_unavailable", "source": "static_qr"},
-            )
+        self._prepare_unlock(session, {"source": "static_qr"})
 
         self._hardware.mark_event("session_started_static_qr")
         self._telemetry.push_if_needed(
@@ -269,8 +261,12 @@ class SessionController:
                 self._handle_uart_message(message)
 
         self._resample_quiet_weight()
+        self._advance_vision_workflow()
         self._drain_vision_candidates()
-        if self._edge_event_processor is not None:
+        if self._edge_event_processor is not None and not (
+            getattr(self, "_shelf_vision", None) is not None
+            and self._shelf_vision.has_pending_interactions
+        ):
             committed = self._edge_event_processor.expire(time.monotonic())
             if committed:
                 self._push_cart_after_fusion()
@@ -289,22 +285,25 @@ class SessionController:
             logger.warning("No active session to finalize")
             return
         if current.door_closed_at is None:
-            sent = self._send_device_event(
-                "door_closed",
-                current.session_id,
-                payload_json=self._door_closed_payload(
-                    forced=True,
-                    source="gateway_console",
-                ),
-            )
-            if not sent:
-                logger.warning(
-                    "Cannot force finalize because door_closed could not be queued | session=%s",
-                    current.session_id,
-                )
-                return
             current.door_closed_at = utc_now()
+            if getattr(self, "_shelf_vision", None) is None:
+                sent = self._send_device_event(
+                    "door_closed",
+                    current.session_id,
+                    payload_json=self._door_closed_payload(
+                        forced=True,
+                        source="gateway_console",
+                    ),
+                )
+                if not sent:
+                    logger.warning(
+                        "Cannot force finalize because door_closed could not be queued | session=%s",
+                        current.session_id,
+                    )
+                    return
+                self._door_closed_event_sent_for = current.session_id
         current.next_finalize_attempt_at = 0.0
+        self._advance_vision_workflow()
         self._maybe_finalize_session(force=True)
 
     def _handle_uart_message(self, message: UartMessage) -> None:
@@ -398,6 +397,9 @@ class SessionController:
                 self._hardware.stable_weight_g = self._weight_event_detector.stable_weight(shelf_id)
                 self._hardware.is_weight_stable = self._weight_event_detector.is_stable(shelf_id)
             if event is not None:
+                shelf_vision = getattr(self, "_shelf_vision", None)
+                if shelf_vision is not None and self.session is not None:
+                    shelf_vision.submit_weight_event(event)
                 committed = self._edge_event_processor.handle_weight(event)
                 if committed:
                     self._push_cart_after_fusion()
@@ -465,11 +467,20 @@ class SessionController:
 
         if state == "closed":
             current.door_closed_at = utc_now()
-            self._send_device_event(
-                "door_closed",
-                current.session_id,
-                payload_json=self._door_closed_payload(),
-            )
+            # With shelf vision enabled, the backend-facing close event must be
+            # emitted only after final inventory reconciliation. Sending it
+            # early could make an apparently empty session complete before the
+            # final camera evidence corrects the cart.
+            shelf_vision = getattr(self, "_shelf_vision", None)
+            if shelf_vision is not None:
+                shelf_vision.mark_door_closed()
+            else:
+                if self._send_device_event(
+                    "door_closed",
+                    current.session_id,
+                    payload_json=self._door_closed_payload(),
+                ):
+                    self._door_closed_event_sent_for = current.session_id
 
     def _handle_lock(self, state: str) -> None:
         normalized = "unlocked" if state == "opened" else state
@@ -491,11 +502,17 @@ class SessionController:
         ):
             logger.info("Lock re-locked after unlock; treating as door closed and triggering finalize")
             current.door_closed_at = utc_now()
-            self._send_device_event(
-                "door_closed",
-                current.session_id,
-                payload_json=self._door_closed_payload(source="legacy_lock_fallback"),
-            )
+            shelf_vision = getattr(self, "_shelf_vision", None)
+            if shelf_vision is not None:
+                shelf_vision.mark_door_closed()
+            else:
+                sent = self._send_device_event(
+                    "door_closed",
+                    current.session_id,
+                    payload_json=self._door_closed_payload(source="legacy_lock_fallback"),
+                )
+                if sent:
+                    self._door_closed_event_sent_for = current.session_id
 
     def _apply_status_payload(self, payload: dict[str, str]) -> None:
         if "door" in payload:
@@ -524,6 +541,18 @@ class SessionController:
                 return
             closed_age = utc_now() - current.door_closed_at
             if closed_age.total_seconds() < self._settings.session_finalize_delay_seconds:
+                return
+
+        shelf_vision = getattr(self, "_shelf_vision", None)
+        if shelf_vision is not None:
+            state = shelf_vision.state
+            if state is None or state.status != "reconciled":
+                self._hardware.sync_state = "final_vision_pending"
+                self._hardware.sync_message = "waiting for stable two-shelf final reconciliation"
+                return
+            if getattr(self, "_door_closed_event_sent_for", None) != current.session_id:
+                self._hardware.sync_state = "final_vision_pending"
+                self._hardware.sync_message = "waiting to persist reconciled door-close event"
                 return
 
         if (
@@ -619,9 +648,13 @@ class SessionController:
         self._cart.clear()
         if self._edge_event_processor is not None:
             self._edge_event_processor.end_session()
+        shelf_vision = getattr(self, "_shelf_vision", None)
+        if shelf_vision is not None:
+            shelf_vision.end_session()
         self._hardware.active_session_id = None
         self._sessions.clear()
         self._finalize_review_logged_for = None
+        self._door_closed_event_sent_for = None
         self._telemetry.push_if_needed(
             hardware_status=self._hardware,
             session=None,
@@ -629,6 +662,153 @@ class SessionController:
             force_status=True,
             force_cart=True,
         )
+
+    def _prepare_unlock(self, session: SessionContext, payload: dict) -> None:
+        if getattr(self, "_shelf_vision", None) is None:
+            self._send_unlock(session, payload)
+            return
+        restored = self._shelf_vision.start_session(session.session_id)
+        if restored:
+            self._send_unlock(session, {**payload, "baseline": "recovered"})
+            return
+        self._pending_baseline_unlock = (session, payload)
+        self._hardware.lock_state = "baseline_pending"
+        self._hardware.sync_state = "baseline_pending"
+        self._hardware.sync_message = "waiting for stable shelves and baseline inventory"
+        self._advance_vision_workflow()
+
+    def _send_unlock(self, session: SessionContext, payload: dict) -> bool:
+        if self._bridge.send_command("UNLOCK"):
+            self._hardware.lock_state = "unlocking"
+            self._hardware.sync_state = "idle"
+            self._hardware.sync_message = None
+            self._send_device_event(
+                event_type="unlock_sent",
+                session_id=session.session_id,
+                payload_json=payload,
+            )
+            return True
+        self._hardware.lock_state = "failed"
+        self._send_device_event(
+            event_type="unlock_failed",
+            session_id=session.session_id,
+            payload_json={**payload, "reason": "serial_unavailable"},
+        )
+        return False
+
+    def _all_shelves_stable(self) -> bool:
+        if getattr(self, "_shelf_vision", None) is None:
+            return True
+        detector = self._weight_event_detector
+        state = self._shelf_vision.state
+        if detector is None or state is None:
+            return False
+        return all(
+            detector.is_stable(shelf_id)
+            for shelf_id in self._shelf_vision_shelf_ids()
+        )
+
+    def _shelf_vision_shelf_ids(self) -> tuple[str, ...]:
+        shelf_vision = getattr(self, "_shelf_vision", None)
+        state = shelf_vision.state if shelf_vision else None
+        if state and state.baseline:
+            return tuple(state.baseline)
+        return tuple(getattr(self._settings, "vision_shelf_ids", ("shelf_1", "shelf_2")))
+
+    def _advance_vision_workflow(self) -> None:
+        vision = getattr(self, "_shelf_vision", None)
+        if vision is None:
+            return
+
+        pending_unlock = self._pending_baseline_unlock
+        if pending_unlock is not None:
+            now = time.monotonic()
+            if self._all_shelves_stable() and now >= self._baseline_retry_at:
+                vision.request_baseline()
+            baseline_result = vision.poll_baseline()
+            if baseline_result is True:
+                session, payload = pending_unlock
+                self._pending_baseline_unlock = None
+                self._send_unlock(session, {**payload, "baseline": "captured"})
+            elif baseline_result is False:
+                self._hardware.sync_state = "baseline_invalid"
+                self._hardware.sync_message = "unlock blocked: invalid two-shelf baseline"
+                self._baseline_retry_at = now + 1.0
+
+        if self._edge_event_processor is not None:
+            changed = False
+            for candidate in vision.poll_interactions():
+                if self._edge_event_processor.handle_vision(candidate):
+                    changed = True
+            if changed:
+                self._push_cart_after_fusion()
+
+        current = self.session
+        state = vision.state
+        if (
+            current is not None
+            and current.door_closed_at is None
+            and state is not None
+            and state.status
+            in {"door_closed", "final_pending", "final_ready", "final_invalid", "reconciled"}
+        ):
+            # The locally persisted vision phase survives a restart even when
+            # the reconciled backend door-close event had not yet been queued.
+            current.door_closed_at = utc_now()
+        if (
+            current is None
+            or current.door_closed_at is None
+            or state is None
+            or not state.baseline_valid
+            or vision.has_pending_interactions
+            or not self._all_shelves_stable()
+        ):
+            return
+        if state.status in {"active", "door_closed"}:
+            vision.request_final_inventory()
+            return
+        if state.status == "reconciled":
+            self._send_reconciled_door_closed(current)
+            return
+        if state.status == "final_pending":
+            final_inventory = vision.poll_final_inventory()
+            if final_inventory is None:
+                return
+        elif state.status in {"final_ready", "final_invalid"}:
+            # Recovery may resume in this narrow durable state if the Pi
+            # restarted after saving final frames but before ledger commit.
+            final_inventory = state.final
+        else:
+            return
+        if self._edge_event_processor is None or self._final_reconciler is None:
+            return
+        # Flush any weight evidence that did not receive a usable burst result
+        # before comparing the immutable ledger to the final shelf counts.
+        self._edge_event_processor.expire(time.monotonic() + self._settings.fusion_time_window_ms / 1000.0 + 0.001)
+        results = self._final_reconciler.reconcile(
+            session_id=current.session_id,
+            baseline=state.baseline,
+            final=final_inventory,
+            ledger_results=self._edge_event_processor.session_results(),
+        )
+        if self._edge_event_processor.commit_reconciliation(results):
+            self._push_cart_after_fusion()
+        vision.mark_reconciled()
+        self._send_reconciled_door_closed(current)
+
+    def _send_reconciled_door_closed(self, current: SessionContext) -> bool:
+        if getattr(self, "_door_closed_event_sent_for", None) == current.session_id:
+            return True
+        sent = self._send_device_event(
+            "door_closed",
+            current.session_id,
+            payload_json=self._door_closed_payload(source="final_reconciliation"),
+            correlation_id=f"door_closed:{current.session_id}:final_reconciliation",
+            idempotency_key=f"door-closed-final:{current.session_id}",
+        )
+        if sent:
+            self._door_closed_event_sent_for = current.session_id
+        return sent
 
     def _restore_or_clear_cart(self, session_id: str) -> None:
         edge_processor = getattr(self, "_edge_event_processor", None)
@@ -640,7 +820,16 @@ class SessionController:
     def _reset_weight_state(self) -> None:
         detector = getattr(self, "_weight_event_detector", None)
         if detector is not None:
-            detector.reset(dict(getattr(self, "_latest_shelf_weights", {})))
+            # Preserve only plateaus that the detector had already proven
+            # stable. A single cached UART reading must never satisfy the
+            # before-unlock two-shelf stability gate.
+            stable_weights: dict[str, float] = {}
+            for shelf_id in getattr(self, "_latest_shelf_weights", {}):
+                if detector.is_stable(shelf_id):
+                    weight_g = detector.stable_weight(shelf_id)
+                    if weight_g is not None:
+                        stable_weights[shelf_id] = weight_g
+            detector.reset(stable_weights)
 
     def _drain_vision_candidates(self) -> None:
         if self._vision_candidate_store is None or self._edge_event_processor is None:
@@ -694,10 +883,20 @@ class SessionController:
         event_type: str,
         session_id: str | None,
         payload_json: dict | None = None,
+        *,
+        correlation_id: str | None = None,
+        idempotency_key: str | None = None,
+        event_id: str | None = None,
     ) -> bool:
-        return self._backend.send_device_event(
-            event_type=event_type,
-            session_id=session_id,
-            payload_json=payload_json,
-            correlation_id=f"{event_type}:{session_id or 'cabinet'}:{int(time.time() * 1000)}",
-        )
+        request = {
+            "event_type": event_type,
+            "session_id": session_id,
+            "payload_json": payload_json,
+            "correlation_id": correlation_id
+            or f"{event_type}:{session_id or 'cabinet'}:{int(time.time() * 1000)}",
+        }
+        if idempotency_key is not None:
+            request["idempotency_key"] = idempotency_key
+        if event_id is not None:
+            request["event_id"] = event_id
+        return self._backend.send_device_event(**request)

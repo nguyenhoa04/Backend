@@ -3,21 +3,24 @@
 > Canonical technical description of the current sensor-fusion runtime. The
 > implementation in `edge/pi_gateway/`, backend services, migrations and Flutter
 > client remains authoritative if this document falls behind.
+> See `docs/two-shelf-vision-architecture.md` for the final camera scheduling,
+> session baseline, and door-close reconciliation design.
 
 ## Runtime architecture
 
 ```text
-Logitech C270 -> FrameGrabber -> LatestFrameBuffer -> Edge Impulse (.eim)
-                                                    -> all valid boxes
-                                                    -> ProductMotionTracker
-                                                    -> VisionCandidate ------+
-                                                                            |
-ESP32/HX711 -> UART WeightReading -> WeightEventDetector -> WeightEvent -----+
+Pi Camera V2 -> Picamera2FrameSource -> LatestFrameBuffer --+
+                                                            +-> one queued persistent
+Logitech C270 -> UsbCameraFrameSource -> LatestFrameBuffer --+   Edge Impulse worker
+                                                                -> voted shelf inventory
+                                                                -> VisionCandidate ------+
+                                                                                          |
+ESP32/HX711 x2 -> UART -> WeightEventDetector -> shelf WeightEvent -----------------------+
                                                                             |
 ProductCatalog + ShelfConfiguration ----------------------------------------+
                                                                             v
                                                                   SensorFusionEngine
-                                                               CONFIRMED | UNRESOLVED
+                                                    CONFIRMED | WRONG_SHELF | UNRESOLVED
                                                                             |
                                                                     SQLite EventLedger
                                                                             |
@@ -32,11 +35,11 @@ ProductCatalog + ShelfConfiguration ----------------------------------------+
                                                                         Flutter UI
 ```
 
-Camera capture, inference, UART processing, and backend delivery run independently.
-`LatestFrameBuffer` is a one-slot buffer: inference always takes the newest frame and
-never builds an unbounded backlog. Every captured frame has a monotonic timestamp and
-sequence number. Backend HTTP delivery runs in `BackendEventSync`; loss of network does
-not stop camera capture, inference, or UART processing.
+Camera capture, queued inference, UART processing, and backend delivery run
+independently. Each `LatestFrameBuffer` is a one-slot buffer. The `.eim` is loaded once
+and both shelves serialize baseline, event-burst, and final-inventory work through the
+same inference thread. Backend HTTP delivery runs in `BackendEventSync`; loss of network
+does not stop camera capture, inference, or UART processing.
 
 Raw detections, object disappearance, and raw HX711 samples never mutate the cart.
 Only a `CONFIRMED` `FusionResult` is reduced into `TempCart`. `UNRESOLVED` results are

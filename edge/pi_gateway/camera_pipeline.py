@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
@@ -61,13 +62,40 @@ class LatestFrameBuffer:
             self._closed = True
             self._condition.notify_all()
 
+    @property
+    def latest_sequence(self) -> int:
+        with self._condition:
+            return self._latest.frame_seq if self._latest is not None else 0
 
-class FrameGrabber:
-    """Continuously captures C270 frames into a LatestFrameBuffer."""
 
-    def __init__(self, camera_device: int, buffer: LatestFrameBuffer) -> None:
-        self._camera_device = camera_device
-        self._buffer = buffer
+class FrameSource(ABC):
+    """Background camera capture contract backed by a latest-frame buffer."""
+
+    def __init__(self, shelf_id: str, buffer: LatestFrameBuffer | None = None) -> None:
+        self.shelf_id = shelf_id
+        self.buffer = buffer or LatestFrameBuffer()
+
+    @abstractmethod
+    def start(self) -> None: ...
+
+    @abstractmethod
+    def stop(self) -> None: ...
+
+
+class UsbCameraFrameSource(FrameSource):
+    """Continuously captures a USB/V4L2 camera without retaining old frames."""
+
+    def __init__(
+        self,
+        camera_source: int | str,
+        buffer: LatestFrameBuffer | None = None,
+        *,
+        shelf_id: str = "shelf_2",
+        convert_to_rgb: bool = True,
+    ) -> None:
+        super().__init__(shelf_id, buffer)
+        self._camera_device = camera_source
+        self._convert_to_rgb = convert_to_rgb
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._capture: Any = None
@@ -85,7 +113,7 @@ class FrameGrabber:
 
         if self._thread and self._thread.is_alive():
             return
-        capture = cv2.VideoCapture(self._camera_device)
+        capture = cv2.VideoCapture(self._camera_device, cv2.CAP_V4L2)
         capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         if not capture.isOpened():
             capture.release()
@@ -105,7 +133,7 @@ class FrameGrabber:
         capture = self._capture
         if capture is not None:
             capture.release()
-        self._buffer.close()
+        self.buffer.close()
         if self._thread:
             self._thread.join(timeout=2.0)
         self._capture = None
@@ -123,10 +151,130 @@ class FrameGrabber:
                 continue
             self._sequence += 1
             self._captured_count += 1
-            self._buffer.publish(
+            # Edge Impulse image runners expect RGB arrays.
+            rgb_image = image[:, :, ::-1] if self._convert_to_rgb else image
+            self.buffer.publish(
                 CapturedFrame(
                     frame_seq=self._sequence,
                     capture_timestamp_monotonic=captured_at,
+                    image=rgb_image,
+                )
+            )
+
+
+class Picamera2FrameSource(FrameSource):
+    """Continuously captures Raspberry Pi Camera V2 frames via Picamera2."""
+
+    def __init__(
+        self,
+        camera_id: int = 0,
+        buffer: LatestFrameBuffer | None = None,
+        *,
+        shelf_id: str = "shelf_1",
+    ) -> None:
+        super().__init__(shelf_id, buffer)
+        self._camera_id = camera_id
+        self._stop_event = threading.Event()
+        self._thread: threading.Thread | None = None
+        self._camera: Any = None
+        self._sequence = 0
+
+    def start(self) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        try:
+            from picamera2 import Picamera2
+        except ImportError as exc:
+            raise RuntimeError("Picamera2 is required for the shelf_1 CSI camera") from exc
+        camera = Picamera2(self._camera_id)
+        camera.configure(camera.create_video_configuration(main={"format": "RGB888"}))
+        camera.start()
+        self._camera = camera
+        self._stop_event.clear()
+        self._thread = threading.Thread(
+            target=self._capture_loop,
+            name=f"{self.shelf_id}-picamera2-capture",
+            daemon=True,
+        )
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        if self._thread:
+            self._thread.join(timeout=2.0)
+        camera = self._camera
+        if camera is not None:
+            camera.stop()
+            camera.close()
+        self._camera = None
+        self.buffer.close()
+
+    def _capture_loop(self) -> None:
+        while not self._stop_event.is_set():
+            camera = self._camera
+            if camera is None:
+                return
+            image = camera.capture_array("main")
+            self._sequence += 1
+            self.buffer.publish(
+                CapturedFrame(
+                    frame_seq=self._sequence,
+                    capture_timestamp_monotonic=time.monotonic(),
                     image=image,
                 )
             )
+
+
+class ShelfCameraManager:
+    def __init__(self, sources: dict[str, FrameSource]) -> None:
+        self._sources = dict(sources)
+
+    @property
+    def shelf_ids(self) -> tuple[str, ...]:
+        return tuple(self._sources)
+
+    def start(self) -> None:
+        started: list[FrameSource] = []
+        try:
+            for source in self._sources.values():
+                source.start()
+                started.append(source)
+        except Exception:
+            for source in reversed(started):
+                source.stop()
+            raise
+
+    def stop(self) -> None:
+        for source in self._sources.values():
+            source.stop()
+
+    def latest_after(
+        self,
+        shelf_id: str,
+        frame_seq: int,
+        *,
+        timeout_seconds: float,
+    ) -> CapturedFrame | None:
+        source = self._sources.get(shelf_id)
+        if source is None:
+            return None
+        return source.buffer.latest_after(
+            frame_seq,
+            timeout_seconds=timeout_seconds,
+            copy_image=True,
+        )
+
+    def latest_sequence(self, shelf_id: str) -> int:
+        source = self._sources.get(shelf_id)
+        return source.buffer.latest_sequence if source is not None else 0
+
+
+# Backward-compatible name used by the legacy VisionRunner and its tests.
+class FrameGrabber(UsbCameraFrameSource):
+    def __init__(self, camera_device: int, buffer: LatestFrameBuffer) -> None:
+        super().__init__(
+            camera_device,
+            buffer,
+            shelf_id="legacy_camera",
+            convert_to_rgb=False,
+        )

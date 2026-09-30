@@ -13,9 +13,13 @@ from app.schemas.order import OrderResponse
 class FinalizeCartItem(BaseModel):
     product_id: UUID | None = None
     sku: str = Field(min_length=1, max_length=100)
-    name: str = Field(min_length=1, max_length=255)
+    # The gateway may submit SKU + quantity only. Catalog-backed finalization
+    # always replaces these compatibility fields with backend product data.
+    name: str | None = Field(default=None, min_length=1, max_length=255)
     quantity: int = Field(gt=0)
-    unit_price: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    unit_price: Decimal | None = Field(
+        default=None, ge=0, max_digits=12, decimal_places=2
+    )
 
 
 class FinalizeCartRequest(BaseModel):

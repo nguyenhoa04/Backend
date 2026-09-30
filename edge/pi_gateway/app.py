@@ -8,18 +8,21 @@ from pathlib import Path
 
 from backend_client import BackendClient
 from backend_event_sync import BackendEventSync
+from camera_pipeline import Picamera2FrameSource, ShelfCameraManager, UsbCameraFrameSource
 from config import load_settings
 from edge_event_processor import EdgeEventProcessor
 from esp32_bridge import Esp32Bridge
 from event_ledger import EventLedger
+from final_reconciliation import FinalInventoryReconciler
+from inference_scheduler import EdgeImpulseInferenceEngine, InferenceWorker
 from product_catalog import load_default_catalog
-from product_motion_tracker import MotionTrackerConfig, ProductMotionTracker
 from sensor_fusion import SensorFusionConfig, SensorFusionEngine
 from session_controller import SessionController
 from shelf_config import ShelfConfiguration, load_default_shelf_configuration
+from shelf_vision import ShelfVisionCoordinator
 from temp_cart import TempCartReducer
 from utils import setup_logging
-from vision_runner import AiObservationStore, VisionCandidateStore, VisionRunner
+from vision_runner import VisionCandidateStore
 from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 
 
@@ -43,10 +46,14 @@ def main() -> None:
         else load_default_shelf_configuration()
     )
     catalog = load_default_catalog(shelf_configuration)
-    vision_runner: VisionRunner | None = None
     vision_candidates = VisionCandidateStore()
     edge_processor: EdgeEventProcessor | None = None
     weight_event_detector: WeightEventDetector | None = None
+    ledger: EventLedger | None = None
+    camera_manager: ShelfCameraManager | None = None
+    inference_worker: InferenceWorker | None = None
+    shelf_vision: ShelfVisionCoordinator | None = None
+    final_reconciler: FinalInventoryReconciler | None = None
 
     if settings.sensor_fusion_enabled:
         ledger = EventLedger(settings.event_ledger_db_path)
@@ -81,38 +88,45 @@ def main() -> None:
 
     if settings.ai_fusion_enabled:
         if not settings.ai_model_path:
-            raise RuntimeError("AI_FUSION_ENABLED=true requires AI_MODEL_PATH")
+            raise RuntimeError("AI_FUSION_ENABLED=true requires EIM_MODEL_PATH")
         model_path = Path(settings.ai_model_path).expanduser()
         if not model_path.is_file():
             raise RuntimeError(f"AI model file not found: {model_path}")
 
-        observations = AiObservationStore()
-        motion_tracker: ProductMotionTracker | None = None
-        if settings.ai_tracking_enabled:
-            if not settings.ai_roi_config_path:
-                raise RuntimeError(
-                    "AI_TRACKING_ENABLED=true requires AI_ROI_CONFIG_PATH"
-                )
-            roi_path = Path(settings.ai_roi_config_path).expanduser()
-            if not roi_path.is_file():
-                raise RuntimeError(f"AI ROI config file not found: {roi_path}")
-            motion_tracker = ProductMotionTracker(
-                MotionTrackerConfig.from_json_file(str(roi_path))
-            )
-        vision_runner = VisionRunner(
-            model_path=str(model_path),
-            camera_device=settings.ai_camera_device,
-            confidence_threshold=settings.ai_confidence_threshold,
-            stable_frames=settings.ai_stable_frames,
-            store=observations,
-            preview_enabled=settings.ai_preview_enabled,
-            preview_host=settings.ai_preview_host,
-            preview_port=settings.ai_preview_port,
-            motion_tracker=motion_tracker,
-            candidate_store=vision_candidates,
-            latest_frame_capture_enabled=settings.ai_latest_frame_capture_enabled,
-            motion_shadow_mode=settings.ai_tracking_shadow_mode,
+        if ledger is None or edge_processor is None:
+            raise RuntimeError("Two-shelf vision requires SENSOR_FUSION_ENABLED=true")
+        if settings.shelf_1_camera_type.lower() not in {"picamera2", "pi", "csi"}:
+            raise RuntimeError("SHELF_1_CAMERA_TYPE must be picamera2")
+        if settings.shelf_2_camera_type.lower() not in {"usb", "opencv", "v4l2"}:
+            raise RuntimeError("SHELF_2_CAMERA_TYPE must be usb")
+        camera_manager = ShelfCameraManager(
+            {
+                "shelf_1": Picamera2FrameSource(
+                    settings.shelf_1_camera_id, shelf_id="shelf_1"
+                ),
+                "shelf_2": UsbCameraFrameSource(
+                    settings.shelf_2_camera_source, shelf_id="shelf_2"
+                ),
+            }
         )
+        inference_worker = InferenceWorker(
+            cameras=camera_manager,
+            catalog=catalog,
+            shelves=shelf_configuration,
+            engine_factory=lambda: EdgeImpulseInferenceEngine(
+                str(model_path), settings.ai_confidence_threshold
+            ),
+            frame_timeout_seconds=settings.vision_frame_timeout_seconds,
+        )
+        shelf_vision = ShelfVisionCoordinator(
+            worker=inference_worker,
+            ledger=ledger,
+            shelves=shelf_configuration,
+            burst_frames=settings.vision_burst_frames,
+            baseline_frames=settings.vision_baseline_frames,
+            final_frames=settings.vision_final_frames,
+        )
+        final_reconciler = FinalInventoryReconciler(catalog, shelf_configuration)
     controller = SessionController(
         settings=settings,
         bridge=bridge,
@@ -121,6 +135,8 @@ def main() -> None:
         edge_event_processor=edge_processor,
         weight_event_detector=weight_event_detector,
         vision_candidate_store=vision_candidates,
+        shelf_vision=shelf_vision,
+        final_reconciler=final_reconciler,
     )
     backend_sync = BackendEventSync(backend)
 
@@ -129,14 +145,14 @@ def main() -> None:
     input_thread.start()
 
     logger.info("Starting Raspberry Pi gateway")
-    if vision_runner:
-        vision_runner.start()
-    if settings.background_sync_enabled:
-        backend_sync.start()
-    logger.info("Type 'qr <token>' to create a session, 'status', 'unlock', 'finalize', or 'quit'")
-    controller.bootstrap()
-
     try:
+        if camera_manager and inference_worker:
+            camera_manager.start()
+            inference_worker.start()
+        if settings.background_sync_enabled:
+            backend_sync.start()
+        logger.info("Type 'qr <token>' to create a session, 'status', 'unlock', 'finalize', or 'quit'")
+        controller.bootstrap()
         running = True
         while running:
             running = _drain_commands(commands, controller)
@@ -145,8 +161,10 @@ def main() -> None:
     except KeyboardInterrupt:
         logger.info("Gateway stopped by user")
     finally:
-        if vision_runner:
-            vision_runner.stop()
+        if inference_worker:
+            inference_worker.stop()
+        if camera_manager:
+            camera_manager.stop()
         if settings.background_sync_enabled:
             backend_sync.stop()
         bridge.close()

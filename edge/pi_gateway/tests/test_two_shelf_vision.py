@@ -1,0 +1,476 @@
+from __future__ import annotations
+
+import threading
+import time
+from collections import deque
+from concurrent.futures import Future
+from types import SimpleNamespace
+
+from camera_pipeline import CapturedFrame
+from edge_event_processor import EdgeEventProcessor
+from event_ledger import EventLedger
+from final_reconciliation import FinalInventoryReconciler
+from inference_scheduler import InferenceWorker, ModelDetection
+from models import (
+    EventAction,
+    FusionStatus,
+    HardwareStatus,
+    PlacementStatus,
+    SessionContext,
+    ShelfInventory,
+    VisionCandidate,
+    WeightEvent,
+)
+from product_catalog import load_default_catalog
+from sensor_fusion import SensorFusionConfig, SensorFusionEngine
+from session_context import SessionContextStore
+from session_controller import SessionController
+from shelf_config import load_default_shelf_configuration
+from shelf_vision import ShelfVisionCoordinator, ShelfVisionState
+from temp_cart import TempCart, TempCartReducer
+
+
+SHELVES = load_default_shelf_configuration()
+CATALOG = load_default_catalog(SHELVES)
+
+
+def inventory(
+    shelf_id: str,
+    counts: dict[str, int],
+    *,
+    valid: bool = True,
+    sequence: int = 1,
+) -> ShelfInventory:
+    return ShelfInventory(
+        shelf_id=shelf_id,
+        counts=counts,
+        confidences={sku: 0.93 for sku, count in counts.items() if count > 0},
+        captured_at_monotonic=10.0,
+        frame_sequences=(sequence,),
+        valid=valid,
+        invalid_reason=None if valid else "unstable_counts",
+    )
+
+
+class StubWorker:
+    def __init__(self, responses: dict[tuple[str, str], list[ShelfInventory]]) -> None:
+        self.responses = responses
+
+    def submit(self, shelf_id: str, *, purpose: str, frame_count: int):
+        future: Future[ShelfInventory] = Future()
+        future.set_result(self.responses[(purpose, shelf_id)].pop(0))
+        return future
+
+
+def coordinator(tmp_path, responses) -> ShelfVisionCoordinator:
+    return ShelfVisionCoordinator(
+        worker=StubWorker(responses),
+        ledger=EventLedger(tmp_path / "ledger.db"),
+        shelves=SHELVES,
+        burst_frames=3,
+        baseline_frames=3,
+        final_frames=3,
+    )
+
+
+def baseline_responses(*, valid: bool = True):
+    return {
+        ("baseline", "shelf_1"): [
+            inventory("shelf_1", {"pocky_strawberry_38g": 3}, valid=valid)
+        ],
+        ("baseline", "shelf_2"): [
+            inventory("shelf_2", {"pepsi_can_330ml": 2}, valid=valid)
+        ],
+    }
+
+
+def capture_baseline(vision: ShelfVisionCoordinator) -> None:
+    vision.start_session("session-1")
+    assert vision.request_baseline()
+    assert vision.poll_baseline() is True
+
+
+def event(shelf_id: str, delta: float, event_id: str = "weight-1") -> WeightEvent:
+    return WeightEvent(
+        event_id=event_id,
+        shelf_id=shelf_id,
+        before_weight_g=500.0,
+        after_weight_g=500.0 + delta,
+        delta_weight_g=delta,
+        timestamp_monotonic=20.0,
+        sample_count=5,
+    )
+
+
+def fusion() -> SensorFusionEngine:
+    return SensorFusionEngine(
+        catalog=CATALOG,
+        shelves=SHELVES,
+        config=SensorFusionConfig(
+            fusion_time_window_ms=2500,
+            min_vision_confidence=0.75,
+        ),
+    )
+
+
+def test_baseline_inventory_capture_is_persisted(tmp_path) -> None:
+    responses = baseline_responses()
+    vision = coordinator(tmp_path, responses)
+    capture_baseline(vision)
+
+    persisted = EventLedger(tmp_path / "ledger.db").load_vision_state("session-1")
+    assert persisted is not None
+    assert persisted.status == "active"
+    assert persisted.baseline["shelf_1"]["counts"]["pocky_strawberry_38g"] == 3
+    assert persisted.baseline["shelf_2"]["counts"]["pepsi_can_330ml"] == 2
+
+
+def test_invalid_baseline_blocks_unlock(tmp_path) -> None:
+    vision = coordinator(tmp_path, baseline_responses(valid=False))
+    vision.start_session("session-1")
+    vision.request_baseline()
+    assert vision.poll_baseline() is False
+
+    unlocks: list[str] = []
+    controller = SessionController.__new__(SessionController)
+    controller._shelf_vision = vision
+    controller._sessions = SessionContextStore()
+    controller._sessions.start(
+        SessionContext("session-1", "S1", "cabinet-1", "CAB-1", None, "authorized")
+    )
+    controller._bridge = SimpleNamespace(send_command=lambda command: unlocks.append(command) or True)
+
+    assert controller.request_unlock() is False
+    assert unlocks == []
+
+
+def test_shelf_1_pickup_uses_only_shelf_1_burst(tmp_path) -> None:
+    responses = baseline_responses()
+    responses[("interaction", "shelf_1")] = [
+        inventory("shelf_1", {"pocky_strawberry_38g": 2}, sequence=4)
+    ]
+    vision = coordinator(tmp_path, responses)
+    capture_baseline(vision)
+    weight = event("shelf_1", -48.0)
+    vision.submit_weight_event(weight)
+
+    candidate = vision.poll_interactions()[0]
+    result = fusion().fuse(candidate, weight)
+    assert candidate.sku_id == "pocky_strawberry_38g"
+    assert candidate.source_shelf == "shelf_1"
+    assert result.status == FusionStatus.CONFIRMED
+
+
+def test_shelf_2_pickup_uses_only_shelf_2_burst(tmp_path) -> None:
+    responses = baseline_responses()
+    responses[("interaction", "shelf_2")] = [
+        inventory("shelf_2", {"pepsi_can_330ml": 1}, sequence=5)
+    ]
+    vision = coordinator(tmp_path, responses)
+    capture_baseline(vision)
+    weight = event("shelf_2", -345.0)
+    vision.submit_weight_event(weight)
+
+    candidate = vision.poll_interactions()[0]
+    result = fusion().fuse(candidate, weight)
+    assert candidate.sku_id == "pepsi_can_330ml"
+    assert candidate.source_shelf == "shelf_2"
+    assert result.status == FusionStatus.CONFIRMED
+
+
+def test_return_uses_positive_delta_and_count_increase(tmp_path) -> None:
+    responses = baseline_responses()
+    responses[("interaction", "shelf_1")] = [
+        inventory("shelf_1", {"pocky_strawberry_38g": 4}, sequence=6)
+    ]
+    vision = coordinator(tmp_path, responses)
+    capture_baseline(vision)
+    weight = event("shelf_1", 48.0)
+    vision.submit_weight_event(weight)
+
+    candidate = vision.poll_interactions()[0]
+    result = fusion().fuse(candidate, weight)
+    assert candidate.action == EventAction.RETURN
+    assert candidate.destination_shelf == "shelf_1"
+    assert result.status == FusionStatus.CONFIRMED
+
+
+def test_wrong_shelf_return_is_confirmed_with_placement_warning() -> None:
+    weight = event("shelf_2", 48.0)
+    candidate = VisionCandidate(
+        candidate_id="wrong-shelf-return",
+        action=EventAction.RETURN,
+        track_id=0,
+        sku_id="pocky",
+        stable_label_confidence=0.95,
+        source_shelf=None,
+        destination_shelf="shelf_2",
+        trajectory=("shelf_2",),
+        timestamp_monotonic=20.0,
+        frame_seq=1,
+    )
+    result = fusion().fuse(candidate, weight)
+    assert result.status == FusionStatus.CONFIRMED
+    assert result.placement_status == PlacementStatus.WRONG_SHELF
+
+
+def test_final_inventory_accepts_catalogued_wrong_shelf_product(tmp_path) -> None:
+    responses = baseline_responses()
+    responses[("final", "shelf_1")] = [
+        inventory("shelf_1", {"pocky_strawberry_38g": 3})
+    ]
+    responses[("final", "shelf_2")] = [
+        inventory(
+            "shelf_2",
+            {"pepsi_can_330ml": 2, "pocky_strawberry_38g": 1},
+        )
+    ]
+    vision = coordinator(tmp_path, responses)
+    capture_baseline(vision)
+    vision.mark_door_closed()
+    assert vision.request_final_inventory()
+    assert vision.poll_final_inventory() is not None
+    assert vision.state is not None
+    assert vision.state.status == "final_ready"
+
+
+def test_ai_weight_mismatch_is_unresolved() -> None:
+    weight = event("shelf_1", -190.0)
+    candidate = VisionCandidate(
+        candidate_id="mismatch",
+        action=EventAction.PICKUP,
+        track_id=0,
+        sku_id="pocky",
+        stable_label_confidence=0.95,
+        source_shelf="shelf_1",
+        destination_shelf=None,
+        trajectory=("shelf_1",),
+        timestamp_monotonic=20.0,
+        frame_seq=1,
+    )
+    assert fusion().fuse(candidate, weight).status == FusionStatus.UNRESOLVED
+
+
+class FakeCameraManager:
+    def __init__(self, frames: dict[str, list[str]]) -> None:
+        self._frames = {shelf: deque(values) for shelf, values in frames.items()}
+        self._sequence = {shelf: 0 for shelf in frames}
+
+    @property
+    def shelf_ids(self):
+        return tuple(self._frames)
+
+    def latest_sequence(self, shelf_id: str) -> int:
+        return 0
+
+    def latest_after(self, shelf_id: str, frame_seq: int, *, timeout_seconds: float):
+        if not self._frames[shelf_id]:
+            return None
+        self._sequence[shelf_id] += 1
+        return CapturedFrame(self._sequence[shelf_id], time.monotonic(), self._frames[shelf_id].popleft())
+
+
+class FakeEngine:
+    def __init__(self, predictions: dict[str, list[ModelDetection]]) -> None:
+        self.predictions = predictions
+        self.active = 0
+        self.max_active = 0
+        self.lock = threading.Lock()
+
+    def infer(self, image):
+        with self.lock:
+            self.active += 1
+            self.max_active = max(self.max_active, self.active)
+        time.sleep(0.001)
+        result = self.predictions[image]
+        with self.lock:
+            self.active -= 1
+        return result
+
+    def close(self):
+        pass
+
+
+def test_three_frame_count_voting_is_stable() -> None:
+    cameras = FakeCameraManager({"shelf_1": ["a", "b", "c"]})
+    engine = FakeEngine(
+        {
+            "a": [ModelDetection("pocky", 0.9)],
+            "b": [ModelDetection("pocky", 0.95)],
+            "c": [ModelDetection("nabati", 0.91)],
+        }
+    )
+    worker = InferenceWorker(
+        cameras=cameras,
+        catalog=CATALOG,
+        shelves=SHELVES,
+        engine_factory=lambda: engine,
+    )
+    worker.start()
+    try:
+        result = worker.submit("shelf_1", purpose="burst", frame_count=3).result(timeout=2)
+    finally:
+        worker.stop()
+    assert result.valid is True
+    assert result.counts["pocky_strawberry_38g"] == 1
+    assert result.counts["nabati_cheese_50g"] == 0
+
+
+def test_simultaneous_shelf_jobs_share_one_inference_worker() -> None:
+    cameras = FakeCameraManager({"shelf_1": ["p1", "p2"], "shelf_2": ["s1", "s2"]})
+    engine = FakeEngine(
+        {
+            "p1": [ModelDetection("pocky", 0.9)],
+            "p2": [ModelDetection("pocky", 0.9)],
+            "s1": [ModelDetection("pepsi", 0.9)],
+            "s2": [ModelDetection("pepsi", 0.9)],
+        }
+    )
+    worker = InferenceWorker(
+        cameras=cameras,
+        catalog=CATALOG,
+        shelves=SHELVES,
+        engine_factory=lambda: engine,
+    )
+    worker.start()
+    try:
+        first = worker.submit("shelf_1", purpose="event", frame_count=2)
+        second = worker.submit("shelf_2", purpose="event", frame_count=2)
+        assert first.result(timeout=2).valid
+        assert second.result(timeout=2).valid
+    finally:
+        worker.stop()
+    assert engine.max_active == 1
+    assert worker.processed_shelves == ["shelf_1", "shelf_2"]
+
+
+def test_final_inventory_reconciliation_corrects_missed_pickup(tmp_path) -> None:
+    ledger = EventLedger(tmp_path / "ledger.db")
+    processor = EdgeEventProcessor(
+        fusion=fusion(), ledger=ledger, reducer=TempCartReducer(CATALOG)
+    )
+    processor.start_session("session-1")
+    # Force the unmatched weight to expire into durable unresolved evidence.
+    fusion_engine = processor._fusion
+    fusion_engine.ingest_weight(event("shelf_1", -48.0))
+    processor.expire(23.0)
+
+    reconciler = FinalInventoryReconciler(CATALOG, SHELVES)
+    results = reconciler.reconcile(
+        session_id="session-1",
+        baseline={
+            "shelf_1": inventory("shelf_1", {"pocky_strawberry_38g": 3}),
+            "shelf_2": inventory("shelf_2", {"pepsi_can_330ml": 2}),
+        },
+        final={
+            "shelf_1": inventory("shelf_1", {"pocky_strawberry_38g": 2}),
+            "shelf_2": inventory("shelf_2", {"pepsi_can_330ml": 2}),
+        },
+        ledger_results=processor.session_results(),
+    )
+    committed = processor.commit_reconciliation(results)
+    assert committed[0].status == FusionStatus.CONFIRMED
+    assert committed[0].sku_id == "pocky_strawberry_38g"
+    assert processor.cart.quantity_of("pocky_strawberry_38g") == 1
+    assert processor.cart.uncertain_events == 0
+
+
+def test_restart_recovers_baseline_cart_and_pending_backend_replay(tmp_path) -> None:
+    ledger = EventLedger(tmp_path / "ledger.db")
+    baseline = {
+        "shelf_1": inventory("shelf_1", {"pocky_strawberry_38g": 3}).to_dict(),
+        "shelf_2": inventory("shelf_2", {"pepsi_can_330ml": 2}).to_dict(),
+    }
+    ledger.save_vision_state(
+        "session-1", status="active", baseline=baseline, current=baseline
+    )
+    sent: list[str] = []
+    processor = EdgeEventProcessor(
+        fusion=fusion(),
+        ledger=ledger,
+        reducer=TempCartReducer(CATALOG),
+        on_confirmed=lambda session_id, result: False,
+    )
+    processor.start_session("session-1")
+    weight = event("shelf_1", -48.0)
+    candidate = VisionCandidate(
+        "pickup", EventAction.PICKUP, 0, "pocky", 0.95,
+        "shelf_1", None, ("shelf_1",), 20.0, 1,
+    )
+    processor.handle_weight(weight)
+    processor.handle_vision(candidate)
+
+    recovered_vision = coordinator(tmp_path, {})
+    assert recovered_vision.start_session("session-1") is True
+    restarted = EdgeEventProcessor(
+        fusion=fusion(),
+        ledger=ledger,
+        reducer=TempCartReducer(CATALOG),
+        on_confirmed=lambda session_id, result: sent.append(result.event_id) or True,
+    )
+    cart = restarted.start_session("session-1")
+    assert cart.quantity_of("pocky_strawberry_38g") == 1
+    assert sent
+
+
+def test_restart_recovers_persisted_door_close_phase(tmp_path) -> None:
+    vision = coordinator(tmp_path, baseline_responses())
+    capture_baseline(vision)
+    vision.mark_door_closed()
+
+    recovered = coordinator(tmp_path, {})
+    assert recovered.start_session("session-1") is True
+    assert recovered.state is not None
+    assert recovered.state.status == "door_closed"
+
+
+def test_unresolved_final_reconciliation_blocks_checkout(tmp_path) -> None:
+    ledger = EventLedger(tmp_path / "ledger.db")
+    processor = EdgeEventProcessor(
+        fusion=fusion(), ledger=ledger, reducer=TempCartReducer(CATALOG)
+    )
+    processor.start_session("session-1")
+    results = FinalInventoryReconciler(CATALOG, SHELVES).reconcile(
+        session_id="session-1",
+        baseline={
+            "shelf_1": inventory("shelf_1", {"pocky_strawberry_38g": 3}),
+            "shelf_2": inventory("shelf_2", {"pepsi_can_330ml": 2}),
+        },
+        final={
+            "shelf_1": inventory("shelf_1", {"pocky_strawberry_38g": 2}),
+            "shelf_2": inventory("shelf_2", {"pepsi_can_330ml": 2}),
+        },
+        ledger_results=[],
+    )
+    processor.commit_reconciliation(results)
+    assert processor.cart.uncertain_events == 1
+
+    controller = SessionController.__new__(SessionController)
+    controller._settings = SimpleNamespace(
+        block_finalize_on_uncertain=True,
+        session_finalize_delay_seconds=0.0,
+    )
+    controller._shelf_vision = None
+    controller._cart = processor.cart
+    controller._hardware = HardwareStatus("CAB-1", "PI-1")
+    controller._sessions = SessionContextStore()
+    controller._sessions.start(
+        SessionContext(
+            "session-1", "S1", "cabinet-1", "CAB-1", None, "pending_checkout",
+            door_closed_at=time_to_datetime(),
+        )
+    )
+    controller._finalize_review_logged_for = None
+    controller._telemetry = SimpleNamespace(push_if_needed=lambda **kwargs: None)
+    controller._send_device_event = lambda *args, **kwargs: True
+    controller._backend = SimpleNamespace(
+        finalize_cart=lambda **kwargs: (_ for _ in ()).throw(AssertionError("must block"))
+    )
+    controller._maybe_finalize_session(force=True)
+    assert controller.hardware_status.sync_state == "review_required"
+
+
+def time_to_datetime():
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc)

@@ -100,6 +100,39 @@ class WeightEvent:
     timestamp_monotonic: float
     sample_count: int
 
+    @property
+    def direction(self) -> EventAction:
+        return EventAction.PICKUP if self.delta_weight_g < 0 else EventAction.RETURN
+
+
+@dataclass(frozen=True)
+class ShelfInventory:
+    shelf_id: str
+    counts: dict[str, int]
+    confidences: dict[str, float]
+    captured_at_monotonic: float
+    frame_sequences: tuple[int, ...] = ()
+    valid: bool = True
+    invalid_reason: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, payload: dict[str, Any]) -> "ShelfInventory":
+        return cls(
+            shelf_id=str(payload["shelf_id"]),
+            counts={str(key): int(value) for key, value in payload.get("counts", {}).items()},
+            confidences={
+                str(key): float(value)
+                for key, value in payload.get("confidences", {}).items()
+            },
+            captured_at_monotonic=float(payload.get("captured_at_monotonic", 0.0)),
+            frame_sequences=tuple(int(value) for value in payload.get("frame_sequences", ())),
+            valid=bool(payload.get("valid", True)),
+            invalid_reason=payload.get("invalid_reason"),
+        )
+
 
 @dataclass(frozen=True)
 class FusionResult:
@@ -155,21 +188,14 @@ class TempCartItem:
 
     def to_finalize_item(self) -> dict[str, Any]:
         return {
-            "product_id": self.product_id,
             "sku": self.sku,
-            "name": self.name,
             "quantity": self.quantity,
-            "unit_price": self.unit_price,
         }
 
     def to_snapshot_item(self) -> dict[str, Any]:
         return {
-            "product_id": self.product_id,
             "sku": self.sku,
-            "name": self.name,
             "quantity": self.quantity,
-            "unit_price": self.unit_price,
-            "unit_weight_grams": self.unit_weight_grams,
         }
 
 

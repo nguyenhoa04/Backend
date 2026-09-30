@@ -1,0 +1,325 @@
+from __future__ import annotations
+
+import logging
+from concurrent.futures import Future
+from dataclasses import dataclass, field
+from uuid import NAMESPACE_URL, uuid5
+
+from event_ledger import EventLedger
+from inference_scheduler import InferenceWorker
+from models import EventAction, ShelfInventory, VisionCandidate, WeightEvent
+from shelf_config import ShelfConfiguration
+
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass
+class ShelfVisionState:
+    session_id: str
+    baseline: dict[str, ShelfInventory] = field(default_factory=dict)
+    current: dict[str, ShelfInventory] = field(default_factory=dict)
+    final: dict[str, ShelfInventory] = field(default_factory=dict)
+    status: str = "awaiting_baseline"
+
+    @property
+    def baseline_valid(self) -> bool:
+        return self.status not in {
+            "awaiting_baseline",
+            "baseline_pending",
+            "baseline_invalid",
+        } and bool(self.baseline)
+
+
+class ShelfVisionCoordinator:
+    """Coordinates session vision jobs without performing inference on caller threads."""
+
+    def __init__(
+        self,
+        *,
+        worker: InferenceWorker,
+        ledger: EventLedger,
+        shelves: ShelfConfiguration,
+        burst_frames: int,
+        baseline_frames: int,
+        final_frames: int,
+    ) -> None:
+        self._worker = worker
+        self._ledger = ledger
+        self._shelves = shelves
+        self._burst_frames = max(2, burst_frames)
+        self._baseline_frames = max(2, baseline_frames)
+        self._final_frames = max(2, final_frames)
+        self._state: ShelfVisionState | None = None
+        self._baseline_jobs: dict[str, Future[ShelfInventory]] = {}
+        self._interaction_jobs: list[tuple[WeightEvent, Future[ShelfInventory]]] = []
+        self._final_jobs: dict[str, Future[ShelfInventory]] = {}
+
+    @property
+    def state(self) -> ShelfVisionState | None:
+        return self._state
+
+    @property
+    def has_pending_interactions(self) -> bool:
+        return bool(self._interaction_jobs)
+
+    def start_session(self, session_id: str) -> bool:
+        persisted = self._ledger.load_vision_state(session_id)
+        if persisted is None:
+            self._state = ShelfVisionState(session_id=session_id)
+            return False
+        self._state = ShelfVisionState(
+            session_id=session_id,
+            baseline=self._decode_inventory_map(persisted.baseline),
+            current=self._decode_inventory_map(persisted.current),
+            final=self._decode_inventory_map(persisted.final or {}),
+            status=persisted.status,
+        )
+        logger.info(
+            "VISION_STATE_RECOVERED session=%s status=%s shelves=%s",
+            session_id,
+            persisted.status,
+            sorted(self._state.baseline),
+        )
+        return self._state.baseline_valid
+
+    def end_session(self) -> None:
+        self._state = None
+        self._baseline_jobs.clear()
+        self._interaction_jobs.clear()
+        self._final_jobs.clear()
+
+    def request_baseline(self) -> bool:
+        state = self._require_state()
+        if state.baseline_valid or self._baseline_jobs:
+            return False
+        state.status = "baseline_pending"
+        self._baseline_jobs = {
+            shelf_id: self._worker.submit(
+                shelf_id,
+                purpose="baseline",
+                frame_count=self._baseline_frames,
+            )
+            for shelf_id in self._shelves.shelves
+        }
+        return True
+
+    def poll_baseline(self) -> bool | None:
+        state = self._require_state()
+        if not self._baseline_jobs or not all(job.done() for job in self._baseline_jobs.values()):
+            return None
+        inventories = self._collect_jobs(self._baseline_jobs)
+        self._baseline_jobs = {}
+        valid = self._valid_inventory_set(inventories)
+        state.baseline = inventories
+        state.current = dict(inventories)
+        state.status = "active" if valid else "baseline_invalid"
+        self._persist()
+        return valid
+
+    def submit_weight_event(self, event: WeightEvent) -> None:
+        state = self._require_state()
+        if not state.baseline_valid:
+            return
+        self._interaction_jobs.append(
+            (
+                event,
+                self._worker.submit(
+                    event.shelf_id,
+                    purpose="interaction",
+                    frame_count=self._burst_frames,
+                ),
+            )
+        )
+
+    def mark_door_closed(self) -> None:
+        state = self._require_state()
+        if state.status == "active":
+            state.status = "door_closed"
+            self._persist()
+
+    def poll_interactions(self) -> list[VisionCandidate]:
+        state = self._require_state()
+        pending: list[tuple[WeightEvent, Future[ShelfInventory]]] = []
+        candidates: list[VisionCandidate] = []
+        for event, job in self._interaction_jobs:
+            if not job.done():
+                pending.append((event, job))
+                continue
+            try:
+                inventory = job.result()
+            except Exception as exc:
+                logger.error("Vision burst failed | event=%s error=%s", event.event_id, exc)
+                inventory = ShelfInventory(
+                    shelf_id=event.shelf_id,
+                    counts={},
+                    confidences={},
+                    captured_at_monotonic=event.timestamp_monotonic,
+                    valid=False,
+                    invalid_reason="inference_job_failed",
+                )
+            previous = state.current.get(event.shelf_id)
+            candidate = self._candidate_from_inventory(event, previous, inventory)
+            candidates.append(candidate)
+            if inventory.valid:
+                state.current[event.shelf_id] = inventory
+                self._persist()
+        self._interaction_jobs = pending
+        return candidates
+
+    def request_final_inventory(self) -> bool:
+        state = self._require_state()
+        if self._final_jobs or state.status == "reconciled":
+            return False
+        state.status = "final_pending"
+        self._persist()
+        self._final_jobs = {
+            shelf_id: self._worker.submit(
+                shelf_id,
+                purpose="final",
+                frame_count=self._final_frames,
+            )
+            for shelf_id in self._shelves.shelves
+        }
+        return True
+
+    def poll_final_inventory(self) -> dict[str, ShelfInventory] | None:
+        state = self._require_state()
+        if not self._final_jobs or not all(job.done() for job in self._final_jobs.values()):
+            return None
+        inventories = self._collect_jobs(self._final_jobs)
+        self._final_jobs = {}
+        state.final = inventories
+        # A final snapshot may legitimately contain a catalogued product on the
+        # wrong shelf. Keep that snapshot valid so reconciliation can emit a
+        # confirmed interaction with WRONG_SHELF placement evidence.
+        state.status = (
+            "final_ready"
+            if self._valid_inventory_set(inventories, enforce_shelf_mapping=False)
+            else "final_invalid"
+        )
+        self._persist()
+        return inventories
+
+    def mark_reconciled(self) -> None:
+        state = self._require_state()
+        state.status = "reconciled"
+        self._persist()
+
+    def _candidate_from_inventory(
+        self,
+        event: WeightEvent,
+        previous: ShelfInventory | None,
+        current: ShelfInventory,
+    ) -> VisionCandidate:
+        action = event.direction
+        sku: str | None = None
+        confidence = 0.0
+        changes: dict[str, int] = {}
+        if previous is not None and current.valid:
+            all_skus = set(previous.counts) | set(current.counts)
+            for candidate_sku in all_skus:
+                before = previous.counts.get(candidate_sku, 0)
+                after = current.counts.get(candidate_sku, 0)
+                directional_change = before - after if action == EventAction.PICKUP else after - before
+                if directional_change > 0:
+                    changes[candidate_sku] = directional_change
+            if len(changes) == 1:
+                sku = next(iter(changes))
+                confidence = current.confidences.get(
+                    sku, previous.confidences.get(sku, 0.0)
+                )
+        shelf = event.shelf_id
+        return VisionCandidate(
+            candidate_id=str(
+                uuid5(
+                    NAMESPACE_URL,
+                    f"vision-burst|{event.event_id}|{current.frame_sequences}",
+                )
+            ),
+            action=action,
+            track_id=0,
+            sku_id=sku,
+            stable_label_confidence=confidence,
+            source_shelf=shelf if action == EventAction.PICKUP else None,
+            destination_shelf=shelf if action == EventAction.RETURN else None,
+            trajectory=(shelf, "burst_inventory"),
+            timestamp_monotonic=event.timestamp_monotonic,
+            frame_seq=max(current.frame_sequences, default=0),
+            label_scores=current.confidences,
+            evidence={
+                "mode": "count_voted_burst",
+                "direction": action.value,
+                "previous_counts": previous.counts if previous else None,
+                "current_counts": current.counts,
+                "count_changes": changes,
+                "frames": list(current.frame_sequences),
+                "valid": current.valid,
+                "invalid_reason": current.invalid_reason,
+            },
+        )
+
+    def _valid_inventory_set(
+        self,
+        inventories: dict[str, ShelfInventory],
+        *,
+        enforce_shelf_mapping: bool = True,
+    ) -> bool:
+        if set(inventories) != set(self._shelves.shelves):
+            return False
+        for shelf_id, inventory in inventories.items():
+            if not inventory.valid:
+                return False
+            if enforce_shelf_mapping:
+                allowed = set(self._shelves.expected_skus(shelf_id))
+                if any(
+                    count > 0 and sku not in allowed
+                    for sku, count in inventory.counts.items()
+                ):
+                    return False
+        return True
+
+    @staticmethod
+    def _collect_jobs(
+        jobs: dict[str, Future[ShelfInventory]],
+    ) -> dict[str, ShelfInventory]:
+        inventories: dict[str, ShelfInventory] = {}
+        for shelf_id, job in jobs.items():
+            try:
+                inventories[shelf_id] = job.result()
+            except Exception as exc:
+                inventories[shelf_id] = ShelfInventory(
+                    shelf_id=shelf_id,
+                    counts={},
+                    confidences={},
+                    captured_at_monotonic=0.0,
+                    valid=False,
+                    invalid_reason=f"inference_job_failed:{type(exc).__name__}",
+                )
+        return inventories
+
+    def _persist(self) -> None:
+        state = self._require_state()
+        self._ledger.save_vision_state(
+            state.session_id,
+            status=state.status,
+            baseline=self._encode_inventory_map(state.baseline),
+            current=self._encode_inventory_map(state.current),
+            final=self._encode_inventory_map(state.final) if state.final else None,
+        )
+
+    def _require_state(self) -> ShelfVisionState:
+        if self._state is None:
+            raise RuntimeError("No active shelf vision session")
+        return self._state
+
+    @staticmethod
+    def _encode_inventory_map(inventories: dict[str, ShelfInventory]) -> dict:
+        return {shelf_id: inventory.to_dict() for shelf_id, inventory in inventories.items()}
+
+    @staticmethod
+    def _decode_inventory_map(payload: dict) -> dict[str, ShelfInventory]:
+        return {
+            shelf_id: ShelfInventory.from_dict(inventory)
+            for shelf_id, inventory in payload.items()
+        }

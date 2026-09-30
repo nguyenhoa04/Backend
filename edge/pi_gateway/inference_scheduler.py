@@ -1,0 +1,260 @@
+from __future__ import annotations
+
+import logging
+import queue
+import statistics
+import threading
+import time
+from collections import Counter, defaultdict
+from concurrent.futures import Future
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Callable, Protocol
+
+from camera_pipeline import ShelfCameraManager
+from models import ShelfInventory
+from product_catalog import ProductCatalog
+from shelf_config import ShelfConfiguration
+
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class ModelDetection:
+    label: str
+    confidence: float
+
+
+class InferenceEngine(Protocol):
+    def infer(self, image: Any) -> list[ModelDetection]: ...
+
+    def close(self) -> None: ...
+
+
+class EdgeImpulseInferenceEngine:
+    """One long-lived Edge Impulse runner; the .eim is loaded exactly once."""
+
+    def __init__(self, model_path: str, confidence_threshold: float) -> None:
+        try:
+            from edge_impulse_linux.image import ImageImpulseRunner
+        except ImportError as exc:
+            raise RuntimeError(
+                "Edge Impulse runtime is unavailable; install requirements-ai.txt"
+            ) from exc
+        resolved = Path(model_path).expanduser()
+        if not resolved.is_file():
+            raise RuntimeError(f"Edge Impulse model file not found: {resolved}")
+        self._threshold = confidence_threshold
+        self._context = ImageImpulseRunner(str(resolved))
+        self._runner = self._context.__enter__()
+        model_info = self._runner.init()
+        logger.info(
+            "Persistent Edge Impulse worker ready | model=%s labels=%s",
+            resolved,
+            model_info.get("model_parameters", {}).get("labels", []),
+        )
+
+    def infer(self, image: Any) -> list[ModelDetection]:
+        features, _ = self._runner.get_features_from_image(image)
+        result = self._runner.classify(features).get("result", {})
+        boxes = result.get("bounding_boxes", []) or []
+        if boxes:
+            return [
+                ModelDetection(
+                    label=str(box.get("label", "")).strip().lower(),
+                    confidence=float(box.get("value", 0.0)),
+                )
+                for box in boxes
+                if str(box.get("label", "")).strip()
+                and float(box.get("value", 0.0)) >= self._threshold
+            ]
+        scores = result.get("classification", {}) or {}
+        if not scores:
+            return []
+        label, confidence = max(scores.items(), key=lambda item: float(item[1]))
+        if float(confidence) < self._threshold:
+            return []
+        return [ModelDetection(str(label).strip().lower(), float(confidence))]
+
+    def close(self) -> None:
+        self._context.__exit__(None, None, None)
+
+
+@dataclass(frozen=True)
+class InferenceJob:
+    shelf_id: str
+    purpose: str
+    frame_count: int
+    requested_at_monotonic: float
+
+
+class InferenceWorker:
+    """Serializes both shelf cameras through one persistent model instance."""
+
+    def __init__(
+        self,
+        *,
+        cameras: ShelfCameraManager,
+        catalog: ProductCatalog,
+        shelves: ShelfConfiguration,
+        engine_factory: Callable[[], InferenceEngine],
+        frame_timeout_seconds: float = 1.0,
+    ) -> None:
+        self._cameras = cameras
+        self._catalog = catalog
+        self._shelves = shelves
+        self._engine_factory = engine_factory
+        self._frame_timeout_seconds = frame_timeout_seconds
+        self._jobs: queue.Queue[tuple[InferenceJob | None, Future[ShelfInventory] | None]] = queue.Queue()
+        self._thread: threading.Thread | None = None
+        self._stop_event = threading.Event()
+        self._ready = threading.Event()
+        self._startup_error: BaseException | None = None
+        self._engine: InferenceEngine | None = None
+        self.processed_shelves: list[str] = []
+
+    def start(self, *, timeout_seconds: float = 10.0) -> None:
+        if self._thread and self._thread.is_alive():
+            return
+        self._stop_event.clear()
+        self._ready.clear()
+        self._thread = threading.Thread(
+            target=self._run,
+            name="edge-impulse-inference-worker",
+            daemon=True,
+        )
+        self._thread.start()
+        if not self._ready.wait(timeout_seconds):
+            raise RuntimeError("Timed out starting persistent inference worker")
+        if self._startup_error is not None:
+            raise RuntimeError("Failed to start persistent inference worker") from self._startup_error
+
+    def stop(self) -> None:
+        self._stop_event.set()
+        self._jobs.put((None, None))
+        if self._thread:
+            self._thread.join(timeout=5.0)
+
+    def submit(self, shelf_id: str, *, purpose: str, frame_count: int) -> Future[ShelfInventory]:
+        future: Future[ShelfInventory] = Future()
+        if shelf_id not in self._cameras.shelf_ids:
+            future.set_exception(KeyError(f"No camera configured for {shelf_id}"))
+            return future
+        job = InferenceJob(
+            shelf_id=shelf_id,
+            purpose=purpose,
+            frame_count=max(1, frame_count),
+            requested_at_monotonic=time.monotonic(),
+        )
+        self._jobs.put((job, future))
+        return future
+
+    def _run(self) -> None:
+        try:
+            self._engine = self._engine_factory()
+        except BaseException as exc:
+            self._startup_error = exc
+            self._ready.set()
+            logger.exception("Persistent inference worker failed during model load")
+            return
+        self._ready.set()
+        try:
+            while not self._stop_event.is_set():
+                job, future = self._jobs.get()
+                if job is None or future is None:
+                    break
+                if future.cancelled():
+                    continue
+                try:
+                    future.set_result(self._execute(job))
+                except BaseException as exc:
+                    future.set_exception(exc)
+                    logger.exception(
+                        "Inference job failed | shelf=%s purpose=%s",
+                        job.shelf_id,
+                        job.purpose,
+                    )
+        finally:
+            if self._engine is not None:
+                self._engine.close()
+                self._engine = None
+
+    def _execute(self, job: InferenceJob) -> ShelfInventory:
+        assert self._engine is not None
+        frame_counts: list[Counter[str]] = []
+        confidences: dict[str, list[float]] = defaultdict(list)
+        sequences: list[int] = []
+        unknown_labels: set[str] = set()
+        last_sequence = self._cameras.latest_sequence(job.shelf_id)
+        for _ in range(job.frame_count):
+            frame = self._cameras.latest_after(
+                job.shelf_id,
+                last_sequence,
+                timeout_seconds=self._frame_timeout_seconds,
+            )
+            if frame is None:
+                break
+            last_sequence = frame.frame_seq
+            sequences.append(frame.frame_seq)
+            counts: Counter[str] = Counter()
+            for detection in self._engine.infer(frame.image):
+                product = self._catalog.resolve_product(detection.label)
+                if product is None:
+                    unknown_labels.add(detection.label)
+                    continue
+                counts[product.sku] += 1
+                confidences[product.sku].append(detection.confidence)
+            frame_counts.append(counts)
+
+        if len(frame_counts) < job.frame_count:
+            return ShelfInventory(
+                shelf_id=job.shelf_id,
+                counts={},
+                confidences={},
+                captured_at_monotonic=time.monotonic(),
+                frame_sequences=tuple(sequences),
+                valid=False,
+                invalid_reason="insufficient_fresh_frames",
+            )
+        if unknown_labels:
+            return ShelfInventory(
+                shelf_id=job.shelf_id,
+                counts={},
+                confidences={},
+                captured_at_monotonic=time.monotonic(),
+                frame_sequences=tuple(sequences),
+                valid=False,
+                invalid_reason=f"unknown_labels:{','.join(sorted(unknown_labels))}",
+            )
+
+        skus = set(self._shelves.expected_skus(job.shelf_id))
+        skus.update(sku for counts in frame_counts for sku in counts)
+        voted: dict[str, int] = {}
+        unstable: list[str] = []
+        required_votes = job.frame_count // 2 + 1
+        for sku in sorted(skus):
+            values = [counts.get(sku, 0) for counts in frame_counts]
+            count_votes = Counter(values)
+            selected_count, votes = max(
+                count_votes.items(), key=lambda item: (item[1], -item[0])
+            )
+            if votes < required_votes:
+                unstable.append(sku)
+            voted[sku] = selected_count
+
+        valid = not unstable
+        self.processed_shelves.append(job.shelf_id)
+        return ShelfInventory(
+            shelf_id=job.shelf_id,
+            counts=voted,
+            confidences={
+                sku: round(statistics.fmean(values), 4)
+                for sku, values in confidences.items()
+                if values
+            },
+            captured_at_monotonic=time.monotonic(),
+            frame_sequences=tuple(sequences),
+            valid=valid,
+            invalid_reason=(f"unstable_counts:{','.join(unstable)}" if unstable else None),
+        )

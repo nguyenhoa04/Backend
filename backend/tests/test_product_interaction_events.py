@@ -1,8 +1,14 @@
 from __future__ import annotations
 
 from app.models.device_event import DeviceEvent
+from app.models.order_item import OrderItem
 from app.models.session_cart import SessionCart
-from test_loadcell_flow import open_shopping_session, seed_demo_inventory
+from test_loadcell_flow import (
+    finalize_cart,
+    open_shopping_session,
+    seed_demo_inventory,
+    send_device_event,
+)
 
 
 def _event_payload(cabinet, session_id: str, event_id: str) -> dict:
@@ -97,3 +103,40 @@ def test_unresolved_product_event_cannot_mutate_backend_cart(
 
     assert response.status_code == 400
     assert db_session.query(SessionCart).count() == 0
+
+
+def test_sku_only_finalize_uses_backend_product_metadata(
+    client,
+    cabinet_factory,
+    device_headers_for_cabinet,
+    user_factory,
+    db_session,
+) -> None:
+    cabinet = cabinet_factory(cabinet_code="CAB-SKU-ONLY-FINALIZE")
+    seed_demo_inventory(db_session, cabinet)
+    user = user_factory()
+    headers = device_headers_for_cabinet(cabinet)
+    session = open_shopping_session(client, cabinet, str(user.id), headers)
+
+    product_event = client.post(
+        "/api/v1/device-events",
+        json=_event_payload(cabinet, session["id"], "sku-only-pickup-001"),
+        headers={**headers, "Idempotency-Key": "sku-only-pickup-request"},
+    )
+    assert product_event.status_code == 201, product_event.text
+    send_device_event(client, str(cabinet.id), session["id"], "door_closed", headers)
+    send_device_event(client, str(cabinet.id), session["id"], "cart_ready", headers)
+
+    response = finalize_cart(
+        client,
+        session["id"],
+        headers,
+        items=[{"sku": "pepsi_can_330ml", "quantity": 1}],
+        key="sku-only-finalize",
+    )
+
+    assert response.status_code == 201, response.text
+    item = db_session.query(OrderItem).one()
+    assert item.sku_snapshot == "pepsi_can_330ml"
+    assert item.product_name_snapshot == "Pepsi lon 330ml"
+    assert int(item.unit_price) == 12000

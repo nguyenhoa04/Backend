@@ -124,6 +124,7 @@ Key references:
 
 - [Current architecture](docs/CURRENT_ARCHITECTURE.md)
 - [Sensor fusion](docs/sensor_fusion_architecture.md)
+- [Two-shelf vision architecture](docs/two-shelf-vision-architecture.md)
 - [Durable Pi queue](docs/pi-durable-queue.md)
 - [Distributed operation](docs/distributed-run.md)
 - [API authorization](docs/API_AUTHORIZATION.md)

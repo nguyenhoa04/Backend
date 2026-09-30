@@ -115,10 +115,12 @@ SERIAL_PORT=/dev/ttyUSB0
 BAUD_RATE=115200
 LOG_LEVEL=INFO
 AI_FUSION_ENABLED=true
-AI_MODEL_PATH=/home/pi/models/products.eim
-AI_CAMERA_DEVICE=0
-AI_TRACKING_ENABLED=true
-AI_ROI_CONFIG_PATH=/home/pi/Backend/edge/pi_gateway/shelf_config.json
+EIM_MODEL_PATH=/home/pi/models/products.eim
+SHELF_1_CAMERA_TYPE=picamera2
+SHELF_1_CAMERA_ID=0
+SHELF_2_CAMERA_TYPE=usb
+SHELF_2_CAMERA_SOURCE=/dev/video0
+VISION_BURST_FRAMES=3
 SENSOR_FUSION_ENABLED=true
 SHELF_CONFIG_PATH=/home/pi/Backend/edge/pi_gateway/shelf_config.json
 EVENT_LEDGER_DB_PATH=/home/pi/data/edge_event_ledger.db
@@ -137,7 +139,7 @@ Notes:
 - `BACKEND_BASE_URL` must point to the remote backend, not to the Pi itself.
 - `DEVICE_KEY` should match the cabinet/device credentials stored in the backend.
 - `SERIAL_PORT` is commonly `/dev/ttyUSB0` or `/dev/ttyACM0`.
-- `AI_MODEL_PATH` must point to the deployed Edge Impulse `.eim` model.
+- `EIM_MODEL_PATH` must point to the deployed Edge Impulse `.eim` model.
 - Keep the model labels, `AI_CLASS_TO_SKU`, and shelf configuration synchronized with the backend catalog.
 - The current firmware and shelf configuration use `SHELF_1` and `SHELF_2`.
 
