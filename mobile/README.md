@@ -71,7 +71,7 @@ Typical examples:
 For a physical device, start the FastAPI backend on all interfaces:
 
 ```bash
-.venv313/bin/uvicorn main:app --reload --host 0.0.0.0 --port 8000
+make run
 ```
 
 On this machine, the current LAN IP is `192.168.0.102`, so the matching command is:

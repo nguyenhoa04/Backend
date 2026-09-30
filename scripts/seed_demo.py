@@ -1,3 +1,11 @@
+from pathlib import Path
+import sys
+
+
+REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
+BACKEND_DIR = REPOSITORY_ROOT / "backend"
+sys.path.insert(0, str(BACKEND_DIR if BACKEND_DIR.is_dir() else REPOSITORY_ROOT))
+
 from app.core.demo_product_catalog import DEMO_PRODUCTS, RETIRED_PRODUCT_SKUS
 from app.core.security import hash_secret
 from app.core.config import settings

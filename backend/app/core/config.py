@@ -1,10 +1,13 @@
 from functools import lru_cache
+from pathlib import Path
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 DEFAULT_DATABASE_URL = "sqlite:///./smart_vending_demo.db"
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+REPOSITORY_ROOT = BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
@@ -30,7 +33,10 @@ class Settings(BaseSettings):
     LIVE_CACHE_TTL_SECONDS: int = 300
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        # Keep the repository-level environment contract after moving the
+        # backend into its monorepo component directory. A backend-local file
+        # remains supported and takes precedence when present.
+        env_file=(REPOSITORY_ROOT / ".env", BACKEND_DIR / ".env"),
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",

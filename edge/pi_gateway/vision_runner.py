@@ -149,7 +149,7 @@ class VisionRunner:
             from edge_impulse_linux.image import ImageImpulseRunner
         except ImportError:
             logger.exception(
-                "AI fusion requires edge_impulse_linux. Install pi_gateway/requirements-ai.txt."
+                "AI fusion requires edge_impulse_linux. Install edge/pi_gateway/requirements-ai.txt."
             )
             return
 

@@ -5,7 +5,7 @@ After=network.target
 [Service]
 Type=simple
 User=REPLACE_WITH_USER
-WorkingDirectory=REPLACE_WITH_PROJECT_DIR
+WorkingDirectory=REPLACE_WITH_PROJECT_DIR/backend
 ExecStart=/usr/bin/env bash REPLACE_WITH_PROJECT_DIR/scripts/run_backend_remote.sh
 Restart=always
 RestartSec=3

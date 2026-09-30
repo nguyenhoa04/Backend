@@ -1,3 +1,3 @@
 {
-    "cmake.sourceDirectory": "/Users/thanhhoa/Documents/Backend/esp32_node"
+    "cmake.sourceDirectory": "${workspaceFolder}/firmware/esp32_node_1"
 }

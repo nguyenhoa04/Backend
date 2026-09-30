@@ -10,19 +10,19 @@ This report describes the implementation present in this repository on 2026-09-0
 
 | Path | Component | Current responsibility |
 |---|---|---|
-| `main.py`, `app/` | FastAPI backend | Authentication, cabinet/device administration, shopping-session state, device events and telemetry, final cart/order creation, wallet and payment persistence. `main.py:create_app()` assembles the API and initializes the optional Redis client. |
-| `app/api/v1/` | HTTP API layer | Versioned REST routes under `/api/v1`. Route handlers delegate to services and repositories. |
-| `app/services/` | Domain/service layer | Session transitions, event processing, telemetry ingestion, order creation, wallet/payment handling, QR access, cabinet inventory, and optional live-cache writes. |
-| `app/repositories/` | Persistence access layer | SQLAlchemy queries and writes for users, cabinets, sessions, events, orders, wallets, inventory, telemetry, and idempotency records. |
-| `app/models/` | Relational model layer | SQLAlchemy table definitions and enums. There is no product table/model and no persistent mutable-cart table. |
-| `app/core/` | Cross-cutting backend infrastructure | Settings, JWT/password/device-key security, Redis client, logging, and middleware-related configuration. |
-| `app/db/`, `alembic/` | Database setup and migrations | SQLAlchemy engine/session construction and relational schema migrations. |
-| `pi_gateway/` | Raspberry Pi gateway used by the integrated hardware flow | Reads ESP32 UART, detects weight changes, maintains the live cart in memory, forwards events/telemetry/final cart to FastAPI, polls for mobile-created unlock requests, and stores outbound HTTP work in a SQLite outbox. Entry point: `pi_gateway/app.py:main()` (about lines 41-93). |
-| `esp32_node/` | ESP32 ESP-IDF firmware | Samples one enabled HX711 shelf, drives a relay lock, emits weight/lock/status text on UART, and receives Pi commands. Main implementation: `esp32_node/main/esp32_node.c`. |
-| `smart_vending_app/` | Flutter mobile application | User authentication, QR scanning, unlock request, session/cart/telemetry display, wallet/admin screens, and a separate simulated demo checkout. State is managed with Riverpod-provided `ChangeNotifier` objects. |
-| `raspberry_pi/` | Older/alternate Pi prototype | Separate weight-detection/session prototype with a different backend client. It is not imported by `pi_gateway/`, is not selected by the systemd unit, targets an incompatible finalize URL, and is not part of the integrated runtime path. See `raspberry_pi/main.py:main()` and `raspberry_pi/services/backend_client.py`. |
-| `deploy/systemd/`, `entrypoint.sh`, `Dockerfile`, `docker-compose.yml` | Deployment configuration | Backend container/systemd definitions and a Pi gateway unit. `scripts/run_pi_gateway.sh` activates the project virtual environment and starts `pi_gateway/app.py`. |
-| `tests/`, `pi_gateway/tests/` | Automated tests | Backend API/domain tests and Pi parser/detection/queue tests. |
+| `backend/main.py`, `backend/app/` | FastAPI backend | Authentication, cabinet/device administration, shopping-session state, device events and telemetry, final cart/order creation, wallet and payment persistence. `backend/main.py:create_app()` assembles the API and initializes the optional Redis client. |
+| `backend/app/api/v1/` | HTTP API layer | Versioned REST routes under `/api/v1`. Route handlers delegate to services and repositories. |
+| `backend/app/services/` | Domain/service layer | Session transitions, event processing, telemetry ingestion, order creation, wallet/payment handling, QR access, cabinet inventory, and optional live-cache writes. |
+| `backend/app/repositories/` | Persistence access layer | SQLAlchemy queries and writes for users, cabinets, sessions, events, orders, wallets, inventory, telemetry, and idempotency records. |
+| `backend/app/models/` | Relational model layer | SQLAlchemy table definitions and enums. There is no product table/model and no persistent mutable-cart table. |
+| `backend/app/core/` | Cross-cutting backend infrastructure | Settings, JWT/password/device-key security, Redis client, logging, and middleware-related configuration. |
+| `backend/app/db/`, `backend/migrations/` | Database setup and migrations | SQLAlchemy engine/session construction and relational schema migrations. |
+| `edge/pi_gateway/` | Raspberry Pi gateway used by the integrated hardware flow | Reads ESP32 UART, detects weight changes, maintains the live cart in memory, forwards events/telemetry/final cart to FastAPI, polls for mobile-created unlock requests, and stores outbound HTTP work in a SQLite outbox. Entry point: `edge/pi_gateway/app.py:main()` (about lines 41-93). |
+| `firmware/esp32_node_1/` | ESP32 ESP-IDF firmware | Samples one enabled HX711 shelf, drives a relay lock, emits weight/lock/status text on UART, and receives Pi commands. Main implementation: `firmware/esp32_node_1/main/esp32_node.c`. |
+| `mobile/` | Flutter mobile application | User authentication, QR scanning, unlock request, session/cart/telemetry display, wallet/admin screens, and a separate simulated demo checkout. State is managed with Riverpod-provided `ChangeNotifier` objects. |
+| `edge/raspberry_pi_legacy/` | Older/alternate Pi prototype | Separate weight-detection/session prototype with a different backend client. It is not imported by `edge/pi_gateway/`, is not selected by the systemd unit, targets an incompatible finalize URL, and is not part of the integrated runtime path. See `edge/raspberry_pi_legacy/main.py:main()` and `edge/raspberry_pi_legacy/services/backend_client.py`. |
+| `deploy/systemd/`, `backend/entrypoint.sh`, `backend/Dockerfile`, `docker-compose.yml` | Deployment configuration | Backend container/systemd definitions and a Pi gateway unit. `scripts/run_pi_gateway.sh` activates the project virtual environment and starts `edge/pi_gateway/app.py`. |
+| `backend/tests/`, `edge/pi_gateway/tests/` | Automated tests | Backend API/domain tests and Pi parser/detection/queue tests. |
 
 The implementation is a modular monolith on the backend, not a collection of backend microservices. The only separate runtime programs in the main path are the Flutter app, FastAPI process, Pi gateway process, and ESP32 firmware.
 
@@ -43,23 +43,23 @@ The implementation is a modular monolith on the backend, not a collection of bac
 | Product camera | Optional Pi runtime added; hardware validation in progress | Logitech C270 frames feed the Edge Impulse runner when AI fusion is enabled | Pi USB/video device |
 | AI inference service | Optional Pi runtime added; hardware validation in progress | Runs the `.eim` object-detection model, stabilizes labels, maps label to SKU, and requires a matching loadcell delta before cart mutation | Pi camera and local fusion engine |
 
-Evidence: backend defaults are in `app/core/config.py:Settings` (about lines 7-47); Docker overrides are in `docker-compose.yml` (about lines 19-40); Pi settings are in `pi_gateway/config.py:Settings` (about lines 61-107); active shelf/relay definitions are in `esp32_node/main/esp32_node.c` (about lines 15-73) and `esp32_node/components/lock/lock.c:lock_init()` (about lines 9-26).
+Evidence: backend defaults are in `backend/app/core/config.py:Settings` (about lines 7-47); Docker overrides are in `docker-compose.yml` (about lines 19-40); Pi settings are in `edge/pi_gateway/config.py:Settings` (about lines 61-107); active shelf/relay definitions are in `firmware/esp32_node_1/main/esp32_node.c` (about lines 15-73) and `firmware/esp32_node_1/components/lock/lock.c:lock_init()` (about lines 9-26).
 
 ## 3. Communication matrix
 
 | Source | Destination | Protocol | Direction | Purpose | Source files |
 |---|---|---|---|---|---|
-| Mobile | FastAPI | HTTP/REST JSON | Request/response | Auth, QR, unlock, polling, wallet, orders, admin, demo payment | `smart_vending_app/lib/core/network/api_client.dart:ApiClient`; `lib/core/constants/api_endpoints.dart` |
-| FastAPI | Mobile | HTTP response only | Response to a mobile request | Return session, cart, telemetry, order, wallet data | `app/api/v1/*.py`; no server-initiated channel |
-| Pi | FastAPI | HTTP/REST JSON with device headers | Request/response | Create/poll sessions, events, telemetry, temp cart, finalize cart | `pi_gateway/backend_client.py:BackendClient` (about lines 39-208) |
-| Pi | ESP32 | UART 115200 8N1, newline-terminated ASCII commands | Pi to ESP32 | `UNLOCK`, `STATUS`, `TARE`, `PING` | `pi_gateway/serial_bridge.py:SerialBridge.send_command()`; `esp32_node/components/pi_uart/pi_uart.c:init_uart()` |
-| ESP32 | Pi | UART 115200 8N1, text records | ESP32 to Pi | Ready, weight, lock/status telemetry | `esp32_node/main/esp32_node.c:send_shelf_uart_snapshot(), read_lock_pi()`; `pi_gateway/uart_parser.py:parse_uart_line()` |
-| ESP32 | HX711/load cells | Bit-banged clock/data GPIO | ESP32 reads sensor | Sample shelf weight | `esp32_node/components/hx711/hx711.c:hx711_read_raw(), hx711_read_weight()` |
-| ESP32 | Lock relay | Digital GPIO | ESP32 writes actuator | Open/close lock | `esp32_node/components/lock/lock.c:lock_open(), lock_close()` |
-| Pi | Pi SQLite | SQLite SQL | Local read/write | Durable HTTP outbox | `pi_gateway/durable_queue.py:DurableQueue` |
-| FastAPI | relational DB | SQLAlchemy/DBAPI | Local/network DB calls | Durable domain persistence | `app/db/session.py`; `app/repositories/` |
-| FastAPI | Redis | Redis commands `PING`, `GET`, `SET EX` | Request/response | Optional TTL latest-value cache | `app/core/redis_client.py:RedisClient`; `app/services/live_cache_service.py` |
-| Mobile | phone camera | Flutter platform/plugin API | Local input | Scan registration/static/dynamic QR | `smart_vending_app/lib/features/qr/presentation/screens/qr_scanner_screen.dart` |
+| Mobile | FastAPI | HTTP/REST JSON | Request/response | Auth, QR, unlock, polling, wallet, orders, admin, demo payment | `mobile/lib/core/network/api_client.dart:ApiClient`; `lib/core/constants/api_endpoints.dart` |
+| FastAPI | Mobile | HTTP response only | Response to a mobile request | Return session, cart, telemetry, order, wallet data | `backend/app/api/v1/*.py`; no server-initiated channel |
+| Pi | FastAPI | HTTP/REST JSON with device headers | Request/response | Create/poll sessions, events, telemetry, temp cart, finalize cart | `edge/pi_gateway/backend_client.py:BackendClient` (about lines 39-208) |
+| Pi | ESP32 | UART 115200 8N1, newline-terminated ASCII commands | Pi to ESP32 | `UNLOCK`, `STATUS`, `TARE`, `PING` | `edge/pi_gateway/serial_bridge.py:SerialBridge.send_command()`; `firmware/esp32_node_1/components/pi_uart/pi_uart.c:init_uart()` |
+| ESP32 | Pi | UART 115200 8N1, text records | ESP32 to Pi | Ready, weight, lock/status telemetry | `firmware/esp32_node_1/main/esp32_node.c:send_shelf_uart_snapshot(), read_lock_pi()`; `edge/pi_gateway/uart_parser.py:parse_uart_line()` |
+| ESP32 | HX711/load cells | Bit-banged clock/data GPIO | ESP32 reads sensor | Sample shelf weight | `firmware/esp32_node_1/components/hx711/hx711.c:hx711_read_raw(), hx711_read_weight()` |
+| ESP32 | Lock relay | Digital GPIO | ESP32 writes actuator | Open/close lock | `firmware/esp32_node_1/components/lock/lock.c:lock_open(), lock_close()` |
+| Pi | Pi SQLite | SQLite SQL | Local read/write | Durable HTTP outbox | `edge/pi_gateway/durable_queue.py:DurableQueue` |
+| FastAPI | relational DB | SQLAlchemy/DBAPI | Local/network DB calls | Durable domain persistence | `backend/app/db/session.py`; `backend/app/repositories/` |
+| FastAPI | Redis | Redis commands `PING`, `GET`, `SET EX` | Request/response | Optional TTL latest-value cache | `backend/app/core/redis_client.py:RedisClient`; `backend/app/services/live_cache_service.py` |
+| Mobile | phone camera | Flutter platform/plugin API | Local input | Scan registration/static/dynamic QR | `mobile/lib/features/qr/presentation/screens/qr_scanner_screen.dart` |
 
 Protocol determination from application source:
 
@@ -73,17 +73,17 @@ Protocol determination from application source:
 - **Push notifications: not used.** No FCM/APNs application flow exists.
 - **In-process observer notification: used in mobile.** Flutter providers call `notifyListeners()` after HTTP results; this is local UI state propagation, not network messaging.
 
-Polling evidence: `pi_gateway/session_controller.py:SessionController._check_pending_unlock()` (about lines 140-157), `smart_vending_app/lib/features/session/presentation/providers/session_provider.dart:SessionProvider.startPolling()` (about lines 167-180), and `smart_vending_app/lib/features/session/presentation/screens/session_active_screen.dart:_startCartPolling()` (about lines 32-64).
+Polling evidence: `edge/pi_gateway/session_controller.py:SessionController._check_pending_unlock()` (about lines 140-157), `mobile/lib/features/session/presentation/providers/session_provider.dart:SessionProvider.startPolling()` (about lines 167-180), and `mobile/lib/features/session/presentation/screens/session_active_screen.dart:_startCartPolling()` (about lines 32-64).
 
 ## 4. ESP32 <-> Raspberry Pi communication
 
 ### UART transport and framing
 
-The firmware configures UART 1 at 115200 baud, 8 data bits, no parity, one stop bit, and no flow control, on TX GPIO 17/RX GPIO 16. See `esp32_node/components/pi_uart/include/pi_uart.h` (about lines 8-12) and `esp32_node/components/pi_uart/pi_uart.c:init_uart()` (about lines 7-25).
+The firmware configures UART 1 at 115200 baud, 8 data bits, no parity, one stop bit, and no flow control, on TX GPIO 17/RX GPIO 16. See `firmware/esp32_node_1/components/pi_uart/include/pi_uart.h` (about lines 8-12) and `firmware/esp32_node_1/components/pi_uart/pi_uart.c:init_uart()` (about lines 7-25).
 
-The Pi sends ASCII commands with a trailing newline in `pi_gateway/serial_bridge.py:SerialBridge.send_command()` (about lines 80-100). ESP32 responses and telemetry also end in `\n`. The Pi buffers bytes until newline in `SerialBridge.read_line()` (about lines 102-136), then calls `pi_gateway/uart_parser.py:parse_uart_line()`.
+The Pi sends ASCII commands with a trailing newline in `edge/pi_gateway/serial_bridge.py:SerialBridge.send_command()` (about lines 80-100). ESP32 responses and telemetry also end in `\n`. The Pi buffers bytes until newline in `SerialBridge.read_line()` (about lines 102-136), then calls `edge/pi_gateway/uart_parser.py:parse_uart_line()`.
 
-The ESP32 receive side is less strictly framed: `esp32_node/main/esp32_node.c:read_lock_pi()` (about lines 212-246) reads an arbitrary chunk, NUL-terminates it, and tests it with `strstr()`. It does not assemble partial lines or iterate multiple framed commands. Its precedence is `UNLOCK`, then `STATUS`, `TARE`, and `PING`.
+The ESP32 receive side is less strictly framed: `firmware/esp32_node_1/main/esp32_node.c:read_lock_pi()` (about lines 212-246) reads an arbitrary chunk, NUL-terminates it, and tests it with `strstr()`. It does not assemble partial lines or iterate multiple framed commands. Its precedence is `UNLOCK`, then `STATUS`, `TARE`, and `PING`.
 
 ### Pi to ESP32 messages
 
@@ -94,7 +94,7 @@ The ESP32 receive side is less strictly framed: `esp32_node/main/esp32_node.c:re
 | `TARE\n` | Runs shelf 1 tare using 20 samples | `TARE: SHELF_1 OK` even when tare obtains no valid sample |
 | `PING\n` | Connectivity probe | `READY: ESP32_SMART_VENDING` |
 
-Implementation: `esp32_node/main/esp32_node.c:read_lock_pi()` (about lines 218-245), `tare_shelf()` (about lines 111-139), and `pi_gateway/session_controller.py` calls to `SerialBridge.send_command()` (about lines 103, 178, and 511).
+Implementation: `firmware/esp32_node_1/main/esp32_node.c:read_lock_pi()` (about lines 218-245), `tare_shelf()` (about lines 111-139), and `edge/pi_gateway/session_controller.py` calls to `SerialBridge.send_command()` (about lines 103, 178, and 511).
 
 ### ESP32 to Pi messages
 
@@ -106,21 +106,21 @@ Current firmware actually emits:
 - `STATUS: door=closed;lock=locked;weight=<grams>` on request.
 - `TARE: SHELF_1 OK` after tare.
 
-Sources: `esp32_node/main/esp32_node.c:send_shelf_uart_snapshot()` (about lines 176-182), `shelf_uart_task()` (about lines 184-205), and `read_lock_pi()` (about lines 212-246).
+Sources: `firmware/esp32_node_1/main/esp32_node.c:send_shelf_uart_snapshot()` (about lines 176-182), `shelf_uart_task()` (about lines 184-205), and `read_lock_pi()` (about lines 212-246).
 
-`pi_gateway/uart_parser.py:parse_uart_line()` (about lines 12-103) additionally recognizes legacy/general forms: `WEIGHT:<n>`, `LOCKED`, `UNLOCKED`, `LOCK: opened|failed|locked|unlocked`, `DOOR: open|closed`, `LOCK_TAG: OPEN DOOR|CLOSE DOOR`, `RELAY: ...`, `ERROR:<text>`, and semicolon-separated `STATUS`. Those extra forms are parser capabilities, not messages emitted by the current firmware. The current `TARE:` response is not recognized by the Pi parser and is logged as unsupported.
+`edge/pi_gateway/uart_parser.py:parse_uart_line()` (about lines 12-103) additionally recognizes legacy/general forms: `WEIGHT:<n>`, `LOCKED`, `UNLOCKED`, `LOCK: opened|failed|locked|unlocked`, `DOOR: open|closed`, `LOCK_TAG: OPEN DOOR|CLOSE DOOR`, `RELAY: ...`, `ERROR:<text>`, and semicolon-separated `STATUS`. Those extra forms are parser capabilities, not messages emitted by the current firmware. The current `TARE:` response is not recognized by the Pi parser and is logged as unsupported.
 
 ### Telemetry, door events, and errors
 
 Weight telemetry is continuous; it is not a discrete pickup message. Product pickup/return decisions occur on the Pi after parsing a weight value.
 
-There is no door sensor in firmware. Current ESP32 never emits `DOOR:`. On unlock, the Pi synthesizes `door_opened` immediately after successfully writing the `UNLOCK` command. When firmware emits `LOCK: locked` five seconds later, `SessionController._handle_lock()` treats it as a fallback door-close event. See `pi_gateway/session_controller.py:_start_dynamic_session()` (about lines 103-121), `_start_static_session()` (about lines 175-195), and `_handle_lock()` (about lines 376-393).
+There is no door sensor in firmware. Current ESP32 never emits `DOOR:`. On unlock, the Pi synthesizes `door_opened` immediately after successfully writing the `UNLOCK` command. When firmware emits `LOCK: locked` five seconds later, `SessionController._handle_lock()` treats it as a fallback door-close event. See `edge/pi_gateway/session_controller.py:_start_dynamic_session()` (about lines 103-121), `_start_static_session()` (about lines 175-195), and `_handle_lock()` (about lines 376-393).
 
-HX711 timeouts are logged on ESP32 and the sample is skipped; they are not sent to the Pi (`esp32_node/components/hx711/hx711.c:hx711_read_raw()` and `esp32_node/main/esp32_node.c:read_shelf_weight()`, about lines 141-155). Unknown UART commands receive no response. The Pi logs malformed/unsupported lines and continues. Serial connect/write/read failures are caught in `pi_gateway/serial_bridge.py`; the controller publishes online/offline/error-related backend events where its control path handles them.
+HX711 timeouts are logged on ESP32 and the sample is skipped; they are not sent to the Pi (`firmware/esp32_node_1/components/hx711/hx711.c:hx711_read_raw()` and `firmware/esp32_node_1/main/esp32_node.c:read_shelf_weight()`, about lines 141-155). Unknown UART commands receive no response. The Pi logs malformed/unsupported lines and continues. Serial connect/write/read failures are caught in `edge/pi_gateway/serial_bridge.py`; the controller publishes online/offline/error-related backend events where its control path handles them.
 
 ## 5. Raspberry Pi <-> Backend communication
 
-All integrated Pi calls are implemented by `pi_gateway/backend_client.py:BackendClient`:
+All integrated Pi calls are implemented by `edge/pi_gateway/backend_client.py:BackendClient`:
 
 | Method and path | Body/query | Handling |
 |---|---|---|
@@ -133,25 +133,25 @@ All integrated Pi calls are implemented by `pi_gateway/backend_client.py:Backend
 | `POST /api/v1/device-telemetry/temp-cart` | `session_id`, `snapshot_version`, `items`, `total_quantity` | Enqueued before immediate send |
 | `POST /api/v1/sessions/{session_id}/finalize-cart` | `items`, `confidence`, `source`, `note` | Enqueued with stable key `finalize-{session_id}` |
 
-Model-to-body conversion is in `pi_gateway/models.py:HardwareStatus.to_payload(), WeightTelemetry.to_payload(), TempCart.to_temp_cart_payload()` (about lines 82-106). `BackendClient.send_sync_result()` also contains a dormant call to `POST /device-telemetry/sync-result`; it is never called and the backend has no corresponding route, so it is not part of current traffic.
+Model-to-body conversion is in `edge/pi_gateway/models.py:HardwareStatus.to_payload(), WeightTelemetry.to_payload(), TempCart.to_temp_cart_payload()` (about lines 82-106). `BackendClient.send_sync_result()` also contains a dormant call to `POST /device-telemetry/sync-result`; it is never called and the backend has no corresponding route, so it is not part of current traffic.
 
-`BackendClient._request()` (about lines 309-364) uses `httpx.Client`, default timeout 8 seconds, and two retries after the first attempt for transport-level `httpx.RequestError`, with a fixed 1.5-second delay. HTTP 4xx/5xx responses are not retried by this synchronous helper. Values are configurable in `pi_gateway/config.py:Settings`.
+`BackendClient._request()` (about lines 309-364) uses `httpx.Client`, default timeout 8 seconds, and two retries after the first attempt for transport-level `httpx.RequestError`, with a fixed 1.5-second delay. HTTP 4xx/5xx responses are not retried by this synchronous helper. Values are configurable in `edge/pi_gateway/config.py:Settings`.
 
 Queued requests are inserted into SQLite before the first HTTP attempt by `_queue_request()` (about lines 217-257). `_send_queue_item()` treats any 2xx response as acknowledged; a transport exception or any non-2xx response returns the row to pending unless the optional attempt limit has been reached. The default has no maximum attempt count. Device calls include `X-Device-Code` and `X-Device-Key`; queued work also carries `X-Event-ID`, `X-Correlation-ID`, and/or `Idempotency-Key` where applicable (`BackendClient._device_headers()` about lines 366-372).
 
-Event correlation IDs created by the controller use `event_type:session-or-cabinet:epoch-ms` (`pi_gateway/session_controller.py:_send_device_event()`, about lines 537-548). Queue event IDs are UUIDs. Finalization uses a stable per-session idempotency key.
+Event correlation IDs created by the controller use `event_type:session-or-cabinet:epoch-ms` (`edge/pi_gateway/session_controller.py:_send_device_event()`, about lines 537-548). Queue event IDs are UUIDs. Finalization uses a stable per-session idempotency key.
 
 ### Hardware-event flow to backend
 
-1. `SessionController.poll_once()` reads one UART record and parses it (`pi_gateway/session_controller.py`, about lines 204-270).
+1. `SessionController.poll_once()` reads one UART record and parses it (`edge/pi_gateway/session_controller.py`, about lines 204-270).
 2. A weight record reaches `_handle_weight()`, which updates direct or stable detection and possibly mutates the Pi `TempCart` (`about lines 272-354, 409-443`).
-3. The controller asks `TelemetryService` to send current weight/cart state. That service rate-limits and fingerprints the data (`pi_gateway/telemetry_service.py:publish()`, about lines 29-96).
+3. The controller asks `TelemetryService` to send current weight/cart state. That service rate-limits and fingerprints the data (`edge/pi_gateway/telemetry_service.py:publish()`, about lines 29-96).
 4. `BackendClient` writes the request to the SQLite outbox and attempts HTTP delivery.
 5. FastAPI validates device credentials, inserts raw telemetry/cart snapshots, updates process-local latest state, and optionally writes Redis. Product event semantics are encoded in cart snapshots; the Pi does not post a separate `product_taken` or `product_returned` device-event type.
 
 ## 6. Offline / durable queue
 
-`pi_gateway/durable_queue.py:DurableQueue` implements a SQLite outbox table named `outbox_queue` (schema around lines 243-278).
+`edge/pi_gateway/durable_queue.py:DurableQueue` implements a SQLite outbox table named `outbox_queue` (schema around lines 243-278).
 
 Each row stores a unique `event_id`, optional correlation/idempotency keys, monotonically assigned `sequence_no`, session/device/cabinet IDs, endpoint/method, JSON headers/body, state, attempt counters, next-attempt time, timestamps, last error, and eventual acknowledgement status/body.
 
@@ -162,7 +162,7 @@ Each row stores a unique `event_id`, optional correlation/idempotency keys, mono
 - **Ordering:** attempts begin in sequence order, but replay continues to later rows if an earlier row fails. It therefore does not guarantee strict causal delivery order.
 - **After reconnection:** once a row's `next_attempt_at` is due, normal polling replays it and marks it `sent` on 2xx. A lost HTTP response can cause the same body to be submitted again.
 
-Backend idempotency covers device events and finalize-cart through `app/services/idempotency_service.py:begin_idempotent_request()` and the relevant handlers/services. Telemetry endpoints do not use that service, despite receiving Pi idempotency headers. Consequently, response loss can create duplicate raw telemetry and cart-snapshot rows.
+Backend idempotency covers device events and finalize-cart through `backend/app/services/idempotency_service.py:begin_idempotent_request()` and the relevant handlers/services. Telemetry endpoints do not use that service, despite receiving Pi idempotency headers. Consequently, response loss can create duplicate raw telemetry and cart-snapshot rows.
 
 ## 7. Backend API architecture
 
@@ -170,14 +170,14 @@ All paths below are prefixed by `/api/v1`. Important routes are grouped by domai
 
 ### Authentication and user
 
-- `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`: `app/api/v1/auth.py`; `AuthService`; `users` and `refresh_tokens`.
-- `GET /users/me`, `PATCH /users/me`: `app/api/v1/users.py`; `UserService`; `users`.
+- `POST /auth/register`, `POST /auth/login`, `POST /auth/refresh`, `POST /auth/logout`, `GET /auth/me`: `backend/app/api/v1/auth.py`; `AuthService`; `users` and `refresh_tokens`.
+- `GET /users/me`, `PATCH /users/me`: `backend/app/api/v1/users.py`; `UserService`; `users`.
 
 ### Vending machine/device and admin
 
-- `POST /cabinets`, `GET /cabinets`, `GET /cabinets/{cabinet_id}`, `POST /cabinets/{cabinet_id}/device-credentials/rotate`: `app/api/v1/cabinets.py`; `CabinetService`; `cabinets`.
-- `GET /device/pending-unlock`: `app/api/v1/device.py:get_pending_unlock()` (about lines 14-51); `ShoppingSessionRepository`; reads `shopping_sessions` and `cabinets`.
-- `POST /admin/cabinets/{cabinet_id}/inventory`, `GET .../inventory`, `POST .../refill`, `GET .../refill-logs`: `app/api/v1/admin_inventory.py`; `AdminInventoryService`; `cabinet_inventory`, `cabinet_refill_logs`, `cabinet_refill_items`, and cabinet/session reads.
+- `POST /cabinets`, `GET /cabinets`, `GET /cabinets/{cabinet_id}`, `POST /cabinets/{cabinet_id}/device-credentials/rotate`: `backend/app/api/v1/cabinets.py`; `CabinetService`; `cabinets`.
+- `GET /device/pending-unlock`: `backend/app/api/v1/device.py:get_pending_unlock()` (about lines 14-51); `ShoppingSessionRepository`; reads `shopping_sessions` and `cabinets`.
+- `POST /admin/cabinets/{cabinet_id}/inventory`, `GET .../inventory`, `POST .../refill`, `GET .../refill-logs`: `backend/app/api/v1/admin_inventory.py`; `AdminInventoryService`; `cabinet_inventory`, `cabinet_refill_logs`, `cabinet_refill_items`, and cabinet/session reads.
 
 ### Shopping session and cart-related routes
 
@@ -194,7 +194,7 @@ All paths below are prefixed by `/api/v1`. Important routes are grouped by domai
 | `POST /device-telemetry/temp-cart` | `create_temp_cart_telemetry` | snapshot repository plus live cache | inserts `session_cart_snapshots`; overwrites in-process temp cart; optional Redis write |
 | `GET /device-telemetry/sessions/{session_id}/temp-cart` | `get_latest_temp_cart_for_session` | `TempCartTelemetryStore.get()` | reads process-local memory only |
 
-Session routes are in `app/api/v1/shopping_sessions.py` (handlers around lines 31, 64, 101, 153, 173, 185, 200, and 258). Device-event ingestion is in `app/api/v1/device_events.py:create_device_event()` (about lines 19-64). Telemetry cart routes are in `app/api/v1/device_telemetry.py` (about lines 108-152 and 253-267).
+Session routes are in `backend/app/api/v1/shopping_sessions.py` (handlers around lines 31, 64, 101, 153, 173, 185, 200, and 258). Device-event ingestion is in `backend/app/api/v1/device_events.py:create_device_event()` (about lines 19-64). Telemetry cart routes are in `backend/app/api/v1/device_telemetry.py` (about lines 108-152 and 253-267).
 
 ### Products
 
@@ -202,20 +202,20 @@ There is no product domain route, product service, or product model. Cabinet inv
 
 ### Telemetry and hardware events
 
-- `POST /device-telemetry/hardware-status`, `POST /device-telemetry/weight`, `POST /device-telemetry/temp-cart`: authenticated device ingestion; `app/api/v1/device_telemetry.py`; `device_telemetry_raw`, `session_cart_snapshots`, process memory, optional Redis.
+- `POST /device-telemetry/hardware-status`, `POST /device-telemetry/weight`, `POST /device-telemetry/temp-cart`: authenticated device ingestion; `backend/app/api/v1/device_telemetry.py`; `device_telemetry_raw`, `session_cart_snapshots`, process memory, optional Redis.
 - `GET /device-telemetry/cabinets/{cabinet_id}/latest`, `GET /device-telemetry/sessions/{session_id}/latest`, `GET /device-telemetry/sessions/{session_id}/temp-cart`: latest-value reads.
-- `POST /device-events`, `GET /device-events`, `GET /device-events/{event_id}`: `app/api/v1/device_events.py`; `DeviceEventService`; `device_events`, session transitions, and idempotency records.
+- `POST /device-events`, `GET /device-events`, `GET /device-events/{event_id}`: `backend/app/api/v1/device_events.py`; `DeviceEventService`; `device_events`, session transitions, and idempotency records.
 
 ### Payment, order, and wallet
 
-- `GET /orders/me`, `GET /orders/{order_id}`, `GET /orders/by-session/{session_id}`: `app/api/v1/orders.py`; `OrderService`; reads `orders`/`order_items`.
-- `POST /orders/{order_id}/pay`: `app/api/v1/payments.py:pay_order()` (about lines 19-73); `PaymentService.pay_order()`; updates `wallets`, `orders`, `shopping_sessions`, inserts `wallet_transactions`.
-- `POST /orders/{order_id}/refund`: `app/api/v1/payments.py:refund_order()`; `PaymentService.refund_order()`; updates wallet/order and inserts a wallet transaction.
-- `GET /wallets/me`, `POST /wallets/me`, `POST /wallets/me/topup`, `GET /wallets/me/transactions`: `app/api/v1/wallets.py`; `WalletService`; `wallets`, `wallet_transactions`.
+- `GET /orders/me`, `GET /orders/{order_id}`, `GET /orders/by-session/{session_id}`: `backend/app/api/v1/orders.py`; `OrderService`; reads `orders`/`order_items`.
+- `POST /orders/{order_id}/pay`: `backend/app/api/v1/payments.py:pay_order()` (about lines 19-73); `PaymentService.pay_order()`; updates `wallets`, `orders`, `shopping_sessions`, inserts `wallet_transactions`.
+- `POST /orders/{order_id}/refund`: `backend/app/api/v1/payments.py:refund_order()`; `PaymentService.refund_order()`; updates wallet/order and inserts a wallet transaction.
+- `GET /wallets/me`, `POST /wallets/me`, `POST /wallets/me/topup`, `GET /wallets/me/transactions`: `backend/app/api/v1/wallets.py`; `WalletService`; `wallets`, `wallet_transactions`.
 
 ## 8. Shopping session state machine
 
-The implemented enum is `ACTIVE`, `CREATED`, `AUTHORIZED`, `UNLOCKED`, `SHOPPING`, `PENDING_CHECKOUT`, `COMPLETED`, `CANCELLED`, and `FAILED` in `app/models/shopping_session.py:ShoppingSessionStatus` (about lines 12-21). Names such as `IDLE`, `UNLOCKING`, `DOOR_OPEN`, `DOOR_CLOSED`, `CHECKOUT`, and `PAYMENT` are not stored states and are not added here.
+The implemented enum is `ACTIVE`, `CREATED`, `AUTHORIZED`, `UNLOCKED`, `SHOPPING`, `PENDING_CHECKOUT`, `COMPLETED`, `CANCELLED`, and `FAILED` in `backend/app/models/shopping_session.py:ShoppingSessionStatus` (about lines 12-21). Names such as `IDLE`, `UNLOCKING`, `DOOR_OPEN`, `DOOR_CLOSED`, `CHECKOUT`, and `PAYMENT` are not stored states and are not added here.
 
 | From | Trigger/code | To |
 |---|---|---|
@@ -230,7 +230,7 @@ The implemented enum is `ACTIVE`, `CREATED`, `AUTHORIZED`, `UNLOCKED`, `SHOPPING
 | `PENDING_CHECKOUT` | `finalize_cart()` with nonempty items and a persisted `CART_READY` event | remains `PENDING_CHECKOUT`; order becomes `CONFIRMED`/`UNPAID` |
 | `PENDING_CHECKOUT` | `PaymentService.pay_order()` succeeds | `COMPLETED`; order becomes `COMPLETED`/`PAID` |
 
-Transition rules are defined in `app/services/state_machine.py:SHOPPING_SESSION_TRANSITIONS` (about lines 47-79) and applied by `transition_shopping_session()` (about lines 158-165). Event-driven transitions are in `app/services/device_event_service.py:process_event()` (about lines 110-157). Finalization is in `app/services/shopping_session_service.py:finalize_cart()` (about lines 202-229); payment completion is in `app/services/payment_service.py:pay_order()` (about lines 56-86).
+Transition rules are defined in `backend/app/services/state_machine.py:SHOPPING_SESSION_TRANSITIONS` (about lines 47-79) and applied by `transition_shopping_session()` (about lines 158-165). Event-driven transitions are in `backend/app/services/device_event_service.py:process_event()` (about lines 110-157). Finalization is in `backend/app/services/shopping_session_service.py:finalize_cart()` (about lines 202-229); payment completion is in `backend/app/services/payment_service.py:pay_order()` (about lines 56-86).
 
 Implementation facts:
 
@@ -251,22 +251,22 @@ load-cell bridge -> HX711 -> ESP32 moving average -> UART weight text
 -> mobile polling -> provider state -> UI
 ```
 
-The optional Pi AI path is implemented in `pi_gateway/vision_runner.py` and `pi_gateway/ai_weight_fusion.py`. It is disabled by default and requires the Edge Impulse Python SDK, a local `.eim` file, and `AI_FUSION_ENABLED=true`. ROI-to-slot filtering and full physical end-to-end validation remain incomplete.
+The optional Pi AI path is implemented in `edge/pi_gateway/vision_runner.py` and `edge/pi_gateway/ai_weight_fusion.py`. It is disabled by default and requires the Edge Impulse Python SDK, a local `.eim` file, and `AI_FUSION_ENABLED=true`. ROI-to-slot filtering and full physical end-to-end validation remain incomplete.
 
 ### Sensor and ESP32 processing
 
-Current firmware configures three shelf slots but enables only shelf 1. Shelf 1 reads one HX711 channel representing its load-cell bridge, performs an eight-sample moving average, and emits the total every 500 ms. See `esp32_node/main/esp32_node.c` constants/configuration (about lines 15-73), `read_shelf_weight()` (about lines 141-155), `update_shelf_moving_average()` (about lines 157-174), and `shelf_uart_task()` (about lines 184-205).
+Current firmware configures three shelf slots but enables only shelf 1. Shelf 1 reads one HX711 channel representing its load-cell bridge, performs an eight-sample moving average, and emits the total every 500 ms. See `firmware/esp32_node_1/main/esp32_node.c` constants/configuration (about lines 15-73), `read_shelf_weight()` (about lines 141-155), `update_shelf_moving_average()` (about lines 157-174), and `shelf_uart_task()` (about lines 184-205).
 
 ### Pi decisions
 
-The default `direct_loadcell_cart_enabled=True` path is `pi_gateway/session_controller.py:_handle_direct_loadcell_cart()` (about lines 292-354):
+The default `direct_loadcell_cart_enabled=True` path is `edge/pi_gateway/session_controller.py:_handle_direct_loadcell_cart()` (about lines 292-354):
 
-- It considers only the first entry in `pi_gateway/product_catalog.py:PRODUCT_CATALOG`: `milo`, configured at 110 g with ±10 g tolerance.
+- It considers only the first entry in `edge/pi_gateway/product_catalog.py:PRODUCT_CATALOG`: `milo`, configured at 110 g with ±10 g tolerance.
 - Absolute shelf weight in the product range means “product present”; weight at or below the 30 g empty threshold means “shelf empty.”
 - During an active session, a transition from remembered-present to empty adds one catalog item if it is not already in the cart. A transition back to product-present removes it if it is in the cart.
 - That state latch/cart-quantity check prevents repeated mutations while the same condition persists. This direct branch does not use the stable-window spread or cooldown settings.
 
-If the absolute reading is neither product-present nor empty, control falls through to `StableWeightEngine.observe()` in `pi_gateway/weight_detection.py` (about lines 47-171):
+If the absolute reading is neither product-present nor empty, control falls through to `StableWeightEngine.observe()` in `edge/pi_gateway/weight_detection.py` (about lines 47-171):
 
 - Eight readings must have a spread no greater than 6 g.
 - A reference delta smaller than 45 g or larger than 3000 g is ignored.
@@ -291,9 +291,9 @@ The current system has several cart representations with different roles:
 | `session_cart_snapshots` | Append-only telemetry/final cart snapshots | Durable relational history; not read to reconstruct the live cart endpoint |
 | `orders` and `order_items` | Final purchased cart | Durable authoritative purchase record after finalize |
 
-Pi cart operations are in `pi_gateway/temp_cart.py:TempCart` (about lines 12-105). Backend telemetry ingestion inserts a `SessionCartSnapshot`, then updates process memory and optional Redis in `app/api/v1/device_telemetry.py:create_temp_cart_telemetry()` (about lines 108-152). `GET .../temp-cart` reads only `app/services/temp_cart_telemetry_store.py:TempCartTelemetryStore` (about lines 32-65).
+Pi cart operations are in `edge/pi_gateway/temp_cart.py:TempCart` (about lines 12-105). Backend telemetry ingestion inserts a `SessionCartSnapshot`, then updates process memory and optional Redis in `backend/app/api/v1/device_telemetry.py:create_temp_cart_telemetry()` (about lines 108-152). `GET .../temp-cart` reads only `backend/app/services/temp_cart_telemetry_store.py:TempCartTelemetryStore` (about lines 32-65).
 
-Finalization inserts another final snapshot and creates `Order`/`OrderItem` records in `ShoppingSessionService.finalize_cart()` and `OrderService.create_from_session()` (`app/services/order_service.py`, about lines 55-99). The backend trusts item SKU/name/price/weight/product ID supplied by the Pi; it does not reconcile the final cart with cabinet inventory and does not decrement `cabinet_inventory` during purchase.
+Finalization inserts another final snapshot and creates `Order`/`OrderItem` records in `ShoppingSessionService.finalize_cart()` and `OrderService.create_from_session()` (`backend/app/services/order_service.py`, about lines 55-99). The backend trusts item SKU/name/price/weight/product ID supplied by the Pi; it does not reconcile the final cart with cabinet inventory and does not decrement `cabinet_inventory` during purchase.
 
 Duplicate controls differ by write:
 
@@ -307,23 +307,23 @@ The mobile application learns about physical pickup/return by **HTTP polling**, 
 
 Full implemented path:
 
-1. ESP32 emits `SHELF_1: TOTAL=...` (`esp32_node/main/esp32_node.c:send_shelf_uart_snapshot()`).
-2. Pi parses it and changes `TempCart` if weight rules match (`pi_gateway/session_controller.py:_handle_weight(), _handle_direct_loadcell_cart(), _apply_weight_detection()`).
+1. ESP32 emits `SHELF_1: TOTAL=...` (`firmware/esp32_node_1/main/esp32_node.c:send_shelf_uart_snapshot()`).
+2. Pi parses it and changes `TempCart` if weight rules match (`edge/pi_gateway/session_controller.py:_handle_weight(), _handle_direct_loadcell_cart(), _apply_weight_detection()`).
 3. Pi queues and POSTs `/api/v1/device-telemetry/temp-cart` through `TelemetryService.publish()` and `BackendClient.send_temp_cart()`.
-4. Backend commits a `session_cart_snapshots` row, overwrites `TempCartTelemetryStore`, and optionally caches the same payload in Redis (`app/api/v1/device_telemetry.py:create_temp_cart_telemetry()`).
-5. Mobile's `SessionProvider.loadCurrentSession()` calls `refreshLiveData()`, which GETs `/device-telemetry/sessions/{id}/temp-cart` and `/latest`, then stores `_liveTempCart` and calls `notifyListeners()` (`smart_vending_app/lib/features/session/presentation/providers/session_provider.dart`, about lines 59-105).
+4. Backend commits a `session_cart_snapshots` row, overwrites `TempCartTelemetryStore`, and optionally caches the same payload in Redis (`backend/app/api/v1/device_telemetry.py:create_temp_cart_telemetry()`).
+5. Mobile's `SessionProvider.loadCurrentSession()` calls `refreshLiveData()`, which GETs `/device-telemetry/sessions/{id}/temp-cart` and `/latest`, then stores `_liveTempCart` and calls `notifyListeners()` (`mobile/lib/features/session/presentation/providers/session_provider.dart`, about lines 59-105).
 6. The home flow repeats this every five seconds via `SessionProvider.startPolling()` (about lines 167-180). `SessionActiveScreen` has a separate two-second cart poll (about lines 32-64).
 7. Widgets rebuild from provider state. The home active-session body reads `provider.liveTempCart` in `home_screen.dart` (about lines 748-758); `SessionActiveScreen` reads it in its polling callback (about lines 60-87).
 
-There is no WebSocket, SSE, Redis Pub/Sub, push notification, or backend-initiated mobile channel. Redis is not involved in fan-out. If no mobile poll occurs, the UI does not learn about the update. The separate demo provider mutates its own local `_cart` from button taps and does not represent hardware-originated updates (`smart_vending_app/lib/features/demo/presentation/providers/demo_provider.dart`, about lines 141-187).
+There is no WebSocket, SSE, Redis Pub/Sub, push notification, or backend-initiated mobile channel. Redis is not involved in fan-out. If no mobile poll occurs, the UI does not learn about the update. The separate demo provider mutates its own local `_cart` from button taps and does not represent hardware-originated updates (`mobile/lib/features/demo/presentation/providers/demo_provider.dart`, about lines 141-187).
 
 ## 12. Mobile application
 
 The Flutter app uses:
 
-- `ApiClient`/Dio for JSON REST, bearer access tokens, secure refresh-token storage, one refresh attempt on HTTP 401, and one replay of the original request (`smart_vending_app/lib/core/network/api_client.dart`, about lines 10-17, 44-100, 168-221).
-- Repository classes for auth, session, wallet, order, QR, registration, admin inventory, and demo API calls under `smart_vending_app/lib/features/*/data/`.
-- Riverpod providers that expose `ChangeNotifier` state in `smart_vending_app/lib/app/providers.dart`.
+- `ApiClient`/Dio for JSON REST, bearer access tokens, secure refresh-token storage, one refresh attempt on HTTP 401, and one replay of the original request (`mobile/lib/core/network/api_client.dart`, about lines 10-17, 44-100, 168-221).
+- Repository classes for auth, session, wallet, order, QR, registration, admin inventory, and demo API calls under `mobile/lib/features/*/data/`.
+- Riverpod providers that expose `ChangeNotifier` state in `mobile/lib/app/providers.dart`.
 - `SessionProvider` for current session, latest telemetry/temp cart, unlock request, and polling.
 - `QrScannerScreen` and `mobile_scanner` for QR input; scan routing is in `qr_scanner_screen.dart` (about lines 51-70).
 - `HomeScreen._bootstrap()` to load state and start five-second polling (`home_screen.dart`, about lines 42-53).
@@ -338,13 +338,13 @@ Endpoints used by normal app code include:
 - Orders: `/orders/me`, `/orders/{id}`, `/orders/by-session/{id}`.
 - Admin: cabinet inventory/refill/refill logs.
 
-The demo feature additionally calls `/sessions/from-qr`, `/device-events`, `/sessions/{id}/finalize-cart`, `/orders/{id}/pay`, and `/orders/{id}/refund`, and sends only the shared `X-Device-Key` in `demo_backend_repository.dart` (about lines 185-193). The normal physical-session UI has no automatic pay call. Backend `AUTO_PAY_ON_FINALIZE` defaults to false (`app/core/config.py:Settings`), so a normal physical finalize creates an unpaid order unless deployment configuration enables auto-pay or another caller invokes the pay endpoint.
+The demo feature additionally calls `/sessions/from-qr`, `/device-events`, `/sessions/{id}/finalize-cart`, `/orders/{id}/pay`, and `/orders/{id}/refund`, and sends only the shared `X-Device-Key` in `demo_backend_repository.dart` (about lines 185-193). The normal physical-session UI has no automatic pay call. Backend `AUTO_PAY_ON_FINALIZE` defaults to false (`backend/app/core/config.py:Settings`), so a normal physical finalize creates an unpaid order unless deployment configuration enables auto-pay or another caller invokes the pay endpoint.
 
 ## 13. Redis
 
 Redis exists only as an optional best-effort live-value cache.
 
-`app/core/redis_client.py:RedisClient` (about lines 21-75) implements connect/ping, `SET` with TTL, `GET`, and close. `app/services/live_cache_service.py` (about lines 10-75) defines keys for latest hardware status, latest weight, latest temp cart, active mock session, and heartbeat. Redis is disabled by default; `docker-compose.yml` exposes it only through an optional profile.
+`backend/app/core/redis_client.py:RedisClient` (about lines 21-75) implements connect/ping, `SET` with TTL, `GET`, and close. `backend/app/services/live_cache_service.py` (about lines 10-75) defines keys for latest hardware status, latest weight, latest temp cart, active mock session, and heartbeat. Redis is disabled by default; `docker-compose.yml` exposes it only through an optional profile.
 
 Redis is **not** used for:
 
@@ -359,7 +359,7 @@ Telemetry writes first persist relational records/update local memory and then m
 
 ## 14. Database
 
-The backend uses one SQLAlchemy relational database configured by `DATABASE_URL` (`app/db/session.py`, about lines 19-37). The default is SQLite at `sqlite:///./smart_vending_demo.db`; PostgreSQL is supported by installed driver/configuration if an external PostgreSQL URL is supplied. No PostgreSQL service is defined in `docker-compose.yml`. Separately, Pi uses its own SQLite outbox.
+The backend uses one SQLAlchemy relational database configured by `DATABASE_URL` (`backend/app/db/session.py`, about lines 19-37). The default is SQLite at `sqlite:///./smart_vending_demo.db`; PostgreSQL is supported by installed driver/configuration if an external PostgreSQL URL is supplied. No PostgreSQL service is defined in `docker-compose.yml`. Separately, Pi uses its own SQLite outbox.
 
 Important backend tables/models:
 
@@ -375,7 +375,7 @@ Important backend tables/models:
 - `wallets`, `wallet_transactions`: cached wallet balance plus immutable transaction ledger references to orders.
 - `idempotency_keys`: unique request key, method/path/hash, cached response/status.
 
-Model evidence: `app/models/shopping_session.py`, `device_event.py`, `device_telemetry_raw.py`, `session_cart_snapshot.py`, `order.py`, `order_item.py`, `wallet.py`, `wallet_transaction.py`, `cabinet_inventory.py`, and `idempotency_key.py`.
+Model evidence: `backend/app/models/shopping_session.py`, `device_event.py`, `device_telemetry_raw.py`, `session_cart_snapshot.py`, `order.py`, `order_item.py`, `wallet.py`, `wallet_transaction.py`, `cabinet_inventory.py`, and `idempotency_key.py`.
 
 There is no `products` table and no mutable `cart`/`cart_items` table. The cart becomes durable purchase state only as snapshots and then `order_items`.
 
@@ -383,13 +383,13 @@ There is no `products` table and no mutable `cart`/`cart_items` table. The cart 
 
 ### Mobile to backend
 
-Normal protected mobile calls use `Authorization: Bearer <JWT>`. `app/api/deps.py:get_current_user()` (about lines 21-53) verifies the access JWT, loads the user, and requires an active account. Admin/operator dependencies add role checks (about lines 59-80). Access JWT signing/verification is in `app/core/security.py` (about lines 50-113); opaque refresh-token hashes are stored in `refresh_tokens` through `AuthService`.
+Normal protected mobile calls use `Authorization: Bearer <JWT>`. `backend/app/api/deps.py:get_current_user()` (about lines 21-53) verifies the access JWT, loads the user, and requires an active account. Admin/operator dependencies add role checks (about lines 59-80). Access JWT signing/verification is in `backend/app/core/security.py` (about lines 50-113); opaque refresh-token hashes are stored in `refresh_tokens` through `AuthService`.
 
 The Flutter `ApiClient` injects the access token and refreshes it on 401. Not every backend read route is protected: current cabinet create/list/get/rotate routes, session list/get-by-ID, device-event reads, and several latest telemetry reads have no user dependency in their route signature. This is the implemented authorization boundary, not an inferred policy.
 
 ### Pi to backend
 
-Device-write endpoints depend on `get_current_device_cabinet()` in `app/api/deps.py` (about lines 102-128). The integrated Pi sends `X-Device-Code` and `X-Device-Key`; backend looks up that cabinet and verifies the stored PBKDF2 device-key hash. If no device code is supplied, backend can validate the shared `PI_SHARED_API_KEY` and returns no cabinet binding. Route/service code then performs cabinet matching where implemented.
+Device-write endpoints depend on `get_current_device_cabinet()` in `backend/app/api/deps.py` (about lines 102-128). The integrated Pi sends `X-Device-Code` and `X-Device-Key`; backend looks up that cabinet and verifies the stored PBKDF2 device-key hash. If no device code is supplied, backend can validate the shared `PI_SHARED_API_KEY` and returns no cabinet binding. Route/service code then performs cabinet matching where implemented.
 
 Pi has no bearer user token. Dynamic QR session creation derives the user from the QR token; static unlock sessions are created by the authenticated mobile request and then discovered by the Pi.
 
@@ -411,13 +411,13 @@ Dynamic QR starts through Pi `POST /sessions/from-qr` instead, but proceeds thro
 
 ### B. User removes one Milo
 
-The static Pi catalog contains `milo` and the other four current products. In the direct single-shelf path, a present-to-empty transition is recorded as Milo because that branch uses the first catalog entry. The stable-weight fallback compares a measured delta with all catalog entries. Milo/TH Milk and Ovaltine/the two Vinamilk products have very similar gross weights, so weight alone cannot reliably distinguish those cartons without separate shelf/load-cell channels or camera classification. Relevant code: `pi_gateway/product_catalog.py` and `SessionController._handle_direct_loadcell_cart()/_apply_weight_detection()`.
+The static Pi catalog contains `milo` and the other four current products. In the direct single-shelf path, a present-to-empty transition is recorded as Milo because that branch uses the first catalog entry. The stable-weight fallback compares a measured delta with all catalog entries. Milo/TH Milk and Ovaltine/the two Vinamilk products have very similar gross weights, so weight alone cannot reliably distinguish those cartons without separate shelf/load-cell channels or camera classification. Relevant code: `edge/pi_gateway/product_catalog.py` and `SessionController._handle_direct_loadcell_cart()/_apply_weight_detection()`.
 
 For a recognized catalog pickup, Pi adds the item to `TempCart`, queues the temp-cart POST, and backend exposes that snapshot for later mobile polling as described in sections 9-11.
 
 ### C. User returns the Milo
 
-The stable fallback attempts positive-delta matching only against items already in the Pi cart (`pi_gateway/weight_detection.py:StableWeightEngine._match_delta()`, about lines 129-171). If Milo is in the cart and the returned weight matches, Pi decrements/removes it and sends a new snapshot. In direct mode, return is the empty-to-product-present state transition.
+The stable fallback attempts positive-delta matching only against items already in the Pi cart (`edge/pi_gateway/weight_detection.py:StableWeightEngine._match_delta()`, about lines 129-171). If Milo is in the cart and the returned weight matches, Pi decrements/removes it and sends a new snapshot. In direct mode, return is the empty-to-product-present state transition.
 
 ### D. User closes the door
 
@@ -429,7 +429,7 @@ Backend does not recalculate products from sensor data. Pi supplies the final ca
 
 ### F. Payment is performed
 
-Physical flow payment is conditional, not automatic by default. If `AUTO_PAY_ON_FINALIZE=true`, finalize invokes `PaymentService.pay_order()`. Otherwise an authenticated caller must POST `/orders/{order_id}/pay`; the normal session UI does not currently do so. Successful payment locks/updates the wallet balance, inserts a wallet transaction, changes order to `PAID`/`COMPLETED`, and moves the session to `COMPLETED`. Insufficient balance records a failed wallet transaction/payment result and leaves the shopping session pending (`app/services/payment_service.py:pay_order()`, about lines 56-86).
+Physical flow payment is conditional, not automatic by default. If `AUTO_PAY_ON_FINALIZE=true`, finalize invokes `PaymentService.pay_order()`. Otherwise an authenticated caller must POST `/orders/{order_id}/pay`; the normal session UI does not currently do so. Successful payment locks/updates the wallet balance, inserts a wallet transaction, changes order to `PAID`/`COMPLETED`, and moves the session to `COMPLETED`. Insufficient balance records a failed wallet transaction/payment result and leaves the shopping session pending (`backend/app/services/payment_service.py:pay_order()`, about lines 56-86).
 
 The Flutter demo does explicitly call finalize then pay, but it is a local simulated-cart path rather than the hardware Milo path.
 
@@ -447,7 +447,7 @@ The Flutter demo does explicitly call finalize then pay, but it is a local simul
 | Backend restarts | Relational state persists. Process-local `TempCartTelemetryStore` is cleared. Although snapshots and optional Redis may persist, the temp-cart GET endpoint does not reconstruct/read from either. Pi outbox will retry unacknowledged requests. |
 | Redis unavailable | Redis client/cache operations fail best-effort; relational writes and process-local temp-cart state continue. Cache-only data is unavailable. There is no Redis-backed queue or Pub/Sub channel to interrupt. |
 
-Sources: `pi_gateway/durable_queue.py`, `backend_client.py`, `session_controller.py`; `app/services/idempotency_service.py`, `device_event_service.py`, `temp_cart_telemetry_store.py`, `live_cache_service.py`; and `smart_vending_app/.../session_provider.dart`.
+Sources: `edge/pi_gateway/durable_queue.py`, `backend_client.py`, `session_controller.py`; `backend/app/services/idempotency_service.py`, `device_event_service.py`, `temp_cart_telemetry_store.py`, `live_cache_service.py`; and `mobile/.../session_provider.dart`.
 
 ## 18. Architecture diagram
 
@@ -536,7 +536,7 @@ These are observed implementation gaps, not redesign proposals:
 - Several cabinet/session/event/telemetry read routes lack user authorization dependencies in their current handlers.
 - ESP32 command input uses chunk-level substring matching rather than complete-frame parsing; partial/multiple commands can be misinterpreted, unknown commands are unacknowledged, and the current `TARE` response is ignored by the Pi parser.
 - The intended Pi systemd unit references an absent `scripts/run_pi_gateway.sh`.
-- The alternate `raspberry_pi/` prototype is not compatible with the current API path (`/orders/{session_id}/finalize-cart` versus `/sessions/{session_id}/finalize-cart`) and is not connected to the deployed gateway path.
+- The alternate `edge/raspberry_pi_legacy/` prototype is not compatible with the current API path (`/orders/{session_id}/finalize-cart` versus `/sessions/{session_id}/finalize-cart`) and is not connected to the deployed gateway path.
 
 ## 20. Evidence
 
@@ -544,41 +544,41 @@ The following table indexes the principal evidence for the report's major conclu
 
 | Conclusion | File | Class/function | Approx. lines |
 |---|---|---|---:|
-| FastAPI assembly and Redis lifecycle | `main.py` | `create_app()`, lifespan | 19-77 |
-| Backend DB defaults/configuration | `app/core/config.py` | `Settings` | 7-47 |
-| SQLAlchemy engine/session | `app/db/session.py` | engine, `SessionLocal`, `get_db()` | 19-44 |
-| Device and mobile auth boundaries | `app/api/deps.py` | `get_current_user()`, `get_current_device_cabinet()` | 21-128 |
-| Device-key hashing/verification | `app/core/security.py` | device key and JWT helpers | 50-141 |
-| Session enum/relations | `app/models/shopping_session.py` | `ShoppingSessionStatus`, `ShoppingSession` | 12-61 |
-| Actual transition map | `app/services/state_machine.py` | `SHOPPING_SESSION_TRANSITIONS`, `transition_shopping_session()` | 47-79, 158-165 |
-| Event-driven session transitions | `app/services/device_event_service.py` | `process_event()` | 82-164 |
-| Session creation and finalization | `app/services/shopping_session_service.py` | `create_from_dynamic_qr()`, `request_unlock()`, `open_mock_session()`, `finalize_cart()` | 37-229 |
-| Order total/items from supplied cart | `app/services/order_service.py` | `create_from_session()` | 55-99 |
-| Wallet debit/order/session completion | `app/services/payment_service.py` | `pay_order()` | 56-86 |
-| Backend idempotency | `app/services/idempotency_service.py` | `begin_idempotent_request()`, completion helpers | 19-105 |
-| Temp-cart write and latest read | `app/api/v1/device_telemetry.py` | `create_temp_cart_telemetry()`, `get_latest_temp_cart_for_session()` | 108-152, 253-267 |
-| Process-local live cart behavior | `app/services/temp_cart_telemetry_store.py` | `TempCartTelemetryStore.upsert(), get()` | 32-65 |
-| Redis operations and supported keys | `app/core/redis_client.py`; `app/services/live_cache_service.py` | `RedisClient`, `LiveCacheService` | 21-75; 10-75 |
-| Pi program composition | `pi_gateway/app.py` | `main()`, `_build_controller()` | 20-93 |
-| Pi settings/timeouts/poll intervals | `pi_gateway/config.py` | `Settings` | 61-107 |
-| Pi HTTP endpoints/retry/auth | `pi_gateway/backend_client.py` | `BackendClient`, `_request()`, `_device_headers()` | 39-208, 217-372 |
-| SQLite outbox semantics | `pi_gateway/durable_queue.py` | `DurableQueue` | 53-278 |
-| Pi session/poll/event/finalize flow | `pi_gateway/session_controller.py` | `bootstrap()`, `poll_once()`, `_check_pending_unlock()`, `_handle_weight()`, `_maybe_finalize()` | 59-548 |
-| Temp-cart rate/change publishing | `pi_gateway/telemetry_service.py` | `TelemetryService.publish()` | 29-96 |
-| Pi working cart | `pi_gateway/temp_cart.py` | `TempCart` | 12-105 |
-| Static one-product catalog | `pi_gateway/product_catalog.py` | `PRODUCT_CATALOG` | 8-17 |
-| Stable-window/delta matching | `pi_gateway/weight_detection.py` | `StableWeightEngine` | 47-171 |
-| UART serialization/reconnect | `pi_gateway/serial_bridge.py` | `SerialBridge` | 28-151 |
-| UART accepted messages | `pi_gateway/uart_parser.py` | `parse_uart_line()` | 12-103 |
-| ESP32 sampling/commands/messages | `esp32_node/main/esp32_node.c` | shelf config, `shelf_uart_task()`, `read_lock_pi()` | 15-73, 141-246 |
-| UART electrical/config parameters | `esp32_node/components/pi_uart/pi_uart.c`; `include/pi_uart.h` | `init_uart()`, constants | 7-25; 8-12 |
-| Relay-only lock implementation | `esp32_node/components/lock/lock.c` | `lock_init()`, `lock_open()`, `lock_close()` | 9-26 |
-| HX711 reads and timeout behavior | `esp32_node/components/hx711/hx711.c` | `hx711_read_raw()`, `hx711_read_weight()` | 24-102 |
-| Mobile REST/token-refresh behavior | `smart_vending_app/lib/core/network/api_client.dart` | `ApiClient` interceptors/refresh | 10-17, 44-100, 168-221 |
-| Mobile API path catalog | `smart_vending_app/lib/core/constants/api_endpoints.dart` | `ApiEndpoints` | 1-96 |
-| Mobile session/live cart polling | `smart_vending_app/lib/features/session/presentation/providers/session_provider.dart` | `loadCurrentSession()`, `refreshLiveData()`, `startPolling()` | 59-105, 167-180 |
-| Mobile QR-to-unlock path | `smart_vending_app/lib/features/qr/presentation/screens/qr_scanner_screen.dart`; `session_provider.dart` | scan handler; `requestUnlock()` | 51-70; 208-250 |
-| Normal home polling/UI binding | `smart_vending_app/lib/features/home/presentation/screens/home_screen.dart` | `_bootstrap()`, active-session body | 42-53, 748-758 |
-| Separate simulated cart/Milo | `smart_vending_app/lib/features/demo/data/demo_api_service.dart`; `demo_provider.dart` | fixture, local cart mutation | 16-45; 141-187 |
-| Backend single-worker launch | `entrypoint.sh` | Alembic then Uvicorn | 4-11 |
+| FastAPI assembly and Redis lifecycle | `backend/main.py` | `create_app()`, lifespan | 19-77 |
+| Backend DB defaults/configuration | `backend/app/core/config.py` | `Settings` | 7-47 |
+| SQLAlchemy engine/session | `backend/app/db/session.py` | engine, `SessionLocal`, `get_db()` | 19-44 |
+| Device and mobile auth boundaries | `backend/app/api/deps.py` | `get_current_user()`, `get_current_device_cabinet()` | 21-128 |
+| Device-key hashing/verification | `backend/app/core/security.py` | device key and JWT helpers | 50-141 |
+| Session enum/relations | `backend/app/models/shopping_session.py` | `ShoppingSessionStatus`, `ShoppingSession` | 12-61 |
+| Actual transition map | `backend/app/services/state_machine.py` | `SHOPPING_SESSION_TRANSITIONS`, `transition_shopping_session()` | 47-79, 158-165 |
+| Event-driven session transitions | `backend/app/services/device_event_service.py` | `process_event()` | 82-164 |
+| Session creation and finalization | `backend/app/services/shopping_session_service.py` | `create_from_dynamic_qr()`, `request_unlock()`, `open_mock_session()`, `finalize_cart()` | 37-229 |
+| Order total/items from supplied cart | `backend/app/services/order_service.py` | `create_from_session()` | 55-99 |
+| Wallet debit/order/session completion | `backend/app/services/payment_service.py` | `pay_order()` | 56-86 |
+| Backend idempotency | `backend/app/services/idempotency_service.py` | `begin_idempotent_request()`, completion helpers | 19-105 |
+| Temp-cart write and latest read | `backend/app/api/v1/device_telemetry.py` | `create_temp_cart_telemetry()`, `get_latest_temp_cart_for_session()` | 108-152, 253-267 |
+| Process-local live cart behavior | `backend/app/services/temp_cart_telemetry_store.py` | `TempCartTelemetryStore.upsert(), get()` | 32-65 |
+| Redis operations and supported keys | `backend/app/core/redis_client.py`; `backend/app/services/live_cache_service.py` | `RedisClient`, `LiveCacheService` | 21-75; 10-75 |
+| Pi program composition | `edge/pi_gateway/app.py` | `main()`, `_build_controller()` | 20-93 |
+| Pi settings/timeouts/poll intervals | `edge/pi_gateway/config.py` | `Settings` | 61-107 |
+| Pi HTTP endpoints/retry/auth | `edge/pi_gateway/backend_client.py` | `BackendClient`, `_request()`, `_device_headers()` | 39-208, 217-372 |
+| SQLite outbox semantics | `edge/pi_gateway/durable_queue.py` | `DurableQueue` | 53-278 |
+| Pi session/poll/event/finalize flow | `edge/pi_gateway/session_controller.py` | `bootstrap()`, `poll_once()`, `_check_pending_unlock()`, `_handle_weight()`, `_maybe_finalize()` | 59-548 |
+| Temp-cart rate/change publishing | `edge/pi_gateway/telemetry_service.py` | `TelemetryService.publish()` | 29-96 |
+| Pi working cart | `edge/pi_gateway/temp_cart.py` | `TempCart` | 12-105 |
+| Static one-product catalog | `edge/pi_gateway/product_catalog.py` | `PRODUCT_CATALOG` | 8-17 |
+| Stable-window/delta matching | `edge/pi_gateway/weight_detection.py` | `StableWeightEngine` | 47-171 |
+| UART serialization/reconnect | `edge/pi_gateway/serial_bridge.py` | `SerialBridge` | 28-151 |
+| UART accepted messages | `edge/pi_gateway/uart_parser.py` | `parse_uart_line()` | 12-103 |
+| ESP32 sampling/commands/messages | `firmware/esp32_node_1/main/esp32_node.c` | shelf config, `shelf_uart_task()`, `read_lock_pi()` | 15-73, 141-246 |
+| UART electrical/config parameters | `firmware/esp32_node_1/components/pi_uart/pi_uart.c`; `include/pi_uart.h` | `init_uart()`, constants | 7-25; 8-12 |
+| Relay-only lock implementation | `firmware/esp32_node_1/components/lock/lock.c` | `lock_init()`, `lock_open()`, `lock_close()` | 9-26 |
+| HX711 reads and timeout behavior | `firmware/esp32_node_1/components/hx711/hx711.c` | `hx711_read_raw()`, `hx711_read_weight()` | 24-102 |
+| Mobile REST/token-refresh behavior | `mobile/lib/core/network/api_client.dart` | `ApiClient` interceptors/refresh | 10-17, 44-100, 168-221 |
+| Mobile API path catalog | `mobile/lib/core/constants/api_endpoints.dart` | `ApiEndpoints` | 1-96 |
+| Mobile session/live cart polling | `mobile/lib/features/session/presentation/providers/session_provider.dart` | `loadCurrentSession()`, `refreshLiveData()`, `startPolling()` | 59-105, 167-180 |
+| Mobile QR-to-unlock path | `mobile/lib/features/qr/presentation/screens/qr_scanner_screen.dart`; `session_provider.dart` | scan handler; `requestUnlock()` | 51-70; 208-250 |
+| Normal home polling/UI binding | `mobile/lib/features/home/presentation/screens/home_screen.dart` | `_bootstrap()`, active-session body | 42-53, 748-758 |
+| Separate simulated cart/Milo | `mobile/lib/features/demo/data/demo_api_service.dart`; `demo_provider.dart` | fixture, local cart mutation | 16-45; 141-187 |
+| Backend single-worker launch | `backend/entrypoint.sh` | Alembic then Uvicorn | 4-11 |
 | Pi systemd missing script reference | `deploy/systemd/smart-vending-pi-gateway.service` | `ExecStart` | 10 |

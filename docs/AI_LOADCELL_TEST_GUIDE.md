@@ -12,9 +12,9 @@ of a pickup or return, especially for similarly weighted products.
 
 The deleted components include:
 
-- `pi_gateway/ai_weight_fusion.py`;
-- `pi_gateway/stable_weight.py`;
-- `pi_gateway/scripts/test_ai_loadcell_live.py`;
+- `edge/pi_gateway/ai_weight_fusion.py`;
+- `edge/pi_gateway/stable_weight.py`;
+- `edge/pi_gateway/scripts/test_ai_loadcell_live.py`;
 - the direct-loadcell cart mode and its weight-only SKU matching tests.
 
 Current setup, calibration and test instructions are in

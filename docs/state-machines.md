@@ -1,6 +1,6 @@
 # Domain State Machines
 
-The backend keeps lifecycle rules in `app/services/state_machine.py`. Services must use these helpers for business status changes instead of assigning status fields directly.
+The backend keeps lifecycle rules in `backend/app/services/state_machine.py`. Services must use these helpers for business status changes instead of assigning status fields directly.
 
 ## QR Access Tokens
 

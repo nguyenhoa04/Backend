@@ -6,7 +6,7 @@ Wants=network-online.target
 [Service]
 Type=simple
 User=REPLACE_WITH_USER
-WorkingDirectory=REPLACE_WITH_PROJECT_DIR
+WorkingDirectory=REPLACE_WITH_PROJECT_DIR/edge/pi_gateway
 ExecStart=/usr/bin/env bash REPLACE_WITH_PROJECT_DIR/scripts/run_pi_gateway.sh
 Restart=always
 RestartSec=3

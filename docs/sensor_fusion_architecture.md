@@ -1,7 +1,7 @@
 # Smart Vending Sensor-Fusion Architecture
 
 > Canonical technical description of the current sensor-fusion runtime. The
-> implementation in `pi_gateway/`, backend services, migrations and Flutter
+> implementation in `edge/pi_gateway/`, backend services, migrations and Flutter
 > client remains authoritative if this document falls behind.
 
 ## Runtime architecture
@@ -48,7 +48,7 @@ push uses an authenticated WebSocket with REST fallback.
 
 ## Product and shelf configuration
 
-The canonical Pi catalog is `pi_gateway/product_catalog.py`. Edge Impulse class names
+The canonical Pi catalog is `edge/pi_gateway/product_catalog.py`. Edge Impulse class names
 are model-boundary identifiers and are mapped there to stable business SKUs:
 
 | Edge Impulse class | Canonical SKU | Weight | Shelf |
@@ -67,7 +67,7 @@ unresolved results carry the canonical SKU. Shelf configuration, fusion results,
 SKUs; the short class name exists only at the vision/model boundary.
 
 Shelf-to-SKU mapping and normalized polygons live in one deploy-time JSON file; start
-from `pi_gateway/shelf_config.example.json`. Changing shelf placement requires updating
+from `edge/pi_gateway/shelf_config.example.json`. Changing shelf placement requires updating
 configuration, not retraining or renaming Edge Impulse classes.
 
 ## Interaction flows
@@ -140,18 +140,18 @@ uses `product-event:<fusion-event-id>` as the request idempotency key.
 ## Weight calibration
 
 1. Empty/stock each shelf in its real mechanical configuration and let readings settle.
-2. Run `pi_gateway/scripts/calibrate_shelf.py` to collect repeated measurements.
+2. Run `edge/pi_gateway/scripts/calibrate_shelf.py` to collect repeated measurements.
 3. Measure at least 20 pickup/return cycles per SKU on the intended shelf.
 4. Record mean, standard deviation, min, max, and sample count in product calibration
    fields. Set `weight_tolerance_grams` from observed distributions plus loadcell drift.
 5. Tune `STABLE_WINDOW_SIZE`, `STABLE_MAX_SPREAD_G`, `WEIGHT_SETTLING_TIME_MS`, and
    `MIN_SIGNIFICANT_DELTA_G` in `.env`; do not add SKU branches to fusion logic.
-6. Re-run `pi_gateway/tests/test_sensor_fusion_pipeline.py` after calibration changes.
+6. Re-run `edge/pi_gateway/tests/test_sensor_fusion_pipeline.py` after calibration changes.
 
 ## ROI, gate, and product-zone calibration
 
 1. Set `AI_PREVIEW_ENABLED=true` and inspect the Edge Impulse cropped coordinate space.
-2. Copy `pi_gateway/shelf_config.example.json` to the deployed path.
+2. Copy `edge/pi_gateway/shelf_config.example.json` to the deployed path.
 3. Draw non-overlapping normalized shelf ROIs, then transition and gate ROIs in physical
    travel order. Leave the area beyond the gate as outside.
 4. Optionally calibrate product zones inside each shelf. They are supporting evidence;
@@ -162,7 +162,7 @@ uses `product-event:<fusion-event-id>` as the request idempotency key.
 ## Raspberry Pi setup and test
 
 ```bash
-cd pi_gateway
+cd edge/pi_gateway
 python -m venv .venv
 .venv/bin/pip install -r requirements.txt -r requirements-ai.txt
 cp .env.example .env
@@ -187,8 +187,8 @@ session is active.
 Apply migrations and seed the configured cabinet inventory:
 
 ```bash
-alembic upgrade head
-python scripts/seed_demo.py
+make migrate
+make seed
 ```
 
 The Pi reuses `POST /api/v1/device-events` with `event_type=product_interaction` and the
@@ -242,7 +242,7 @@ sqlite3 /path/to/pi_gateway_queue.db \
 Run automated verification from the repository root:
 
 ```bash
-PYTHONDONTWRITEBYTECODE=1 .venv313/bin/python -m pytest -q -p no:cacheprovider tests pi_gateway/tests
+PYTHONDONTWRITEBYTECODE=1 .venv313/bin/python -m pytest -q -p no:cacheprovider backend/tests edge/pi_gateway/tests
 ```
 
 Hardware-dependent behavior still requires calibration on the actual C270 field of view,

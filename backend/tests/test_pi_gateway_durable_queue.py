@@ -12,8 +12,8 @@ from app.models.order import Order
 from app.models.session_cart_snapshot import SessionCartSnapshot
 
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
-PI_GATEWAY_ROOT = PROJECT_ROOT / "pi_gateway"
+PROJECT_ROOT = Path(__file__).resolve().parents[2]
+PI_GATEWAY_ROOT = PROJECT_ROOT / "edge" / "pi_gateway"
 sys.path.insert(0, str(PI_GATEWAY_ROOT))
 
 from backend_client import BackendClient  # noqa: E402

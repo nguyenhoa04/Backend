@@ -1,24 +1,34 @@
 PYTHON=.venv313/bin/python
-UVICORN=.venv313/bin/uvicorn
-ALEMBIC=.venv313/bin/alembic
 PIP=.venv313/bin/pip
 
-.PHONY: install run test compile seed migrate migrate-down migrate-revision migrate-autogenerate demo pi-demo
+.PHONY: install install-edge run test test-backend test-edge test-mobile compile seed migrate migrate-down migrate-revision migrate-autogenerate demo pi-demo
 
 install:
-	$(PIP) install -r requirements.txt
+	$(PIP) install -r backend/requirements.txt
+
+install-edge:
+	$(PIP) install -r edge/pi_gateway/requirements.txt
 
 run:
-	$(UVICORN) main:app --reload --host 0.0.0.0 --port 8000
+	cd backend && ../$(PYTHON) -m uvicorn main:app --reload --host 0.0.0.0 --port 8000
 
 test:
 	$(PYTHON) -m pytest -q
 
+test-backend:
+	cd backend && ../$(PYTHON) -m pytest -q tests
+
+test-edge:
+	cd edge/pi_gateway && ../../$(PYTHON) -m pytest -q tests
+
+test-mobile:
+	cd mobile && flutter test
+
 compile:
-	python3 -m compileall main.py app scripts tests migrations
+	python3 -m compileall backend edge/pi_gateway edge/raspberry_pi_legacy scripts
 
 seed:
-	$(PYTHON) scripts/seed_demo.py
+	cd backend && ../$(PYTHON) ../scripts/seed_demo.py
 
 demo:
 	bash scripts/demo_flow.sh
@@ -27,13 +37,13 @@ pi-demo:
 	bash scripts/pi_demo_flow.sh
 
 migrate:
-	$(ALEMBIC) upgrade head
+	cd backend && ../$(PYTHON) -m alembic upgrade head
 
 migrate-down:
-	$(ALEMBIC) downgrade -1
+	cd backend && ../$(PYTHON) -m alembic downgrade -1
 
 migrate-revision:
-	$(ALEMBIC) revision -m "$(m)"
+	cd backend && ../$(PYTHON) -m alembic revision -m "$(m)"
 
 migrate-autogenerate:
-	$(ALEMBIC) revision --autogenerate -m "$(m)"
+	cd backend && ../$(PYTHON) -m alembic revision --autogenerate -m "$(m)"

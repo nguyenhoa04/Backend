@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libpq-dev \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY backend/requirements.txt ./requirements.txt
 RUN pip install --no-cache-dir --prefix=/install -r requirements.txt
 
 
@@ -26,8 +26,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # Copy installed Python packages from builder
 COPY --from=builder /install /usr/local
 
-# Copy application source code
-COPY . .
+# Copy only the backend runtime plus the existing seed utility from the
+# monorepo. Edge, firmware, mobile, and documentation stay out of the image.
+COPY backend/ .
+COPY scripts/seed_demo.py ./scripts/seed_demo.py
 
 # Create a data directory for the SQLite database volume mount
 RUN mkdir -p /app/data

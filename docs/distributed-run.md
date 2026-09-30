@@ -13,7 +13,7 @@ This guide matches the deployment model:
 
 Run only:
 
-- `pi_gateway/app.py`
+- `edge/pi_gateway/app.py`
 
 This single process already contains:
 
@@ -27,13 +27,13 @@ This single process already contains:
 
 Run only:
 
-- `main.py` via Uvicorn
+- `backend/main.py` via Uvicorn
 
 ### Phone
 
 Run only:
 
-- `smart_vending_app`
+- `mobile/`
 
 ### ESP32
 
@@ -49,7 +49,7 @@ Clone the repo, then:
 cd ~/Backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r requirements.txt
+pip install -r backend/requirements.txt
 cp .env.example .env
 ```
 
@@ -65,8 +65,8 @@ AUTO_CREATE_TABLES=false
 Apply database migrations before starting the backend:
 
 ```bash
-cd ~/Backend
-source .venv/bin/activate
+cd ~/Backend/backend
+source ../.venv/bin/activate
 alembic upgrade head
 ```
 
@@ -82,7 +82,7 @@ If you want demo data:
 ```bash
 cd ~/Backend
 source .venv/bin/activate
-python scripts/seed_demo.py
+make seed
 ```
 
 The backend must be reachable from both the Raspberry Pi and the phone.
@@ -100,11 +100,11 @@ On the Pi:
 cd ~/Backend
 python3 -m venv .venv
 source .venv/bin/activate
-pip install -r pi_gateway/requirements.txt -r pi_gateway/requirements-ai.txt
-cp pi_gateway/.env.example pi_gateway/.env
+pip install -r edge/pi_gateway/requirements.txt -r edge/pi_gateway/requirements-ai.txt
+cp edge/pi_gateway/.env.example edge/pi_gateway/.env
 ```
 
-Update `pi_gateway/.env`:
+Update `edge/pi_gateway/.env`:
 
 ```env
 BACKEND_BASE_URL=http://192.168.0.102:8000
@@ -118,9 +118,9 @@ AI_FUSION_ENABLED=true
 AI_MODEL_PATH=/home/pi/models/products.eim
 AI_CAMERA_DEVICE=0
 AI_TRACKING_ENABLED=true
-AI_ROI_CONFIG_PATH=/home/pi/Backend/pi_gateway/shelf_config.json
+AI_ROI_CONFIG_PATH=/home/pi/Backend/edge/pi_gateway/shelf_config.json
 SENSOR_FUSION_ENABLED=true
-SHELF_CONFIG_PATH=/home/pi/Backend/pi_gateway/shelf_config.json
+SHELF_CONFIG_PATH=/home/pi/Backend/edge/pi_gateway/shelf_config.json
 EVENT_LEDGER_DB_PATH=/home/pi/data/edge_event_ledger.db
 BACKGROUND_SYNC_ENABLED=true
 ```
@@ -160,7 +160,7 @@ Then log out and back in.
 From the Flutter project:
 
 ```bash
-cd ~/Backend/smart_vending_app
+cd ~/Backend/mobile
 flutter pub get
 flutter run --dart-define=BASE_URL=http://192.168.0.102:8000
 ```

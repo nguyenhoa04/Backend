@@ -2,6 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BACKEND_DIR="${ROOT_DIR}/backend"
 
 if [[ -x "${ROOT_DIR}/.venv/bin/python" ]]; then
   VENV_DIR="${ROOT_DIR}/.venv"
@@ -20,7 +21,7 @@ fi
 HOST="${HOST:-0.0.0.0}"
 PORT="${PORT:-8000}"
 
-cd "${ROOT_DIR}"
+cd "${BACKEND_DIR}"
 source "${VENV_DIR}/bin/activate"
 
 echo "Starting FastAPI backend on ${HOST}:${PORT}"

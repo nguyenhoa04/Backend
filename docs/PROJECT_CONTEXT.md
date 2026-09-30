@@ -101,7 +101,7 @@ Pi catalog và backend demo seed dùng năm SKU/AI label giống nhau:
 | `nabati_cheese_50g` | Nabati Wafer phô mai 50g | `pack` | 52 g | 7 g | `shelf_1` | 3 |
 
 `shelf_1` có expected initial weight 639 g; `shelf_2` có 1450 g. Hai shelf và
-ROI/product zones được cấu hình trong `pi_gateway/shelf_config.example.json`.
+ROI/product zones được cấu hình trong `edge/pi_gateway/shelf_config.example.json`.
 Firmware `esp32_node_1` hiện khai báo và publish hai shelf.
 
 Các SKU fruit, soft-drink và carton demo cũ được retire/inactive để giữ lịch sử.
@@ -109,9 +109,9 @@ Chúng không phải label hợp lệ cho model hiện tại.
 
 Nguồn catalog runtime hiện vẫn bị lặp có chủ ý:
 
-- backend seed: `app/core/demo_product_catalog.py`;
-- edge catalog: `pi_gateway/product_catalog.py`;
-- shelf/ROI deploy config: `pi_gateway/shelf_config.json`, khởi tạo từ file example.
+- backend seed: `backend/app/core/demo_product_catalog.py`;
+- edge catalog: `edge/pi_gateway/product_catalog.py`;
+- shelf/ROI deploy config: `edge/pi_gateway/shelf_config.json`, khởi tạo từ file example.
 
 Database là nguồn authoritative cho commerce. Pi catalog/shelf config là cấu
 hình edge cần được deploy đồng bộ; Pi chưa tải catalog động từ backend.

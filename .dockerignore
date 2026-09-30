@@ -24,12 +24,13 @@ __pycache__
 # Alembic temp databases
 tmp_alembic*.db
 
-# Non-backend code (hardware clients, docs, tests)
-esp32_node/
-raspberry_pi/
-smart_vending_app/
+# Non-backend monorepo components and backend test sources are not needed in
+# the runtime image.
+edge/
+firmware/
+mobile/
 docs/
-tests/
+backend/tests/
 
 # IDE / editor
 .vscode/

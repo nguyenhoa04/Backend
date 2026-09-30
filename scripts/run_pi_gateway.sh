@@ -2,7 +2,7 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-PI_DIR="${ROOT_DIR}/pi_gateway"
+PI_DIR="${ROOT_DIR}/edge/pi_gateway"
 
 if [[ -x "${ROOT_DIR}/.venv/bin/python" ]]; then
   VENV_DIR="${ROOT_DIR}/.venv"
@@ -14,7 +14,7 @@ else
 fi
 
 if [[ ! -f "${PI_DIR}/.env" ]]; then
-  echo "Missing ${PI_DIR}/.env. Copy pi_gateway/.env.example to pi_gateway/.env and update it first."
+  echo "Missing ${PI_DIR}/.env. Copy edge/pi_gateway/.env.example to edge/pi_gateway/.env and update it first."
   exit 1
 fi
 

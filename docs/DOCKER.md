@@ -34,10 +34,11 @@ Hướng dẫn này dành cho người muốn **chạy backend bằng Docker** t
 
 ```
 Backend/
-├── Dockerfile          # Multi-stage build (builder + runtime)
-├── entrypoint.sh       # Chạy migration → khởi động Uvicorn
-├── docker-compose.yml  # Orchestrate services
-└── .dockerignore       # Loại bỏ file không cần thiết khi build
+├── backend/
+│   ├── Dockerfile      # Multi-stage build (builder + runtime)
+│   ├── entrypoint.sh   # Chạy migration → khởi động Uvicorn
+├── .dockerignore       # Loại bỏ file không cần thiết khi build
+└── docker-compose.yml  # Orchestrate services
 ```
 
 **Luồng khởi động:**
