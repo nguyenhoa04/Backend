@@ -41,6 +41,17 @@ class _VisionCart:
     taken: dict[str, int] = field(default_factory=dict)
     last_status: str = "waiting_for_baseline"
     last_detail: str | None = None
+    # Latest accepted reading of the closed, settled shelf; becomes the next session's baseline.
+    final_counts: dict[str, int] | None = None
+    final_weight_g: float | None = None
+
+
+@dataclass(frozen=True)
+class _ShelfMemory:
+    """Shelf contents at the end of the previous session, and what the shelf weighed then."""
+
+    counts: dict[str, int]
+    weight_g: float
 
 
 class SessionController:
@@ -68,6 +79,7 @@ class SessionController:
         self._vision = vision
         self._vision_off_at: float | None = None
         self._vision_cart: _VisionCart | None = None
+        self._shelf_memory: _ShelfMemory | None = None
         self._reconciler = VisionCartReconciler(
             catalog,
             weight_check=settings.vision_weight_check,
@@ -140,6 +152,7 @@ class SessionController:
         # With vision, the camera decides what is in the cart. Start it before the door opens
         # so the "before" view of the shelf is captured.
         self._vision_cart = _VisionCart(started_at=time.monotonic()) if self._vision else None
+        self._carry_over_baseline()
         self._set_vision_active(True)
 
         if self._bridge.send_command("UNLOCK"):
@@ -238,9 +251,12 @@ class SessionController:
         if not current:
             return
 
-        if state == "open" and current.door_opened_at is None:
-            current.door_opened_at = utc_now()
-            self._send_device_event(DeviceEventType.DOOR_OPENED, current.session_id)
+        if state == "open":
+            if self._vision_cart:
+                self._vision_cart.final_counts = None  # the shelf can change again
+            if current.door_opened_at is None:
+                current.door_opened_at = utc_now()
+                self._send_device_event(DeviceEventType.DOOR_OPENED, current.session_id)
 
         if state == "closed":
             current.door_closed_at = utc_now()
@@ -404,6 +420,7 @@ class SessionController:
         self._hardware.active_session_id = None
         self._weight_engine.reset(initial_baseline_g=self._hardware.stable_weight_g)
         self._session = None
+        self._remember_shelf()
         self._vision_cart = None
         self._session_start_weight_g = None
         self._schedule_vision_stop()
@@ -443,6 +460,34 @@ class SessionController:
             self._vision_off_at = None
             return
         self._set_vision_active(False)
+
+    def _carry_over_baseline(self) -> None:
+        """Start from the shelf as the previous session left it, if nothing has changed since.
+
+        That reading was taken with the door closed and nobody touching the shelf, whereas a live
+        baseline races the customer: if the door opens and a hand is in before the camera has a
+        settled view, there is no baseline until the shelf is back to its starting weight.
+        """
+        memory, state = self._shelf_memory, self._vision_cart
+        start_weight = self._session_start_weight_g
+        if not memory or not state or start_weight is None:
+            return
+        drift = abs(start_weight - memory.weight_g)
+        if drift >= self._settings.min_significant_delta_g:
+            logger.info("Shelf weight changed by %.0f g since the last session; not reusing its view", drift)
+            return
+        state.baseline_counts = dict(memory.counts)
+        state.last_status = "baseline_carried_over"
+        logger.info("Vision baseline carried over from the previous session | %s", state.baseline_counts)
+
+    def _remember_shelf(self) -> None:
+        state = self._vision_cart
+        if not self._vision:
+            return
+        if state and state.final_counts is not None and state.final_weight_g is not None:
+            self._shelf_memory = _ShelfMemory(dict(state.final_counts), state.final_weight_g)
+        else:
+            self._shelf_memory = None  # the shelf's contents are no longer known
 
     def _vision_counts(self) -> dict[str, int] | None:
         result = self._vision.latest() if self._vision else None
@@ -491,6 +536,14 @@ class SessionController:
 
         outcome = self._reconciler.reconcile(state.baseline_counts, result.counts, removed_weight_g=removed_weight)
         self._apply_vision_outcome(state, outcome, result)
+        if (
+            state.door_closed_at is not None
+            and result.window_started_at >= state.door_closed_at
+            and self._hardware.door_state == "closed"
+        ):
+            accepted = outcome.applied and self._hardware.stable_weight_g is not None
+            state.final_counts = dict(result.counts) if accepted else None
+            state.final_weight_g = self._hardware.stable_weight_g if accepted else None
 
     def _apply_vision_outcome(self, state: _VisionCart, outcome: ReconcileOutcome, result: VisionResult) -> None:
         key = (outcome.status, tuple(sorted(result.counts.items())))

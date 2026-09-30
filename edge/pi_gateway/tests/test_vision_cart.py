@@ -66,6 +66,17 @@ def test_unknown_and_appeared_labels_are_reported_not_billed(drinks):
     assert outcome.appeared == {"milo": 1}
 
 
+def test_appeared_labels_do_not_skip_the_weight_check(drinks):
+    reconciler = VisionCartReconciler(drinks)
+    # The baseline missed a Milo behind a Pepsi. A Pepsi really left the shelf: bill it.
+    ok = reconciler.reconcile({"pepsi": 3, "milo": 1}, {"pepsi": 2, "milo": 2}, removed_weight_g=345.0)
+    assert ok.applied and ok.quantities == {"PEPSI-330": 1} and ok.appeared == {"milo": 1}
+
+    # A Pepsi now looks like a Milo, but nothing left the shelf: do not bill the Pepsi.
+    flipped = reconciler.reconcile({"pepsi": 3, "milo": 1}, {"pepsi": 2, "milo": 2}, removed_weight_g=2.0)
+    assert flipped.status == ReconcileStatus.WEIGHT_MISMATCH
+
+
 def test_products_without_weights_skip_the_check(drinks):
     from gateway.models import ProductCatalogItem
     from gateway.product_catalog import ProductCatalog
@@ -347,3 +358,54 @@ def test_empty_camera_cart_with_untouched_shelf_is_cancelled(drinks):
     controller.poll_once()
     assert backend.cancelled == [("s-1", "empty_cart")]
     assert controller.session is None
+
+
+def finish(controller, bridge, vision, shelf):
+    bridge.lines.append("DOOR:closed")
+    controller.poll_once()
+    see(controller, vision, shelf)  # final settled view after closing
+
+
+def test_next_session_starts_from_the_shelf_the_last_one_left(drinks):
+    controller, bridge, backend, vision = build(drinks, vision_final_wait_seconds=5.0)
+    start_shopping(controller, bridge, vision, {"pepsi": 3, "milo": 1})
+    weigh(controller, bridge, 1655)
+    see(controller, vision, {"pepsi": 2, "milo": 1})
+    finish(controller, bridge, vision, {"pepsi": 2, "milo": 1})
+    assert controller.session is None
+
+    # Next customer: the door opens and a Pepsi is out before the camera had a settled view.
+    backend.session_response = SessionContext("s-2", "SES-2", "cab-1", "CAB-TEST", "tok", "authorized")
+    controller.start_session_from_qr("tok")
+    assert controller._vision_cart.baseline_counts == {"pepsi": 2, "milo": 1}
+    assert controller._vision_cart.last_status == "baseline_carried_over"
+    bridge.lines.append("DOOR:open")
+    weigh(controller, bridge, 1310)
+    see(controller, vision, {"pepsi": 1, "milo": 1})
+    assert cart(controller) == {"PEPSI-330": 1}
+
+
+def test_shelf_view_is_not_reused_when_the_weight_changed_in_between(drinks):
+    controller, bridge, backend, vision = build(drinks, vision_final_wait_seconds=5.0)
+    start_shopping(controller, bridge, vision, {"pepsi": 3})
+    weigh(controller, bridge, 1655)
+    see(controller, vision, {"pepsi": 2})
+    finish(controller, bridge, vision, {"pepsi": 2})
+
+    weigh(controller, bridge, 2345)  # refilled between sessions
+    backend.session_response = SessionContext("s-2", "SES-2", "cab-1", "CAB-TEST", "tok", "authorized")
+    controller.start_session_from_qr("tok")
+    assert controller._vision_cart.baseline_counts is None
+
+
+def test_shelf_view_is_forgotten_when_the_final_reading_was_rejected(drinks):
+    controller, bridge, backend, vision = build(drinks, vision_final_wait_seconds=5.0)
+    start_shopping(controller, bridge, vision, {"pepsi": 3})
+    weigh(controller, bridge, 1655)
+    see(controller, vision, {"pepsi": 2})
+    finish(controller, bridge, vision, {})  # dark frame: rejected, cart kept, shelf unknown
+    assert controller.session is None
+
+    backend.session_response = SessionContext("s-2", "SES-2", "cab-1", "CAB-TEST", "tok", "authorized")
+    controller.start_session_from_qr("tok")
+    assert controller._vision_cart.baseline_counts is None

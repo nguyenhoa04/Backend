@@ -4,7 +4,7 @@ The camera answers *what* left the shelf: taken = counts when the session starte
 The load cell answers *whether that is plausible*: the products the camera says were taken must
 weigh about as much as the shelf actually lost. A mismatch usually means the camera is wrong
 (occluded bottle, dark frame after the door closed), so that reading is rejected and the cart
-keeps its last accepted state.
+keeps its last accepted state. Labels that appeared on the shelf do not suspend the check.
 """
 
 from __future__ import annotations
@@ -75,13 +75,16 @@ class VisionCartReconciler:
             taken_products.append((product, delta))
 
         expected, allowed = self._expected_weight(taken_products)
-        # Only a clean "these products left the shelf" reading can be compared with the weight drop.
+        # Labels that appeared are almost always bottles the baseline missed (occluded), so they are
+        # not billed and add no weight: the products the camera says were taken must still account
+        # for the whole drop. Skipping the check here would let an occluded baseline plus a
+        # misclassified bottle bill a product nobody took. Only a taken label with no product
+        # (unknown weight) makes the reading impossible to check.
         can_check = (
             self._weight_check
             and removed_weight_g is not None
             and expected is not None
             and not unknown
-            and not appeared
         )
         weight_ok = can_check and abs(expected - removed_weight_g) <= allowed
 
