@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import Future
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from uuid import NAMESPACE_URL, uuid5
 
 from event_ledger import EventLedger
@@ -135,12 +135,34 @@ class ShelfVisionCoordinator:
             return None
         inventories = self._collect_jobs(self._baseline_jobs)
         self._baseline_jobs = {}
+        self._validate_baseline_quantities(inventories)
         valid = self._valid_inventory_set(inventories)
         state.baseline = inventories
         state.current = dict(inventories)
         state.status = "active" if valid else "baseline_invalid"
         self._persist()
         return valid
+
+    def _validate_baseline_quantities(self, inventories: dict[str, ShelfInventory]) -> None:
+        """A successful inference is not proof of the configured starting stock."""
+        for shelf_id, inventory in inventories.items():
+            expected = self._shelves.shelves[shelf_id].initial_quantities
+            if not expected or not inventory.valid:
+                continue
+            skus = set(expected) | set(inventory.counts)
+            detected_counts = {sku: inventory.counts.get(sku, 0) for sku in sorted(skus)}
+            expected_counts = {sku: expected.get(sku, 0) for sku in sorted(skus)}
+            if detected_counts != expected_counts:
+                logger.warning(
+                    "BASELINE_QUANTITY_MISMATCH session=%s shelf=%s detected=%s expected=%s",
+                    self._require_state().session_id,
+                    shelf_id,
+                    detected_counts,
+                    expected_counts,
+                )
+                inventories[shelf_id] = replace(
+                    inventory, valid=False, invalid_reason="baseline_quantity_mismatch"
+                )
 
     def submit_weight_event(self, event: WeightEvent) -> None:
         state = self._require_state()

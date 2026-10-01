@@ -46,6 +46,13 @@ this state in the edge `EventLedger` SQLite database.
    durable outbox. The backend resolves SKU metadata and price, updates its
    persistent `SessionCart`, and broadcasts the existing WebSocket cart update.
 
+When an active shelf has configured `initial_quantities`, baseline counts must
+match that starting inventory exactly. Missing SKU counts are treated as zero;
+unexpected positive counts also fail the check. A mismatch logs detected and
+expected quantities, persists `baseline_invalid`, and keeps unlock blocked while
+capture retries. This quantity check applies only to baseline capture:
+interaction bursts and final inventories can reflect changed or empty shelves.
+
 ## Recovery
 
 The edge ledger stores baseline/current/final vision state and every fusion

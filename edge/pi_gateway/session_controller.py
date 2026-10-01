@@ -725,7 +725,8 @@ class SessionController:
 
     def _advance_vision_workflow(self) -> None:
         vision = getattr(self, "_shelf_vision", None)
-        if vision is None:
+        # AI may be running before authorization starts a shelf vision session.
+        if vision is None or vision.state is None:
             return
 
         pending_unlock = self._pending_baseline_unlock

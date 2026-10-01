@@ -5,8 +5,10 @@ import time
 import importlib.util
 from collections import deque
 from concurrent.futures import Future
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
@@ -38,6 +40,14 @@ from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 
 SHELVES = load_default_shelf_configuration()
 CATALOG = load_default_catalog(SHELVES)
+# These focused vision fixtures start with one stocked SKU per shelf. Keep
+# their configured initial stock aligned with the inventory they actually use.
+BASELINE_SHELVES = replace(SHELVES, shelves={
+    shelf_id: replace(shelf, initial_quantities={
+        "pocky_strawberry_38g": 3,
+    } if shelf_id == "shelf_1" else {"pepsi_can_330ml": 2})
+    for shelf_id, shelf in SHELVES.shelves.items()
+})
 
 
 def inventory(
@@ -68,11 +78,11 @@ class StubWorker:
         return future
 
 
-def coordinator(tmp_path, responses, *, active_shelves=None) -> ShelfVisionCoordinator:
+def coordinator(tmp_path, responses, *, active_shelves=None, shelves=BASELINE_SHELVES) -> ShelfVisionCoordinator:
     return ShelfVisionCoordinator(
         worker=StubWorker(responses),
         ledger=EventLedger(tmp_path / "ledger.db"),
-        shelves=SHELVES,
+        shelves=shelves,
         burst_frames=3,
         baseline_frames=3,
         final_frames=3,
@@ -120,6 +130,47 @@ def fusion() -> SensorFusionEngine:
     )
 
 
+@pytest.mark.parametrize("active_shelves", [("shelf_1",), ("shelf_1", "shelf_2")])
+def test_idle_poll_once_does_not_call_session_vision_methods(monkeypatch, tmp_path, active_shelves):
+    monkeypatch.setenv("AI_FUSION_ENABLED", "true")
+    monkeypatch.setenv("ACTIVE_SHELVES", ",".join(active_shelves))
+    settings = load_settings(str(tmp_path / "absent.env"))
+    vision = coordinator(tmp_path, {}, active_shelves=active_shelves)
+    processor = EdgeEventProcessor(
+        fusion=fusion(), ledger=EventLedger(tmp_path / "ledger.db"),
+        reducer=TempCartReducer(CATALOG),
+    )
+    backend = Mock()
+    bridge = Mock()
+    bridge.read_line.return_value = None
+    controller = SessionController(
+        settings=settings, bridge=bridge, backend=backend, catalog=CATALOG,
+        edge_event_processor=processor,
+        weight_event_detector=WeightEventDetector(WeightEventDetectorConfig()),
+        shelf_vision=vision, final_reconciler=FinalInventoryReconciler(CATALOG, SHELVES),
+    )
+    # Isolate the asynchronous backend poll, but verify poll_once still invokes
+    # pending-unlock handling and continues its idle UART/telemetry work.
+    controller._check_pending_unlock = Mock()
+    session_methods = (
+        "request_baseline", "poll_baseline", "poll_interactions",
+        "request_final_inventory", "poll_final_inventory", "mark_reconciled",
+    )
+    for method in session_methods:
+        monkeypatch.setattr(vision, method, Mock(wraps=getattr(vision, method)))
+
+    controller.poll_once()
+    controller.poll_once()
+
+    assert controller.session is None
+    assert vision.state is None
+    for method in session_methods:
+        getattr(vision, method).assert_not_called()
+    assert controller._check_pending_unlock.call_count == 2
+    assert bridge.read_line.call_count == 2
+    assert backend.send_hardware_status.called
+
+
 def test_baseline_inventory_capture_is_persisted(tmp_path) -> None:
     responses = baseline_responses()
     vision = coordinator(tmp_path, responses)
@@ -149,6 +200,99 @@ def test_invalid_baseline_blocks_unlock(tmp_path) -> None:
 
     assert controller.request_unlock() is False
     assert unlocks == []
+
+
+@pytest.mark.parametrize("active_shelves", [("shelf_1",), ("shelf_1", "shelf_2")])
+@pytest.mark.parametrize("detected", [
+    {"th_true_milk_110ml": 0, "nabati_cheese_50g": 0, "pocky_strawberry_38g": 0},
+    {"th_true_milk_110ml": 2, "nabati_cheese_50g": 2, "pocky_strawberry_38g": 1},
+    {"th_true_milk_110ml": 2, "nabati_cheese_50g": 2, "pocky_strawberry_38g": 3},
+    {"th_true_milk_110ml": 2, "nabati_cheese_50g": 2},
+], ids=["all-zero", "under-count", "over-count", "missing-sku"])
+def test_baseline_quantity_mismatch_blocks_unlock_and_retries(
+    tmp_path, caplog, active_shelves, detected,
+):
+    expected = {sku: 2 for sku in SHELVES.expected_skus("shelf_1")}
+    shelves = replace(BASELINE_SHELVES, shelves={
+        **BASELINE_SHELVES.shelves,
+        "shelf_1": replace(SHELVES.shelves["shelf_1"], initial_quantities=expected),
+    })
+    responses = {
+        ("baseline", "shelf_1"): [
+            inventory("shelf_1", detected), inventory("shelf_1", expected),
+        ],
+    }
+    if "shelf_2" in active_shelves:
+        responses[("baseline", "shelf_2")] = [
+            inventory("shelf_2", {"pepsi_can_330ml": 2}),
+            inventory("shelf_2", {"pepsi_can_330ml": 2}),
+        ]
+    vision = coordinator(tmp_path, responses, active_shelves=active_shelves, shelves=shelves)
+    vision.start_session("session-1")
+    session = SessionContext("session-1", "S1", "cabinet-1", "CAB-1", None, "authorized")
+    controller = SessionController.__new__(SessionController)
+    controller._shelf_vision = vision
+    controller._sessions = SessionContextStore()
+    controller._sessions.start(session)
+    controller._hardware = HardwareStatus("CAB-1", "PI-1")
+    controller._weight_event_detector = SimpleNamespace(is_stable=lambda shelf_id: True)
+    controller._edge_event_processor = None
+    controller._pending_baseline_unlock = (session, {})
+    controller._baseline_retry_at = 0.0
+    controller._send_unlock = Mock(return_value=True)
+    controller._bridge = Mock()
+
+    controller._advance_vision_workflow()
+
+    assert vision.state.status == "baseline_invalid"
+    assert not vision.state.baseline_valid
+    assert vision.state.baseline["shelf_1"].valid is False
+    assert vision.state.baseline["shelf_1"].invalid_reason == "baseline_quantity_mismatch"
+    if not any(detected.values()):
+        assert vision.state.baseline["shelf_1"].confidences == {}
+    assert "shelf=shelf_1 detected=" in caplog.text
+    assert "expected=" in caplog.text
+    persisted = EventLedger(tmp_path / "ledger.db").load_vision_state("session-1")
+    assert persisted.status == "baseline_invalid"
+    assert persisted.baseline["shelf_1"]["valid"] is False
+    assert controller.request_unlock() is False
+    controller._bridge.send_command.assert_not_called()
+    controller._send_unlock.assert_not_called()
+    assert controller._pending_baseline_unlock is not None
+
+    controller._baseline_retry_at = 0.0
+    controller._advance_vision_workflow()
+    assert vision.state.status == "active"
+    assert vision.state.baseline_valid
+    assert controller._pending_baseline_unlock is None
+    controller._send_unlock.assert_called_once()
+
+
+def test_initial_quantity_validation_does_not_reject_empty_final_inventory(tmp_path):
+    expected = dict(SHELVES.shelves["shelf_1"].initial_quantities)
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", expected)],
+        ("final", "shelf_1"): [inventory("shelf_1", {sku: 0 for sku in expected})],
+    }, active_shelves=("shelf_1",), shelves=SHELVES)
+    capture_baseline(vision)
+    vision.mark_door_closed()
+    assert vision.request_final_inventory()
+    final = vision.poll_final_inventory()
+    assert final["shelf_1"].valid is True
+    assert final["shelf_1"].confidences == {}
+    assert vision.state.status == "final_ready"
+
+
+def test_baseline_without_initial_quantities_preserves_inventory_validation(tmp_path):
+    shelves = replace(SHELVES, shelves={
+        **SHELVES.shelves,
+        "shelf_1": replace(SHELVES.shelves["shelf_1"], initial_quantities={}),
+    })
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", {sku: 0 for sku in shelves.expected_skus("shelf_1")})],
+    }, active_shelves=("shelf_1",), shelves=shelves)
+    capture_baseline(vision)
+    assert vision.state.baseline_valid
 
 
 def test_shelf_1_pickup_uses_only_shelf_1_burst(tmp_path) -> None:
