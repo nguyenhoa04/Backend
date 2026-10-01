@@ -812,6 +812,62 @@ def test_single_shelf_does_not_construct_inactive_camera(monkeypatch, tmp_path):
     assert created == [(0, "shelf_1")]
 
 
+@pytest.mark.parametrize("active_shelves,types,expected", [
+    ("shelf_1", ("usb", "unsupported"), [("usb", "/dev/video4", "shelf_1")]),
+    ("shelf_2", ("unsupported", "picamera2"), [("picamera2", 6, "shelf_2")]),
+    ("shelf_1,shelf_2", ("usb", "picamera2"),
+     [("usb", "/dev/video4", "shelf_1"), ("picamera2", 6, "shelf_2")]),
+    ("shelf_1,shelf_2", ("picamera2", "usb"),
+     [("picamera2", 5, "shelf_1"), ("usb", "/dev/video5", "shelf_2")]),
+    ("shelf_1,shelf_2", ("usb", "usb"),
+     [("usb", "/dev/video4", "shelf_1"), ("usb", "/dev/video5", "shelf_2")]),
+    ("shelf_1,shelf_2", ("picamera2", "picamera2"),
+     [("picamera2", 5, "shelf_1"), ("picamera2", 6, "shelf_2")]),
+    ("shelf_1,shelf_2", ("v4l2", "csi"),
+     [("usb", "/dev/video4", "shelf_1"), ("picamera2", 6, "shelf_2")]),
+])
+def test_camera_type_selects_source_independently_of_shelf_id(
+    monkeypatch, tmp_path, active_shelves, types, expected,
+):
+    spec = importlib.util.spec_from_file_location(
+        "gateway_app", Path(__file__).resolve().parents[1] / "app.py"
+    )
+    gateway_app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gateway_app)
+    monkeypatch.setenv("ACTIVE_SHELVES", active_shelves)
+    for number, camera_type in enumerate(types, start=1):
+        monkeypatch.setenv(f"SHELF_{number}_CAMERA_TYPE", camera_type)
+        monkeypatch.setenv(f"SHELF_{number}_CAMERA_ID", str(number + 4))
+        monkeypatch.setenv(f"SHELF_{number}_CAMERA_SOURCE", f"/dev/video{number + 3}")
+    settings = load_settings(str(tmp_path / "absent.env"))
+    created = []
+    def picamera(camera_id, *, shelf_id):
+        created.append(("picamera2", camera_id, shelf_id))
+        return object()
+    def usb(source, *, shelf_id):
+        created.append(("usb", source, shelf_id))
+        return object()
+    monkeypatch.setattr(gateway_app, "Picamera2FrameSource", picamera)
+    monkeypatch.setattr(gateway_app, "UsbCameraFrameSource", usb)
+    manager = gateway_app.build_camera_manager(settings)
+    assert manager.shelf_ids == tuple(active_shelves.split(","))
+    assert created == expected
+
+
+@pytest.mark.parametrize("shelf_id", ["shelf_1", "shelf_2"])
+def test_unsupported_active_camera_type_fails_startup(monkeypatch, tmp_path, shelf_id):
+    spec = importlib.util.spec_from_file_location(
+        "gateway_app", Path(__file__).resolve().parents[1] / "app.py"
+    )
+    gateway_app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gateway_app)
+    monkeypatch.setenv("ACTIVE_SHELVES", shelf_id)
+    monkeypatch.setenv(f"{shelf_id.upper()}_CAMERA_TYPE", "unsupported")
+    settings = load_settings(str(tmp_path / "absent.env"))
+    with pytest.raises(RuntimeError, match=f"{shelf_id.upper()}_CAMERA_TYPE"):
+        gateway_app.build_camera_manager(settings)
+
+
 @pytest.mark.parametrize("final_valid", [True, False])
 def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch, tmp_path, final_valid):
     monkeypatch.setenv("ACTIVE_SHELVES", "shelf_1")

@@ -90,6 +90,21 @@ enable both shelves without code changes. Change this setting between sessions:
 recovery refuses a different active shelf set from a persisted valid baseline
 so existing session/cart evidence cannot be silently dropped.
 
+Either shelf can use either camera type. Each shelf's `SHELF_N_CAMERA_TYPE`
+selects `picamera2` (using `SHELF_N_CAMERA_ID`) or `usb`/`v4l2` (using
+`SHELF_N_CAMERA_SOURCE`). Defaults remain Picamera2 for shelf_1 and USB for
+shelf_2. For USB-only shelf_1 testing, use:
+
+```ini
+ACTIVE_SHELVES=shelf_1
+SHELF_1_CAMERA_TYPE=usb
+SHELF_1_CAMERA_SOURCE=/dev/video0
+```
+
+For Picamera2 on shelf_2, set `SHELF_2_CAMERA_TYPE=picamera2` and
+`SHELF_2_CAMERA_ID=0` (or the required CSI camera ID). When both shelves use
+the same camera type, assign distinct physical devices or IDs.
+
 Picamera2 is normally installed from Raspberry Pi OS packages:
 
 ```bash

@@ -80,6 +80,8 @@ class Settings:
     vision_frame_timeout_seconds: float = 1.0
     vision_shelf_ids: tuple[str, ...] = ("shelf_1", "shelf_2")
     active_shelves: tuple[str, ...] = ("shelf_1", "shelf_2")
+    shelf_1_camera_source: str = "/dev/video0"
+    shelf_2_camera_id: int = 0
 
 
 def load_settings(env_path: str | None = None) -> Settings:
@@ -150,7 +152,9 @@ def load_settings(env_path: str | None = None) -> Settings:
         background_sync_enabled=_get_bool("BACKGROUND_SYNC_ENABLED", True),
         shelf_1_camera_type=_get_str("SHELF_1_CAMERA_TYPE", "picamera2"),
         shelf_1_camera_id=_get_int("SHELF_1_CAMERA_ID", 0),
+        shelf_1_camera_source=_get_str("SHELF_1_CAMERA_SOURCE", "/dev/video0"),
         shelf_2_camera_type=_get_str("SHELF_2_CAMERA_TYPE", "usb"),
+        shelf_2_camera_id=_get_int("SHELF_2_CAMERA_ID", 0),
         shelf_2_camera_source=_get_str("SHELF_2_CAMERA_SOURCE", "/dev/video0"),
         vision_burst_frames=_get_int("VISION_BURST_FRAMES", 3),
         vision_baseline_frames=_get_int("VISION_BASELINE_FRAMES", 3),

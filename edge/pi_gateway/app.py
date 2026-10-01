@@ -32,20 +32,19 @@ logger = logging.getLogger(__name__)
 def build_camera_manager(settings) -> ShelfCameraManager:
     sources = {}
     for shelf_id in settings.active_shelves:
-        if shelf_id == "shelf_1":
-            if settings.shelf_1_camera_type.lower() not in {"picamera2", "pi", "csi"}:
-                raise RuntimeError("SHELF_1_CAMERA_TYPE must be picamera2")
+        if shelf_id not in {"shelf_1", "shelf_2"}:
+            raise ValueError(f"No camera mapping for active shelf: {shelf_id}")
+        camera_type = getattr(settings, f"{shelf_id}_camera_type").strip().lower()
+        if camera_type in {"picamera2", "pi", "csi"}:
             sources[shelf_id] = Picamera2FrameSource(
-                settings.shelf_1_camera_id, shelf_id=shelf_id
+                getattr(settings, f"{shelf_id}_camera_id"), shelf_id=shelf_id
             )
-        elif shelf_id == "shelf_2":
-            if settings.shelf_2_camera_type.lower() not in {"usb", "opencv", "v4l2"}:
-                raise RuntimeError("SHELF_2_CAMERA_TYPE must be usb")
+        elif camera_type in {"usb", "opencv", "v4l2"}:
             sources[shelf_id] = UsbCameraFrameSource(
-                settings.shelf_2_camera_source, shelf_id=shelf_id
+                getattr(settings, f"{shelf_id}_camera_source"), shelf_id=shelf_id
             )
         else:
-            raise ValueError(f"No camera mapping for active shelf: {shelf_id}")
+            raise RuntimeError(f"{shelf_id.upper()}_CAMERA_TYPE must be picamera2 or usb")
     return ShelfCameraManager(sources)
 
 
