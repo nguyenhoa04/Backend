@@ -49,14 +49,49 @@ class EdgeImpulseInferenceEngine:
         self._context = ImageImpulseRunner(str(resolved))
         self._runner = self._context.__enter__()
         model_info = self._runner.init()
+        parameters = model_info.get("model_parameters", {})
+        self._resize_mode = parameters.get("image_resize_mode")
+        self._input_width = parameters.get("image_input_width")
+        self._input_height = parameters.get("image_input_height")
+        if self._resize_mode == "fit-longest":
+            try:
+                self._input_width = int(self._input_width)
+                self._input_height = int(self._input_height)
+                if self._input_width <= 0 or self._input_height <= 0:
+                    raise ValueError("Model input dimensions must be positive")
+            except (TypeError, ValueError) as exc:
+                self.close()
+                raise RuntimeError("fit-longest requires valid model input width and height") from exc
         logger.info(
             "Persistent Edge Impulse worker ready | model=%s labels=%s",
             resolved,
-            model_info.get("model_parameters", {}).get("labels", []),
+            parameters.get("labels", []),
         )
 
+    def _preprocess_image(self, image: Any) -> Any:
+        if self._resize_mode != "fit-longest":
+            return image
+
+        import cv2
+        import numpy as np
+
+        height, width = image.shape[:2]
+        if (width, height) == (self._input_width, self._input_height):
+            return image
+        scale = min(self._input_width / width, self._input_height / height)
+        resized_width = max(1, min(self._input_width, round(width * scale)))
+        resized_height = max(1, min(self._input_height, round(height * scale)))
+        resized = cv2.resize(image, (resized_width, resized_height))
+        # The input is already RGB. Keep its channels and dtype unchanged;
+        # supplying the exact model size prevents the SDK's center crop.
+        padded = np.zeros((self._input_height, self._input_width, 3), dtype=image.dtype)
+        top = (self._input_height - resized_height) // 2
+        left = (self._input_width - resized_width) // 2
+        padded[top:top + resized_height, left:left + resized_width] = resized
+        return padded
+
     def infer(self, image: Any) -> list[ModelDetection]:
-        features, _ = self._runner.get_features_from_image(image)
+        features, _ = self._runner.get_features_from_image(self._preprocess_image(image))
         result = self._runner.classify(features).get("result", {})
         boxes = result.get("bounding_boxes", []) or []
         if boxes:
