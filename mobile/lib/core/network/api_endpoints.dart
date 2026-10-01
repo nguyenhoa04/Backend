@@ -50,6 +50,8 @@ class ApiEndpoints {
   static const String listSessions = '/sessions';
   static const String getCurrentSession = '/sessions/me/current';
   static String getSessionById(String sessionId) => '/sessions/$sessionId';
+  static String getSessionLifecycle(String sessionId) =>
+      '/sessions/$sessionId/lifecycle';
   static String finalizeCart(String sessionId) =>
       '/sessions/$sessionId/finalize-cart';
 

@@ -27,3 +27,6 @@ class PaymentAttemptRepository:
             .order_by(PaymentAttempt.created_at.desc(), PaymentAttempt.id.desc())
         )
         return list(self.db.scalars(stmt).all())
+
+    def get_by_idempotency_key(self, key: str) -> PaymentAttempt | None:
+        return self.db.scalar(select(PaymentAttempt).where(PaymentAttempt.idempotency_key == key))

@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.models.idempotency_key import IdempotencyKey, IdempotencyKeyStatus
 from app.services.idempotency_service import IdempotencyService
+from app.repositories.idempotency_key_repository import IdempotencyKeyRepository
 
 
 def begin_idempotent_request(
@@ -22,6 +23,20 @@ def begin_idempotent_request(
             content=record.response_body,
         )
     return record
+
+
+def recoverable_idempotency_record(db: Session, *, key: str | None, method: str, path: str, body: Any):
+    """Only recover a matching request with separately proven durable effects.
+
+    Callers must find the committed order/payment before reusing this record;
+    otherwise the ordinary in-flight request conflict remains in force.
+    """
+    record = IdempotencyKeyRepository(db).get_by_key(key) if key else None
+    if (record and record.status == IdempotencyKeyStatus.PROCESSING
+            and record.request_method == method and record.request_path == path
+            and record.request_hash == IdempotencyService.hash_request_body(body)):
+        return record
+    return None
 
 
 def complete_idempotent_request(

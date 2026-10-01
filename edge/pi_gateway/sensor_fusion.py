@@ -41,12 +41,24 @@ class SensorFusionEngine:
         self.config = config
         self._vision: list[VisionCandidate] = []
         self._weights: list[WeightEvent] = []
+        self._seen_vision_ids: set[str] = set()
+        self._seen_weight_ids: set[str] = set()
 
-    def reset_pending(self) -> None:
+    def reset_pending(self, *, processed_results: list[FusionResult] | None = None) -> None:
         self._vision.clear()
         self._weights.clear()
+        self._seen_vision_ids.clear()
+        self._seen_weight_ids.clear()
+        for result in processed_results or []:
+            if result.evidence.get("vision_candidate_id"):
+                self._seen_vision_ids.add(str(result.evidence["vision_candidate_id"]))
+            if result.evidence.get("weight_event_id"):
+                self._seen_weight_ids.add(str(result.evidence["weight_event_id"]))
 
     def ingest_vision(self, candidate: VisionCandidate) -> list[FusionResult]:
+        if candidate.candidate_id in self._seen_vision_ids:
+            return []
+        self._seen_vision_ids.add(candidate.candidate_id)
         match = self._closest_weight(candidate)
         if match is None:
             overflow: list[FusionResult] = []
@@ -62,6 +74,9 @@ class SensorFusionEngine:
         return [self.fuse(candidate, match)]
 
     def ingest_weight(self, event: WeightEvent) -> list[FusionResult]:
+        if event.event_id in self._seen_weight_ids:
+            return []
+        self._seen_weight_ids.add(event.event_id)
         match = self._closest_vision(event)
         if match is None:
             overflow: list[FusionResult] = []
@@ -183,6 +198,7 @@ class SensorFusionEngine:
             event
             for event in self._weights
             if event.shelf_id == expected_shelf
+            and vision.evidence.get("weight_event_id", event.event_id) == event.event_id
             and event.delta_weight_g * expected_sign > 0
             and self._within_window(vision.timestamp_monotonic, event.timestamp_monotonic)
         ]
@@ -203,6 +219,7 @@ class SensorFusionEngine:
             expected_sign = -1 if vision.action == EventAction.PICKUP else 1
             if (
                 shelf_id == event.shelf_id
+                and vision.evidence.get("weight_event_id", event.event_id) == event.event_id
                 and event.delta_weight_g * expected_sign > 0
                 and self._within_window(vision.timestamp_monotonic, event.timestamp_monotonic)
             ):

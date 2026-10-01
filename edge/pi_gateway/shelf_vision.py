@@ -65,6 +65,7 @@ class ShelfVisionCoordinator:
         self._state: ShelfVisionState | None = None
         self._baseline_jobs: dict[str, Future[ShelfInventory]] = {}
         self._interaction_jobs: list[tuple[WeightEvent, Future[ShelfInventory]]] = []
+        self._submitted_weight_ids: set[str] = set()
         self._final_jobs: dict[str, Future[ShelfInventory]] = {}
         self._inventory_provider = inventory_provider
         self._baseline_inventory_future: Future | None = None
@@ -82,6 +83,11 @@ class ShelfVisionCoordinator:
         return bool(self._interaction_jobs)
 
     def start_session(self, session_id: str) -> bool:
+        self._submitted_weight_ids = {
+            str(entry.result.evidence["weight_event_id"])
+            for entry in self._ledger.list_session(session_id)
+            if entry.result.evidence.get("weight_event_id")
+        }
         persisted = self._ledger.load_vision_state(session_id)
         if persisted is None:
             self._state = ShelfVisionState(session_id=session_id)
@@ -202,6 +208,8 @@ class ShelfVisionCoordinator:
         state = self._require_state()
         if not state.baseline_valid or event.shelf_id not in self._active_shelves:
             return
+        if event.event_id in self._submitted_weight_ids:
+            return
         self._interaction_jobs.append(
             (
                 event,
@@ -212,10 +220,22 @@ class ShelfVisionCoordinator:
                 ),
             )
         )
+        self._submitted_weight_ids.add(event.event_id)
+        logger.info(
+            "INTERACTION_BURST_SUBMITTED session=%s event=%s shelf=%s direction=%s delta_g=%.2f frames=%d",
+            state.session_id, event.event_id, event.shelf_id,
+            event.direction.value, event.delta_weight_g, self._burst_frames,
+        )
+
+    def mark_door_opened(self) -> None:
+        state = self._require_state()
+        if state.status == "active":
+            state.status = "door_open"
+            self._persist()
 
     def mark_door_closed(self) -> None:
         state = self._require_state()
-        if state.status == "active":
+        if state.status in {"active", "door_open"}:
             state.status = "door_closed"
             self._persist()
 
@@ -240,6 +260,12 @@ class ShelfVisionCoordinator:
                     invalid_reason="inference_job_failed",
                 )
             previous = state.current.get(event.shelf_id)
+            logger.info(
+                "INTERACTION_BURST_RESULT session=%s event=%s shelf=%s valid=%s previous=%s current=%s frames=%s",
+                state.session_id, event.event_id, event.shelf_id, inventory.valid,
+                previous.counts if previous else None, inventory.counts,
+                inventory.frame_sequences,
+            )
             candidate = self._candidate_from_inventory(event, previous, inventory)
             candidates.append(candidate)
             if inventory.valid:
@@ -330,6 +356,7 @@ class ShelfVisionCoordinator:
             label_scores=current.confidences,
             evidence={
                 "mode": "count_voted_burst",
+                "weight_event_id": event.event_id,
                 "direction": action.value,
                 "previous_counts": previous.counts if previous else None,
                 "current_counts": current.counts,

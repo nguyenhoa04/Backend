@@ -1,4 +1,5 @@
 from uuid import UUID
+import logging
 
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -14,6 +15,8 @@ from app.repositories.wallet_repository import WalletRepository
 from app.repositories.wallet_transaction_repository import WalletTransactionRepository
 from app.services.state_machine import capture_payment, complete_session, refund_payment
 from app.services.wallet_service import WalletService
+
+logger = logging.getLogger(__name__)
 
 
 class PaymentService:
@@ -60,20 +63,32 @@ class PaymentService:
         if existing_purchase:
             raise ConflictError("Order has already been paid.")
 
+        attempt = self.payment_attempt_repository.get_by_idempotency_key(idempotency_key) if idempotency_key else None
+        if attempt and attempt.order_id != order.id:
+            raise ConflictError("Idempotency key is already used for a different payment operation.")
+        if attempt and attempt.status == PaymentAttemptStatus.FAILED:
+            raise BusinessValidationError(attempt.failure_message or "Payment attempt failed.")
         wallet_for_attempt = self.wallet_repository.get_by_user_id(order.user_id)
-        if not wallet_for_attempt:
-            raise NotFoundError("Wallet not found.")
-
-        attempt = self.payment_attempt_repository.create(
+        attempt = attempt or self.payment_attempt_repository.create(
             PaymentAttempt(
                 order_id=order.id,
                 user_id=order.user_id,
-                wallet_id=wallet_for_attempt.id,
+                wallet_id=wallet_for_attempt.id if wallet_for_attempt else None,
                 idempotency_key=idempotency_key,
                 amount=order.final_amount,
                 currency=order.currency,
             )
         )
+
+        if not wallet_for_attempt:
+            attempt.status = PaymentAttemptStatus.FAILED
+            attempt.failure_code, attempt.failure_message = "wallet_not_found", "Wallet not found."
+            self.payment_attempt_repository.update(attempt)
+            self.db.commit()
+            logger.warning("PAYMENT_FAILED order=%s code=wallet_not_found", order.id)
+            raise NotFoundError("Wallet not found.")
+
+        logger.info("PAYMENT_PROCESSING session=%s order=%s attempt=%s", order.session_id, order.id, attempt.id)
 
         try:
             wallet, transaction = self.wallet_service.purchase_from_wallet(
@@ -101,6 +116,7 @@ class PaymentService:
             self.db.commit()
             self.db.refresh(order)
             self.db.refresh(transaction)
+            logger.info("SESSION_COMPLETED session=%s order=%s payment=paid", order.session_id, order.id)
         except BusinessValidationError as exc:
             attempt.status = PaymentAttemptStatus.FAILED
             attempt.failure_code = (
@@ -111,6 +127,8 @@ class PaymentService:
             attempt.failure_message = str(exc)
             self.payment_attempt_repository.update(attempt)
             self.db.commit()
+            logger.warning("PAYMENT_FAILED session=%s order=%s code=%s reason=%s",
+                           order.session_id, order.id, attempt.failure_code, attempt.failure_message)
             raise
         except IntegrityError as exc:
             self.db.rollback()

@@ -26,6 +26,7 @@ from app.services.session_cart_snapshot_service import SessionCartSnapshotServic
 from app.services.session_cart_realtime import session_cart_realtime
 from app.services.session_cart_service import SessionCartService
 from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
+from app.services.session_lifecycle_service import SessionLifecycleService
 
 
 router = APIRouter()
@@ -41,7 +42,7 @@ router = APIRouter()
         401: {"model": ErrorEnvelopeResponse},
     },
 )
-def post_hardware_status(
+async def post_hardware_status(
     payload: HardwareStatusTelemetryRequest,
     db: DBSessionDep,
     device_cabinet: CurrentDeviceCabinetDep,
@@ -68,6 +69,8 @@ def post_hardware_status(
     live_cache = LiveCacheService()
     live_cache.set_latest_hardware_status(device_cabinet.id, latest)
     live_cache.set_device_heartbeat(device_cabinet.id, latest)
+    if payload.session_id and payload.sync_state in {"finalizing", "final_vision_pending", "review_required"}:
+        await session_cart_realtime.broadcast_lifecycle(SessionLifecycleService(db).get(payload.session_id))
     return MessageResponse(message="Hardware status accepted.")
 
 

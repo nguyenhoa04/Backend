@@ -8,6 +8,7 @@ import 'package:smart_vending_app/features/sessions/data/models/cabinet_live_tel
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
 import 'package:smart_vending_app/features/sessions/data/repositories/session_repository.dart';
 import 'package:smart_vending_app/features/sessions/data/services/session_cart_realtime_service.dart';
 
@@ -26,6 +27,8 @@ class SessionProvider extends ChangeNotifier {
   SessionModel? _currentSession;
   CabinetLiveTelemetryModel? _liveTelemetry;
   LiveTempCartModel? _liveTempCart;
+  SessionLifecycleModel? _lifecycle;
+  String? _watchedLifecycleSessionId;
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _hasLoaded = false;
@@ -37,6 +40,7 @@ class SessionProvider extends ChangeNotifier {
   SessionModel? get currentSession => _currentSession;
   CabinetLiveTelemetryModel? get liveTelemetry => _liveTelemetry;
   LiveTempCartModel? get liveTempCart => _liveTempCart;
+  SessionLifecycleModel? get lifecycle => _lifecycle;
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
   bool get hasLoaded => _hasLoaded;
@@ -159,7 +163,9 @@ class SessionProvider extends ChangeNotifier {
   Future<void> loadTempCartForSession(
     String sessionId, {
     bool silent = true,
+    bool fallbackOnly = false,
   }) async {
+    if (fallbackOnly && _hasRealtimeCart(sessionId)) return;
     try {
       final snapshot = await _repo.getLatestSessionTempCart(sessionId);
       _setLiveTempCartIfNewer(snapshot);
@@ -183,6 +189,26 @@ class SessionProvider extends ChangeNotifier {
     _watchRealtimeSession(sessionId);
   }
 
+  Future<void> loadLifecycleForSession(
+    String sessionId, {
+    bool fallbackOnly = false,
+  }) async {
+    if (fallbackOnly && _hasRealtimeCart(sessionId)) return;
+    try {
+      final snapshot = await _repo.getSessionLifecycle(sessionId);
+      if (_watchedLifecycleSessionId != sessionId) return;
+      _setLifecycle(snapshot);
+      notifyListeners();
+    } on AppException {
+      // The authenticated socket remains primary; an unavailable fallback
+      // must not replace a known payment result with a guessed state.
+    }
+  }
+
+  bool _hasRealtimeCart(String sessionId) =>
+      _realtimeService?.sessionId == sessionId &&
+      (_realtimeService?.isConnected ?? false);
+
   void startPolling({
     required String userId,
     Duration interval = const Duration(seconds: 5),
@@ -190,6 +216,7 @@ class SessionProvider extends ChangeNotifier {
     _pollingUserId = userId;
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(interval, (_) async {
+      if (_realtimeService?.isConnected ?? false) return;
       await loadSessions(userId: _pollingUserId, silent: true);
 
       if (_currentSession != null) {
@@ -210,6 +237,8 @@ class SessionProvider extends ChangeNotifier {
     _currentSession = null;
     _liveTelemetry = null;
     _liveTempCart = null;
+    _lifecycle = null;
+    _watchedLifecycleSessionId = null;
     _isLoading = false;
     _isRefreshing = false;
     _hasLoaded = false;
@@ -249,6 +278,8 @@ class SessionProvider extends ChangeNotifier {
   }
 
   void _watchRealtimeSession(String sessionId) {
+    if (_watchedLifecycleSessionId != sessionId) _lifecycle = null;
+    _watchedLifecycleSessionId = sessionId;
     final realtimeService = _realtimeService;
     if (realtimeService == null) return;
 
@@ -264,7 +295,27 @@ class SessionProvider extends ChangeNotifier {
         _error = null;
         notifyListeners();
       },
+      onLifecycle: (snapshot) {
+        if (realtimeService.sessionId != snapshot.sessionId) return;
+        _setLifecycle(snapshot);
+        notifyListeners();
+      },
     );
+  }
+
+  void _setLifecycle(SessionLifecycleModel snapshot) {
+    if (_lifecycle?.sessionId == snapshot.sessionId) {
+      if (_lifecycle!.updatedAt.isAfter(snapshot.updatedAt)) return;
+      if (_lifecycle!.isCompleted && !snapshot.isCompleted) return;
+    }
+    _lifecycle = snapshot;
+    if (snapshot.session != null) {
+      _upsertSession(snapshot.session!);
+      if (_currentSession == null ||
+          _currentSession!.id == snapshot.sessionId) {
+        _currentSession = snapshot.session;
+      }
+    }
   }
 
   void _setLiveTempCartIfNewer(LiveTempCartModel snapshot) {
@@ -320,6 +371,8 @@ class SessionProvider extends ChangeNotifier {
       }
       return;
     }
+
+    if (_hasRealtimeCart(sessionId)) return;
 
     try {
       final snapshot = await _repo.getLatestSessionTempCart(sessionId);

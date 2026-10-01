@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import threading
 import time
+from collections.abc import Callable
 
 from backend_client import BackendClient
 from config import Settings
@@ -38,6 +39,7 @@ class SessionController:
         vision_candidate_store: VisionCandidateStore | None = None,
         shelf_vision: ShelfVisionCoordinator | None = None,
         final_reconciler: FinalInventoryReconciler | None = None,
+        wake_backend_sync: Callable[[], None] | None = None,
     ) -> None:
         self._settings = settings
         self._bridge = bridge
@@ -48,6 +50,7 @@ class SessionController:
         self._vision_candidate_store = vision_candidate_store
         self._shelf_vision = shelf_vision
         self._final_reconciler = final_reconciler
+        self._wake_backend_sync = wake_backend_sync
         self._telemetry = TelemetryService(settings, backend)
         self._cart = TempCart()
         self._sessions = SessionContextStore()
@@ -115,6 +118,10 @@ class SessionController:
             shelf_vision = getattr(self, "_shelf_vision", None)
             if shelf_vision is not None:
                 shelf_vision.start_session(recovered.session_id)
+                if shelf_vision.state is not None and shelf_vision.state.status == "door_open":
+                    # The durable phase proves this session saw a real open.
+                    # Backend 'shopping' alone also covers unlock-before-open.
+                    recovered.door_opened_at = recovered.door_opened_at or utc_now()
             if (
                 recovered.status == "pending_checkout"
                 and recovered.door_closed_at is None
@@ -469,9 +476,16 @@ class SessionController:
 
         if state == "open" and current.door_opened_at is None:
             current.door_opened_at = utc_now()
+            shelf_vision = getattr(self, "_shelf_vision", None)
+            if shelf_vision is not None:
+                shelf_vision.mark_door_opened()
             self._send_device_event("door_opened", current.session_id)
 
         if state == "closed":
+            if current.door_opened_at is None:
+                logger.info("DOOR_CLOSE_IGNORED_BEFORE_OPEN session=%s", current.session_id)
+                return
+            first_close = current.door_closed_at is None
             current.door_closed_at = utc_now()
             # With shelf vision enabled, the backend-facing close event must be
             # emitted only after final inventory reconciliation. Sending it
@@ -480,6 +494,17 @@ class SessionController:
             shelf_vision = getattr(self, "_shelf_vision", None)
             if shelf_vision is not None:
                 shelf_vision.mark_door_closed()
+                if first_close:
+                    logger.info("FINAL_RECONCILIATION_STARTED session=%s", current.session_id)
+                    self._hardware.sync_state = "finalizing"
+                    self._hardware.sync_message = "Checking cart..."
+                    self._telemetry.push_if_needed(
+                        hardware_status=self._hardware, session=current,
+                        cart=self._cart, force_status=True,
+                    )
+                    wake = getattr(self, "_wake_backend_sync", None)
+                    if wake:
+                        wake()
             else:
                 if self._send_device_event(
                     "door_closed",
@@ -625,6 +650,9 @@ class SessionController:
             payload=payload,
             idempotency_key=f"finalize-{current.session_id}",
         )
+        wake = getattr(self, "_wake_backend_sync", None)
+        if wake:
+            wake()
         if response:
             logger.info("Cart finalized successfully | session=%s", current.session_id)
             self._hardware.mark_event("cart_finalized")
@@ -745,12 +773,11 @@ class SessionController:
                 self._baseline_retry_at = now + 1.0
 
         if self._edge_event_processor is not None:
-            changed = False
             for candidate in vision.poll_interactions():
                 if self._edge_event_processor.handle_vision(candidate):
-                    changed = True
-            if changed:
-                self._push_cart_after_fusion()
+                    # Queue each committed cart state while shopping, even if
+                    # several inference jobs finish in the same UART poll.
+                    self._push_cart_after_fusion()
 
         current = self.session
         state = vision.state
@@ -773,7 +800,7 @@ class SessionController:
             or not self._all_shelves_stable()
         ):
             return
-        if state.status in {"active", "door_closed"}:
+        if state.status in {"active", "door_open", "door_closed"}:
             vision.request_final_inventory()
             return
         if state.status == "reconciled":
@@ -803,6 +830,10 @@ class SessionController:
         if self._edge_event_processor.commit_reconciliation(results):
             self._push_cart_after_fusion()
         vision.mark_reconciled()
+        logger.info(
+            "FINAL_RECONCILIATION_COMPLETED session=%s unresolved=%d quantity=%d",
+            current.session_id, self._cart.uncertain_events, self._cart.total_quantity,
+        )
         self._send_reconciled_door_closed(current)
 
     def _send_reconciled_door_closed(self, current: SessionContext) -> bool:
@@ -843,12 +874,9 @@ class SessionController:
     def _drain_vision_candidates(self) -> None:
         if self._vision_candidate_store is None or self._edge_event_processor is None:
             return
-        changed = False
         for candidate in self._vision_candidate_store.drain():
             if self._edge_event_processor.handle_vision(candidate):
-                changed = True
-        if changed:
-            self._push_cart_after_fusion()
+                self._push_cart_after_fusion()
 
     def _push_cart_after_fusion(self) -> None:
         self._hardware.mark_event("fusion_event_committed")
@@ -859,6 +887,11 @@ class SessionController:
             force_weight=True,
             force_cart=True,
         )
+        # Product evidence is already durable, and telemetry has now queued
+        # the matching cart snapshot. HTTP runs only in the sync worker.
+        wake = getattr(self, "_wake_backend_sync", None)
+        if wake is not None:
+            wake()
 
     def _door_closed_payload(
         self,

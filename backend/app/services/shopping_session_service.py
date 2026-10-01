@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from datetime import datetime, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -10,6 +11,8 @@ from app.core.config import settings
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.device_event import DeviceEventType
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
+from app.models.order import OrderPaymentStatus
+from app.models.payment_attempt import PaymentAttemptStatus
 from app.repositories.device_event_repository import DeviceEventRepository
 from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.qr_access_repository import QrAccessRepository
@@ -215,6 +218,12 @@ class ShoppingSessionService:
             raise BusinessValidationError("Cart items must not be empty.")
         if not self.device_event_service.has_cart_ready_event(session.id):
             raise ConflictError("Cart is not ready for finalization yet.")
+        if any(
+            event.event_type == DeviceEventType.DOOR_CLOSED
+            and (event.payload_json or {}).get("uncertain_events", 0) > 0
+            for event in session.device_events
+        ):
+            raise ConflictError("Unresolved physical events block cart finalization.")
 
     def finalize_cart_for_session(
         self,
@@ -223,6 +232,7 @@ class ShoppingSessionService:
         *,
         device_cabinet_id: UUID | None = None,
         idempotency_key: str | None = None,
+        on_lifecycle: Callable[[str], None] | None = None,
     ):
         session = self.get_session_by_id(session_id)
         if device_cabinet_id and session.cabinet_id != device_cabinet_id:
@@ -234,12 +244,25 @@ class ShoppingSessionService:
         SessionCartService(self.db).mark_finalized(session_id)
         self.db.commit()
 
-        if settings.AUTO_PAY_ON_FINALIZE:
+        if on_lifecycle:
+            on_lifecycle("pending_checkout")
+
+        return self.resume_committed_finalize(order, on_lifecycle=on_lifecycle)
+
+    def resume_committed_finalize(self, order, *, on_lifecycle: Callable[[str], None] | None = None):
+        # Order/inventory are already committed. Resume only the same durable
+        # automatic payment, never create another order or debit after failure.
+        auto_key = f"auto-pay-{order.id}"
+        attempt = self.payment_service.payment_attempt_repository.get_by_idempotency_key(auto_key)
+        if (settings.AUTO_PAY_ON_FINALIZE and order.payment_status != OrderPaymentStatus.PAID
+                and (attempt is None or attempt.status != PaymentAttemptStatus.FAILED)):
+            if on_lifecycle:
+                on_lifecycle("payment_processing")
             try:
                 order, _, _ = self.payment_service.complete_wallet_payment(
                     order_id=order.id,
                     description=f"Auto payment for order {order.order_code}",
-                    idempotency_key=f"auto-pay-{order.id}",
+                    idempotency_key=auto_key,
                 )
             except (BusinessValidationError, ConflictError, NotFoundError) as exc:
                 # Cart finalization is authoritative. A payment problem must not
@@ -248,5 +271,5 @@ class ShoppingSessionService:
                 logger.warning("Automatic payment deferred for order %s: %s", order.id, exc)
                 order = self.payment_service.order_repository.get_by_id(order.id)
 
-        session = self.get_session_by_id(session_id)
+        session = self.get_session_by_id(order.session_id)
         return order, session

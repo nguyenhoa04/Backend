@@ -4,6 +4,7 @@ import 'package:smart_vending_app/features/sessions/data/models/cabinet_live_tel
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
 
 /// Shopping session API calls.
 class SessionRepository {
@@ -85,5 +86,10 @@ class SessionRepository {
       ApiEndpoints.getLatestSessionTempCart(sessionId),
     );
     return LiveTempCartModel.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<SessionLifecycleModel> getSessionLifecycle(String sessionId) async {
+    final res = await _api.get(ApiEndpoints.getSessionLifecycle(sessionId));
+    return SessionLifecycleModel.fromJson(res.data as Map<String, dynamic>);
   }
 }

@@ -53,7 +53,11 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
       return;
     }
 
-    await orders.loadOrder(widget.orderId);
+    await orders.loadOrder(
+      widget.orderId,
+      silent: orders.selectedOrder?.id == widget.orderId,
+    );
+    if (!mounted) return;
     final userId = ref.read(authProvider).user?.id;
     if (userId != null && ref.read(walletProvider).wallet == null) {
       await ref.read(walletProvider).loadWallet(userId);

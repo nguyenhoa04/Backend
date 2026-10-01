@@ -11,6 +11,8 @@ from app.core.exceptions import BusinessValidationError, ConflictError, NotFound
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.device_event import DeviceEventCreate, DeviceEventListResponse, DeviceEventResponse
 from app.services.device_event_service import DeviceEventService
+from app.services.session_lifecycle_service import SessionLifecycleService
+from app.services.session_cart_realtime import session_cart_realtime
 
 
 router = APIRouter()
@@ -66,12 +68,17 @@ async def create_device_event(
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     if payload.event_type.value == "product_interaction" and payload.session_id:
-        from app.services.session_cart_realtime import session_cart_realtime
         from app.services.session_cart_service import SessionCartService
+        from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
 
         snapshot = SessionCartService(db).get_response(payload.session_id)
         if snapshot is not None:
-            await session_cart_realtime.broadcast(snapshot, event_type="cart.updated")
+            # REST/WS reconnect must not prefer a cached pre-interaction cart
+            # while the matching Pi snapshot is still in transit.
+            temp_cart_telemetry_store.clear_session(payload.session_id)
+            await session_cart_realtime.broadcast(snapshot)
+    elif payload.session_id:
+        await session_cart_realtime.broadcast_lifecycle(SessionLifecycleService(db).get(payload.session_id))
     return complete_idempotent_request(
         db,
         idempotency_record,

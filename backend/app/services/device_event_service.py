@@ -153,7 +153,8 @@ class DeviceEventService:
                 raise ConflictError("door_closed is only valid after the cabinet has been unlocked or shopping.")
             transition_session(session, ShoppingSessionStatus.PENDING_CHECKOUT)
             session.closed_at = now
-            if payload_json and payload_json.get("empty_cart") is True:
+            if (payload_json and payload_json.get("empty_cart") is True
+                    and payload_json.get("uncertain_events", 0) == 0):
                 transition_session(session, ShoppingSessionStatus.COMPLETED)
                 session.completed_at = now
             return

@@ -6,7 +6,8 @@ from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, CurrentUserDep, DBSessionDep
 from app.api.authorization import ensure_owner_or_staff
-from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
+from app.api.idempotency import begin_idempotent_request, complete_idempotent_request, recoverable_idempotency_record
+from app.repositories.order_repository import OrderRepository
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.session import (
@@ -23,6 +24,8 @@ from app.schemas.session import (
     ShoppingSessionResponse,
 )
 from app.services.shopping_session_service import ShoppingSessionService
+from app.services.session_lifecycle_service import SessionLifecycleService
+from app.schemas.session_lifecycle import SessionLifecycleResponse
 from app.services.session_cart_snapshot_service import SessionCartSnapshotService
 
 
@@ -214,7 +217,7 @@ def get_session_by_id(
     response_model=FinalizeCartResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Finalize cart for session",
-    description="Submit the final cart for a shopping session after the Raspberry Pi has reported `cart_ready`. This creates the order but does not execute payment.",
+    description="Finalize the reconciled cart after `cart_ready`, create its order, and optionally pay with the wallet when AUTO_PAY_ON_FINALIZE is enabled.",
     responses={
         400: {"model": ErrorEnvelopeResponse},
         401: {"model": ErrorEnvelopeResponse},
@@ -241,39 +244,57 @@ def finalize_cart(
             status_code=status.HTTP_409_CONFLICT,
             detail="Shopping session does not belong to the authenticated device cabinet.",
         )
-    idempotency_record = begin_idempotent_request(
-        db,
-        key=idempotency_key,
-        method=request.method,
-        path=request.url.path,
-        body=payload,
-    )
-    if isinstance(idempotency_record, JSONResponse):
-        return idempotency_record
-    try:
-        order, session = service.finalize_cart_for_session(
-            session_id,
-            payload,
-            device_cabinet_id=device_cabinet.id if device_cabinet else None,
-            idempotency_key=idempotency_key,
+    recovery = recoverable_idempotency_record(db, key=idempotency_key, method=request.method,
+                                             path=request.url.path, body=payload)
+    committed_order = OrderRepository(db).get_by_session_id(session_id) if recovery else None
+    if recovery and committed_order and committed_order.idempotency_key == idempotency_key:
+        idempotency_record = recovery
+        order, session = service.resume_committed_finalize(
+            committed_order,
+            on_lifecycle=lambda phase: SessionLifecycleService(db).publish_from_thread(session_id, phase),
         )
-    except NotFoundError as exc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
-    except ConflictError as exc:
-        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
-    except (BusinessValidationError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    else:
+        idempotency_record = begin_idempotent_request(
+            db, key=idempotency_key, method=request.method, path=request.url.path, body=payload,
+        )
+        if isinstance(idempotency_record, JSONResponse):
+            return idempotency_record
+        try:
+            order, session = service.finalize_cart_for_session(
+                session_id,
+                payload,
+                device_cabinet_id=device_cabinet.id if device_cabinet else None,
+                idempotency_key=idempotency_key,
+                on_lifecycle=lambda phase: SessionLifecycleService(db).publish_from_thread(session_id, phase),
+            )
+        except NotFoundError as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+        except ConflictError as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        except (BusinessValidationError, ValueError) as exc:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     response = FinalizeCartResponse(
         message="Cart finalized successfully.",
         session=session,
         order=order,
     )
+    SessionLifecycleService(db).publish_from_thread(session_id)
     return complete_idempotent_request(
         db,
         idempotency_record,
         response_body=response,
         status_code=status.HTTP_201_CREATED,
     )
+
+
+@router.get("/{session_id}/lifecycle", response_model=SessionLifecycleResponse)
+def get_session_lifecycle(session_id: UUID, db: DBSessionDep, current_user: CurrentUserDep):
+    try:
+        snapshot = SessionLifecycleService(db).get(session_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    ensure_owner_or_staff(owner_id=snapshot.session.user_id, current_user=current_user, resource_name="shopping session")
+    return snapshot
 
 
 @router.get(

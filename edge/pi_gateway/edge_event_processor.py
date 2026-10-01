@@ -49,7 +49,9 @@ class EdgeEventProcessor:
 
     def start_session(self, session_id: str) -> TempCart:
         self._session_id = session_id
-        self._fusion.reset_pending()
+        self._fusion.reset_pending(processed_results=[
+            entry.result for entry in self._ledger.list_session(session_id)
+        ])
         confirmed = [
             entry.result
             for entry in self._ledger.list_session(
@@ -135,7 +137,7 @@ class EdgeEventProcessor:
                 self.metrics.wrong_shelf_events += 1
             applied = self._reducer.apply_event(self._cart, result)
             logger.info(
-                "TEMP_CART event_id=%s action=%s sku=%s applied=%s quantity=%d",
+                "TEMP_CART_LOCAL_UPDATED event_id=%s action=%s sku=%s applied=%s quantity=%d",
                 result.event_id,
                 result.action.value if result.action else None,
                 result.sku_id,

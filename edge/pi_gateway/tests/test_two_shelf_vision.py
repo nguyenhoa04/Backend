@@ -869,7 +869,7 @@ def test_unsupported_active_camera_type_fails_startup(monkeypatch, tmp_path, she
 
 
 @pytest.mark.parametrize("final_valid", [True, False])
-def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch, tmp_path, final_valid):
+def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch, tmp_path, caplog, final_valid):
     monkeypatch.setenv("ACTIVE_SHELVES", "shelf_1")
     settings = load_settings(str(tmp_path / "absent.env"))
     responses = {
@@ -912,6 +912,21 @@ def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch,
     controller._handle_weight(500, timestamp_monotonic=now + 0.1)
     controller._advance_vision_workflow()
     assert commands == ["UNLOCK"]
+    caplog.set_level("INFO")
+    controller._handle_door("closed")
+    controller._handle_lock("locked")
+    controller._advance_vision_workflow()
+    controller._maybe_finalize_session(force=True)
+    assert controller.session is not None
+    assert controller.session.door_closed_at is None
+    assert controller.session.door_opened_at is None
+    assert vision.state.status == "active"
+    assert finalizations == []
+    assert not any(item["event_type"] == "door_closed" for item in events)
+    assert "DOOR_CLOSE_IGNORED_BEFORE_OPEN session=session-1" in caplog.text
+    controller._handle_door("open")
+    assert controller.session.door_opened_at is not None
+    assert vision.state.status == "door_open"
     assert not detector.is_stable("shelf_2")
     controller._handle_weight(345, shelf_id="shelf_2")
     assert "shelf_2" not in controller._latest_shelf_weights
@@ -929,9 +944,14 @@ def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch,
     assert rebuilt.start_session("session-1").total_quantity == 1
     controller._handle_door("closed")
     assert not any(item["event_type"] == "door_closed" for item in events)
+    assert controller.hardware_status.sync_state == "finalizing"
+    assert controller.hardware_status.sync_message == "Checking cart..."
+    assert finalizations == []
+    assert "FINAL_RECONCILIATION_STARTED" in caplog.text
     controller._advance_vision_workflow()
     controller._advance_vision_workflow()
     assert vision.state.status == "reconciled"
+    assert "FINAL_RECONCILIATION_COMPLETED" in caplog.text
     assert set(vision.state.final) == {"shelf_1"}
     controller._maybe_finalize_session(force=True)
     if not final_valid:
@@ -989,3 +1009,56 @@ def test_single_shelf_restart_requeues_pending_final_inventory(tmp_path):
     assert restored.state.status == "door_closed"
     assert restored.request_final_inventory()
     assert set(restored.poll_final_inventory()) == {"shelf_1"}
+
+
+@pytest.mark.parametrize("observed_open", [False, True])
+def test_recovered_session_requires_its_persisted_real_door_open(tmp_path, observed_open):
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
+    }, active_shelves=("shelf_1",))
+    capture_baseline(vision)
+    if observed_open:
+        vision.mark_door_opened()
+
+    recovered_vision = coordinator(tmp_path, {}, active_shelves=("shelf_1",))
+    controller = SessionController.__new__(SessionController)
+    controller._sessions = SessionContextStore()
+    controller._hardware = HardwareStatus("CAB-1", "PI-1")
+    controller._cart = TempCart()
+    controller._edge_event_processor = None
+    controller._weight_event_detector = None
+    controller._shelf_vision = recovered_vision
+    controller._backend = SimpleNamespace(get_active_session=lambda: SessionContext(
+        "session-1", "S1", "cabinet-1", "CAB-1", None, "shopping",
+    ))
+    controller._send_device_event = Mock(return_value=True)
+    controller._telemetry = Mock()
+    controller._recover_active_session()
+    assert (controller.session.door_opened_at is not None) is observed_open
+
+    controller._handle_door("closed")
+    assert (controller.session.door_closed_at is not None) is observed_open
+    assert recovered_vision.state.status == ("door_closed" if observed_open else "active")
+
+
+def test_force_finalize_starts_vision_reconciliation_without_door_open(tmp_path):
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
+        ("final", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
+    }, active_shelves=("shelf_1",))
+    capture_baseline(vision)
+    controller = SessionController.__new__(SessionController)
+    controller._sessions = SessionContextStore()
+    controller._sessions.start(SessionContext(
+        "session-1", "S1", "cabinet-1", "CAB-1", None, "shopping",
+    ))
+    controller._shelf_vision = vision
+    controller._pending_baseline_unlock = None
+    controller._edge_event_processor = None
+    controller._weight_event_detector = SimpleNamespace(is_stable=lambda shelf: True)
+    controller._maybe_finalize_session = Mock()
+    controller.force_finalize()
+    assert controller.session.door_opened_at is None
+    assert controller.session.door_closed_at is not None
+    assert vision.state.status == "final_pending"
+    controller._maybe_finalize_session.assert_called_once_with(force=True)

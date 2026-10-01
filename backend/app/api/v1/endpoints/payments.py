@@ -10,6 +10,7 @@ from app.api.idempotency import (
     begin_idempotent_request,
     complete_idempotent_error,
     complete_idempotent_request,
+    recoverable_idempotency_record,
 )
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
@@ -21,6 +22,7 @@ from app.schemas.payment import (
     RefundResponse,
 )
 from app.services.payment_service import PaymentService
+from app.services.session_lifecycle_service import SessionLifecycleService
 
 
 router = APIRouter()
@@ -55,7 +57,13 @@ def complete_order_payment(
         current_user=current_user,
         resource_name="order payments",
     )
-    idempotency_record = begin_idempotent_request(
+    recovery = recoverable_idempotency_record(db, key=idempotency_key, method=request.method,
+                                             path=request.url.path, body=payload)
+    attempt = service.payment_attempt_repository.get_by_idempotency_key(idempotency_key) if recovery else None
+    transaction = service.wallet_transaction_repository.get_by_idempotency_key(idempotency_key) if recovery else None
+    idempotency_record = recovery if (recovery and (
+        (attempt and attempt.order_id == order_id) or (transaction and transaction.order_id == order_id)
+    )) else begin_idempotent_request(
         db,
         key=idempotency_key,
         method=request.method,
@@ -64,6 +72,9 @@ def complete_order_payment(
     )
     if isinstance(idempotency_record, JSONResponse):
         return idempotency_record
+    lifecycle = SessionLifecycleService(db)
+    if order_to_pay.session_id and order_to_pay.payment_status.value != "paid":
+        lifecycle.publish_from_thread(order_to_pay.session_id, "payment_processing")
     try:
         order, transaction, wallet_balance_after = service.complete_wallet_payment(
             order_id=order_id,
@@ -71,14 +82,20 @@ def complete_order_payment(
             idempotency_key=idempotency_key,
         )
     except NotFoundError as exc:
+        if order_to_pay.session_id:
+            lifecycle.publish_from_thread(order_to_pay.session_id)
         return complete_idempotent_error(
             db, idempotency_record, detail=str(exc), status_code=status.HTTP_404_NOT_FOUND
         )
     except ConflictError as exc:
+        if order_to_pay.session_id:
+            lifecycle.publish_from_thread(order_to_pay.session_id)
         return complete_idempotent_error(
             db, idempotency_record, detail=str(exc), status_code=status.HTTP_409_CONFLICT
         )
     except BusinessValidationError as exc:
+        if order_to_pay.session_id:
+            lifecycle.publish_from_thread(order_to_pay.session_id)
         return complete_idempotent_error(
             db, idempotency_record, detail=str(exc), status_code=status.HTTP_400_BAD_REQUEST
         )
@@ -89,6 +106,8 @@ def complete_order_payment(
         transaction=transaction,
         wallet_balance_after=wallet_balance_after,
     )
+    if order.session_id:
+        lifecycle.publish_from_thread(order.session_id)
     return complete_idempotent_request(db, idempotency_record, response_body=response, status_code=status.HTTP_200_OK)
 
 

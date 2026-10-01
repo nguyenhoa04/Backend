@@ -41,9 +41,10 @@ class BackendEventSync:
 
     def _run(self) -> None:
         while not self._stop_event.is_set():
+            # A wake arriving during HTTP must remain set for the next drain.
+            self._wake_event.clear()
             try:
                 self._backend.sync_pending_queue()
             except Exception:
                 logger.exception("BACKEND_SYNC worker iteration failed")
             self._wake_event.wait(self._interval_seconds)
-            self._wake_event.clear()

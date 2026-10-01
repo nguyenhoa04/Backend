@@ -9,6 +9,7 @@ import 'package:smart_vending_app/app/providers.dart';
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/shared/presentation/product_visuals.dart';
 import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
 
 class SessionActiveScreen extends ConsumerStatefulWidget {
   final OpenCabinetSessionModel session;
@@ -24,6 +25,7 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
   late Timer _elapsedTimer;
   Timer? _cartPollTimer;
   late int _elapsedSeconds;
+  bool _completionHandled = false;
   final _moneyFormat = NumberFormat.currency(
     locale: 'vi_VN',
     symbol: 'VND',
@@ -38,13 +40,44 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
       setState(() => _elapsedSeconds = _calculateElapsedSeconds());
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       ref
           .read(sessionProvider)
           .watchTempCartForSession(widget.session.sessionId);
       _loadTempCart();
-      _cartPollTimer = Timer.periodic(
-        const Duration(seconds: 15),
-        (_) => _loadTempCart(),
+      ref
+          .read(sessionProvider)
+          .loadLifecycleForSession(widget.session.sessionId);
+      _cartPollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+        _loadTempCart(fallbackOnly: true);
+        ref
+            .read(sessionProvider)
+            .loadLifecycleForSession(
+              widget.session.sessionId,
+              fallbackOnly: true,
+            );
+      });
+    });
+  }
+
+  void _navigateOnCompletion(SessionLifecycleModel? lifecycle) {
+    if (_completionHandled ||
+        lifecycle == null ||
+        lifecycle.sessionId != widget.session.sessionId ||
+        !lifecycle.isCompleted) {
+      return;
+    }
+    _completionHandled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (lifecycle.order != null) {
+        ref.read(orderProvider).selectOrder(lifecycle.order!);
+      }
+      context.go(
+        lifecycle.orderId == null
+            ? '/sessions'
+            : '/orders/${lifecycle.orderId}',
+        extra: lifecycle.order,
       );
     });
   }
@@ -61,16 +94,23 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
     return elapsed.inSeconds < 0 ? 0 : elapsed.inSeconds;
   }
 
-  Future<void> _loadTempCart() async {
+  Future<void> _loadTempCart({bool fallbackOnly = false}) async {
     await ref
         .read(sessionProvider)
-        .loadTempCartForSession(widget.session.sessionId);
+        .loadTempCartForSession(
+          widget.session.sessionId,
+          fallbackOnly: fallbackOnly,
+        );
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final sessions = ref.watch(sessionProvider);
+    final lifecycle = sessions.lifecycle?.sessionId == widget.session.sessionId
+        ? sessions.lifecycle
+        : null;
+    _navigateOnCompletion(lifecycle);
     final cart = sessions.liveTempCart;
     final shortSessionId = widget.session.sessionId.length <= 8
         ? widget.session.sessionId
@@ -87,6 +127,10 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
               shortSessionId: shortSessionId,
             ),
             const SizedBox(height: 20),
+            if (lifecycle != null && lifecycle.status != 'shopping') ...[
+              _LifecyclePanel(lifecycle: lifecycle),
+              const SizedBox(height: 16),
+            ],
             _TempCartPanel(cart: cart, formatMoney: _formatMoney),
             if (sessions.error != null) ...[
               const SizedBox(height: 12),
@@ -113,6 +157,50 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
   }
 
   String _formatMoney(double value) => _moneyFormat.format(value);
+}
+
+class _LifecyclePanel extends StatelessWidget {
+  final SessionLifecycleModel lifecycle;
+  const _LifecyclePanel({required this.lifecycle});
+
+  @override
+  Widget build(BuildContext context) {
+    final failed = lifecycle.status == 'payment_failed';
+    final pending = lifecycle.status == 'pending_checkout';
+    final message = switch (lifecycle.status) {
+      'finalizing' => 'Checking cart...',
+      'payment_processing' => 'Processing payment...',
+      'payment_failed' => 'Payment failed',
+      'pending_checkout' => 'Cart finalized — payment required',
+      'completed' =>
+        lifecycle.isCompleted
+            ? 'Payment completed'
+            : 'Payment confirmation pending',
+      _ => lifecycle.status,
+    };
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(message, style: Theme.of(context).textTheme.titleMedium),
+            if (lifecycle.failureReason != null) Text(lifecycle.failureReason!),
+            if ((failed || pending) && lifecycle.orderId != null) ...[
+              TextButton(
+                onPressed: () => context.push('/orders/${lifecycle.orderId}'),
+                child: const Text('Review order / Retry payment'),
+              ),
+              TextButton(
+                onPressed: () => context.push('/topup'),
+                child: const Text('Top up wallet'),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 class _SessionHeader extends StatelessWidget {

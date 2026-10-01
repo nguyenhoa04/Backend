@@ -14,6 +14,7 @@ from app.repositories.user_repository import UserRepository
 from app.services.session_cart_realtime import session_cart_realtime
 from app.services.session_cart_service import SessionCartService
 from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
+from app.services.session_lifecycle_service import SessionLifecycleService
 
 
 router = APIRouter()
@@ -77,7 +78,8 @@ async def watch_session_temp_cart(
             await _reject(websocket, 4403, "You cannot access this shopping cart.")
             return
 
-        await session_cart_realtime.subscribe(session_id, websocket)
+        include_lifecycle = message.get("include_lifecycle") is True
+        await session_cart_realtime.subscribe(session_id, websocket, include_lifecycle=include_lifecycle)
         await websocket.send_json(
             {"type": "temp_cart.connected", "session_id": str(session_id)}
         )
@@ -92,6 +94,13 @@ async def watch_session_temp_cart(
                     "data": snapshot.model_dump(mode="json"),
                 }
             )
+
+        if include_lifecycle:
+            lifecycle = SessionLifecycleService(db).get(session_id)
+            await websocket.send_json({
+                "type": "session.status.snapshot", "session_id": str(session_id),
+                "data": lifecycle.model_dump(mode="json"),
+            })
 
         while True:
             incoming = await websocket.receive_json()

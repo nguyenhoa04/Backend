@@ -40,6 +40,9 @@ this state in the edge `EventLedger` SQLite database.
 6. `SensorFusionEngine` combines the voted SKU/count change, confidence,
    shelf, direction, time, and product weight/shelf calibration. Only confirmed
    results pass through `EventLedger` and `TempCartReducer`.
+   Every committed shopping interaction immediately forces a temp-cart snapshot
+   and wakes `BackendEventSync` after the confirmed evidence and snapshot are
+   durable. It does not wait for a door-close event or final reconciliation.
 7. On door close, the gateway waits for both load cells to stabilize, captures
    final inventories, and compares them with the baseline and durable event
    history. Reliable missed interactions are emitted as deterministic confirmed
@@ -48,6 +51,31 @@ this state in the edge `EventLedger` SQLite database.
 8. Confirmed `product_interaction` events are delivered through the existing
    durable outbox. The backend resolves SKU metadata and price, updates its
    persistent `SessionCart`, and broadcasts the existing WebSocket cart update.
+
+Shopping interactions use the `temp_cart.updated` WebSocket contract, including
+the backend-priced complete cart, for pickups and returns. Flutter's active
+session screen rebuilds on each snapshot; periodic REST reads are a fallback
+when the authenticated socket is disconnected. Repeated evidence IDs are ignored
+within the session and restored from the ledger on restart. Sensor-fusion mode
+always runs HTTP delivery in the background worker, even if legacy synchronous
+delivery was requested with `BACKGROUND_SYNC_ENABLED=false`.
+
+The live path logs `INTERACTION_BURST_SUBMITTED`, `INTERACTION_BURST_RESULT`,
+`VISION_CANDIDATE`, `FUSION status=CONFIRMED/UNRESOLVED`,
+`TEMP_CART_LOCAL_UPDATED`, and `TEMP_CART_SYNC_QUEUED` for hardware tracing.
+
+Session/payment progress uses separate lifecycle messages on the same
+authenticated socket. See [Realtime session/payment lifecycle](session-lifecycle-realtime.md)
+for state transitions, payloads, recovery, and Flutter navigation. This does
+not change baseline, interaction inference, cart voting, or final reconciliation.
+
+A raw `DOOR: closed` signal triggers checkout only after the same session has
+observed `DOOR: open`. Earlier close signals log
+`DOOR_CLOSE_IGNORED_BEFORE_OPEN` and leave the session available for shopping.
+The real open observation is persisted as the vision phase `door_open` and
+restored after a Pi restart; backend `shopping` status alone does not prove an
+open because it also follows unlock. Console `force_finalize()` remains an
+independent path through final reconciliation.
 
 `initial_quantities` is seed/refill/reference data, not a session unlock condition.
 Every new session captures the present physical stock and fetches fresh backend

@@ -93,4 +93,7 @@ class TelemetryService:
             if self._backend.send_temp_cart_snapshot(session_id=session_id, payload=payload):
                 self._last_cart_push_at = now
                 self._last_cart_hash = fingerprint
-                logger.info("Temp cart snapshot pushed | session=%s | items=%d", session_id, cart.total_quantity)
+                logger.info(
+                    "TEMP_CART_SYNC_QUEUED session=%s snapshot=%s quantity=%d",
+                    session_id, payload["snapshot_version"], cart.total_quantity,
+                )

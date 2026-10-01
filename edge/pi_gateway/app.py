@@ -4,6 +4,7 @@ import logging
 import queue
 import threading
 import time
+from dataclasses import replace
 from pathlib import Path
 
 from backend_client import BackendClient
@@ -51,6 +52,9 @@ def build_camera_manager(settings) -> ShelfCameraManager:
 def main() -> None:
     settings = load_settings()
     setup_logging(settings.log_level)
+    if settings.sensor_fusion_enabled and not settings.background_sync_enabled:
+        logger.info("Sensor fusion uses asynchronous backend HTTP; enabling background sync")
+        settings = replace(settings, background_sync_enabled=True)
 
     bridge = Esp32Bridge(
         port=settings.serial_port,
@@ -141,6 +145,7 @@ def main() -> None:
             }),
         )
         final_reconciler = FinalInventoryReconciler(catalog, shelf_configuration)
+    backend_sync = BackendEventSync(backend)
     controller = SessionController(
         settings=settings,
         bridge=bridge,
@@ -151,8 +156,8 @@ def main() -> None:
         vision_candidate_store=vision_candidates,
         shelf_vision=shelf_vision,
         final_reconciler=final_reconciler,
+        wake_backend_sync=backend_sync.wake,
     )
-    backend_sync = BackendEventSync(backend)
 
     commands: queue.Queue[str] = queue.Queue()
     input_thread = threading.Thread(target=_console_input_loop, args=(commands,), daemon=True)
