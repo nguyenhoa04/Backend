@@ -40,8 +40,8 @@ from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 
 SHELVES = load_default_shelf_configuration()
 CATALOG = load_default_catalog(SHELVES)
-# These focused vision fixtures start with one stocked SKU per shelf. Keep
-# their configured initial stock aligned with the inventory they actually use.
+# These focused fixtures use one stocked SKU per shelf. The fake backend below
+# exposes that fixture stock; production always reads current cabinet inventory.
 BASELINE_SHELVES = replace(SHELVES, shelves={
     shelf_id: replace(shelf, initial_quantities={
         "pocky_strawberry_38g": 3,
@@ -78,7 +78,15 @@ class StubWorker:
         return future
 
 
-def coordinator(tmp_path, responses, *, active_shelves=None, shelves=BASELINE_SHELVES) -> ShelfVisionCoordinator:
+def coordinator(tmp_path, responses, *, active_shelves=None, shelves=BASELINE_SHELVES, backend_inventory=None) -> ShelfVisionCoordinator:
+    def inventory_provider():
+        future = Future()
+        future.set_result(backend_inventory if backend_inventory is not None else {
+            shelf_id: {sku: shelf.initial_quantities.get(sku, 0) for sku in shelf.expected_skus}
+            for shelf_id, shelf in shelves.shelves.items()
+            if active_shelves is None or shelf_id in active_shelves
+        })
+        return future
     return ShelfVisionCoordinator(
         worker=StubWorker(responses),
         ledger=EventLedger(tmp_path / "ledger.db"),
@@ -87,6 +95,7 @@ def coordinator(tmp_path, responses, *, active_shelves=None, shelves=BASELINE_SH
         baseline_frames=3,
         final_frames=3,
         active_shelves=active_shelves,
+        inventory_provider=inventory_provider,
     )
 
 
@@ -209,7 +218,7 @@ def test_invalid_baseline_blocks_unlock(tmp_path) -> None:
     {"th_true_milk_110ml": 2, "nabati_cheese_50g": 2, "pocky_strawberry_38g": 3},
     {"th_true_milk_110ml": 2, "nabati_cheese_50g": 2},
 ], ids=["all-zero", "under-count", "over-count", "missing-sku"])
-def test_baseline_quantity_mismatch_blocks_unlock_and_retries(
+def test_baseline_backend_mismatch_blocks_unlock_and_retries(
     tmp_path, caplog, active_shelves, detected,
 ):
     expected = {sku: 2 for sku in SHELVES.expected_skus("shelf_1")}
@@ -247,11 +256,11 @@ def test_baseline_quantity_mismatch_blocks_unlock_and_retries(
     assert vision.state.status == "baseline_invalid"
     assert not vision.state.baseline_valid
     assert vision.state.baseline["shelf_1"].valid is False
-    assert vision.state.baseline["shelf_1"].invalid_reason == "baseline_quantity_mismatch"
+    assert vision.state.baseline["shelf_1"].invalid_reason == "baseline_inventory_mismatch"
     if not any(detected.values()):
         assert vision.state.baseline["shelf_1"].confidences == {}
     assert "shelf=shelf_1 detected=" in caplog.text
-    assert "expected=" in caplog.text
+    assert "backend=" in caplog.text
     persisted = EventLedger(tmp_path / "ledger.db").load_vision_state("session-1")
     assert persisted.status == "baseline_invalid"
     assert persisted.baseline["shelf_1"]["valid"] is False
@@ -293,6 +302,140 @@ def test_baseline_without_initial_quantities_preserves_inventory_validation(tmp_
     }, active_shelves=("shelf_1",), shelves=shelves)
     capture_baseline(vision)
     assert vision.state.baseline_valid
+
+
+@pytest.mark.parametrize("active_shelves", [("shelf_1",), ("shelf_1", "shelf_2")])
+def test_sequential_customers_use_fresh_backend_stock(tmp_path, caplog, active_shelves):
+    stock = {shelf: {sku: 0 for sku in SHELVES.expected_skus(shelf)} for shelf in active_shelves}
+    stock["shelf_1"]["th_true_milk_110ml"] = 2
+    reads = []
+    def read_stock():
+        reads.append({shelf: dict(counts) for shelf, counts in stock.items()})
+        future = Future()
+        future.set_result(reads[-1])
+        return future
+    responses = {
+        ("baseline", "shelf_1"): [
+            inventory("shelf_1", {"th_true_milk_110ml": 2}),
+            inventory("shelf_1", {"th_true_milk_110ml": 1}),
+        ],
+        ("interaction", "shelf_1"): [inventory("shelf_1", {"th_true_milk_110ml": 1})],
+        ("final", "shelf_1"): [inventory("shelf_1", {"th_true_milk_110ml": 1})],
+    }
+    if "shelf_2" in active_shelves:
+        responses[("baseline", "shelf_2")] = [inventory("shelf_2", {}), inventory("shelf_2", {})]
+        responses[("final", "shelf_2")] = [inventory("shelf_2", {})]
+    ledger = EventLedger(tmp_path / "ledger.db")
+    vision = ShelfVisionCoordinator(
+        worker=StubWorker(responses), ledger=ledger, shelves=SHELVES,
+        burst_frames=3, baseline_frames=3, final_frames=3,
+        active_shelves=active_shelves, inventory_provider=read_stock,
+    )
+    caplog.set_level("INFO")
+    vision.start_session("customer-a")
+    vision.request_baseline()
+    assert vision.poll_baseline() is True
+    weight = event("shelf_1", -115, "th-pickup")
+    vision.submit_weight_event(weight)
+    candidate = vision.poll_interactions()[0]
+    assert candidate.sku_id == "th_true_milk_110ml"
+    vision.mark_door_closed()
+    vision.request_final_inventory()
+    final = vision.poll_final_inventory()
+    assert final["shelf_1"].counts["th_true_milk_110ml"] == 1
+    # The backend finalizes confirmed movements. Its next read now contains the
+    # updated stock rather than the seed quantity of three in SHELVES.
+    stock["shelf_1"]["th_true_milk_110ml"] = 1
+    vision.mark_reconciled()
+    vision.end_session()
+    assert vision.start_session("customer-b") is False
+    vision.request_baseline()
+    assert vision.poll_baseline() is True
+    assert vision.state.baseline["shelf_1"].counts["th_true_milk_110ml"] == 1
+    assert len(reads) == 2
+    assert "BASELINE_INVENTORY_MATCH" in caplog.text
+    assert ledger.load_vision_state("customer-a").baseline["shelf_1"]["counts"]["th_true_milk_110ml"] == 2
+    assert ledger.load_vision_state("customer-b").baseline["shelf_1"]["counts"]["th_true_milk_110ml"] == 1
+
+
+@pytest.mark.parametrize("stock_quantity,accepted", [(0, True), (1, False)])
+def test_all_zero_baseline_requires_backend_zero_stock(tmp_path, stock_quantity, accepted):
+    counts = {sku: 0 for sku in SHELVES.expected_skus("shelf_1")}
+    backend_counts = {**counts, "th_true_milk_110ml": stock_quantity}
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", counts)],
+    }, active_shelves=("shelf_1",), shelves=SHELVES,
+       backend_inventory={"shelf_1": backend_counts})
+    vision.start_session("session-1")
+    vision.request_baseline()
+    assert vision.poll_baseline() is accepted
+    assert vision.state.baseline_valid is accepted
+    assert vision.state.baseline["shelf_1"].confidences == {}
+
+
+def test_backend_inventory_unavailable_blocks_baseline_and_can_retry(tmp_path):
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
+    }, active_shelves=("shelf_1",), backend_inventory={})
+    vision.start_session("session-1")
+    vision.request_baseline()
+    assert vision.poll_baseline() is False
+    assert not vision.state.baseline_valid
+    assert vision.state.baseline["shelf_1"].invalid_reason == "backend_inventory_unavailable"
+
+
+def test_seed_quantities_are_not_a_fallback_when_backend_is_missing(tmp_path):
+    counts = dict(SHELVES.shelves["shelf_1"].initial_quantities)
+    vision = ShelfVisionCoordinator(
+        worker=StubWorker({("baseline", "shelf_1"): [inventory("shelf_1", counts)]}),
+        ledger=EventLedger(tmp_path / "ledger.db"), shelves=SHELVES,
+        burst_frames=3, baseline_frames=3, final_frames=3, active_shelves=("shelf_1",),
+    )
+    vision.start_session("session-1")
+    vision.request_baseline()
+    assert vision.poll_baseline() is False
+    assert not vision.state.baseline_valid
+
+
+def test_baseline_waits_for_async_inventory_then_retries_on_failure(tmp_path):
+    future = Future()
+    provider = Mock(return_value=future)
+    vision = ShelfVisionCoordinator(
+        worker=StubWorker({("baseline", "shelf_1"): [inventory("shelf_1", {})]}),
+        ledger=EventLedger(tmp_path / "ledger.db"), shelves=SHELVES,
+        burst_frames=3, baseline_frames=3, final_frames=3,
+        active_shelves=("shelf_1",), inventory_provider=provider,
+    )
+    vision.start_session("session-1")
+    vision.request_baseline()
+    assert vision.poll_baseline() is None
+    assert vision.poll_baseline() is None
+    provider.assert_called_once()
+    assert vision.state.status == "baseline_pending"
+    future.set_exception(ConnectionError("backend unavailable"))
+    assert vision.poll_baseline() is False
+    assert vision.state.status == "baseline_invalid"
+
+
+def test_restart_reuses_dynamic_baseline_without_backend_read(tmp_path):
+    stock = {sku: 0 for sku in SHELVES.expected_skus("shelf_1")}
+    stock["th_true_milk_110ml"] = 1
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", stock)],
+    }, active_shelves=("shelf_1",), shelves=SHELVES,
+       backend_inventory={"shelf_1": stock})
+    capture_baseline(vision)
+    restarted = ShelfVisionCoordinator(
+        worker=StubWorker({}), ledger=EventLedger(tmp_path / "ledger.db"),
+        shelves=SHELVES, burst_frames=3, baseline_frames=3, final_frames=3,
+        active_shelves=("shelf_1",),
+        inventory_provider=Mock(side_effect=AssertionError("Recovery must retain baseline")),
+    )
+    assert restarted.start_session("session-1")
+    assert restarted.state.baseline["shelf_1"].counts == stock
+    assert restarted.request_baseline() is False
+    assert restarted.poll_baseline() is None
+    restarted._inventory_provider.assert_not_called()
 
 
 def test_shelf_1_pickup_uses_only_shelf_1_burst(tmp_path) -> None:

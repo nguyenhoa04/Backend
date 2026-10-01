@@ -136,6 +136,10 @@ def main() -> None:
             baseline_frames=settings.vision_baseline_frames,
             final_frames=settings.vision_final_frames,
             active_shelves=settings.active_shelves,
+            inventory_provider=lambda: backend.request_shelf_inventory({
+                shelf: shelf_configuration.expected_skus(shelf)
+                for shelf in settings.active_shelves
+            }),
         )
         final_reconciler = FinalInventoryReconciler(catalog, shelf_configuration)
     controller = SessionController(

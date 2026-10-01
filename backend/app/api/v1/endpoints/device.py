@@ -1,15 +1,40 @@
 from uuid import UUID
 
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, HTTPException, Query, status
 
 from app.api.deps import CurrentDeviceCabinetDep, DBSessionDep
 from app.schemas.common import ErrorEnvelopeResponse
-from app.schemas.cabinet import CabinetResponse
+from app.schemas.cabinet import CabinetResponse, DeviceInventoryResponse, DeviceInventoryItem
 from app.schemas.session import DeviceCurrentSessionResponse, PendingUnlockResponse
 from app.services.shopping_session_service import ShoppingSessionService
+from app.repositories.cabinet_inventory_repository import CabinetInventoryRepository
 
 
 router = APIRouter()
+
+
+@router.get(
+    "/inventory",
+    response_model=DeviceInventoryResponse,
+    summary="Get current stock for the authenticated cabinet",
+    responses={401: {"model": ErrorEnvelopeResponse}},
+)
+def get_device_inventory(
+    db: DBSessionDep,
+    device_cabinet: CurrentDeviceCabinetDep,
+    sku: list[str] | None = Query(default=None),
+) -> DeviceInventoryResponse:
+    if device_cabinet is None:
+        raise HTTPException(status_code=401, detail="Cabinet-bound device authentication required.")
+    requested = set(sku) if sku is not None else None
+    items = CabinetInventoryRepository(db).list_by_cabinet_id(device_cabinet.id)
+    return DeviceInventoryResponse(
+        cabinet_id=device_cabinet.id,
+        items=[
+            DeviceInventoryItem(sku=item.sku, quantity=item.quantity)
+            for item in items if requested is None or item.sku in requested
+        ],
+    )
 
 
 @router.get(

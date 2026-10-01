@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 from concurrent.futures import Future
 from dataclasses import dataclass, field, replace
+from typing import Callable
 from uuid import NAMESPACE_URL, uuid5
 
 from event_ledger import EventLedger
@@ -44,6 +45,7 @@ class ShelfVisionCoordinator:
         baseline_frames: int,
         final_frames: int,
         active_shelves: tuple[str, ...] | None = None,
+        inventory_provider: Callable[[], Future[dict[str, dict[str, int]] | None]] | None = None,
     ) -> None:
         self._worker = worker
         self._ledger = ledger
@@ -64,6 +66,8 @@ class ShelfVisionCoordinator:
         self._baseline_jobs: dict[str, Future[ShelfInventory]] = {}
         self._interaction_jobs: list[tuple[WeightEvent, Future[ShelfInventory]]] = []
         self._final_jobs: dict[str, Future[ShelfInventory]] = {}
+        self._inventory_provider = inventory_provider
+        self._baseline_inventory_future: Future | None = None
 
     @property
     def active_shelves(self) -> tuple[str, ...]:
@@ -113,6 +117,7 @@ class ShelfVisionCoordinator:
         self._baseline_jobs.clear()
         self._interaction_jobs.clear()
         self._final_jobs.clear()
+        self._baseline_inventory_future = None
 
     def request_baseline(self) -> bool:
         state = self._require_state()
@@ -133,9 +138,22 @@ class ShelfVisionCoordinator:
         state = self._require_state()
         if not self._baseline_jobs or not all(job.done() for job in self._baseline_jobs.values()):
             return None
+        # HTTP runs independently after vision capture and never on the model
+        # worker or UART polling thread. Each retry fetches a fresh stock view.
+        if self._baseline_inventory_future is None and self._inventory_provider is not None:
+            self._baseline_inventory_future = self._inventory_provider()
+        if self._baseline_inventory_future is not None and not self._baseline_inventory_future.done():
+            return None
+        backend_inventory = None
+        if self._baseline_inventory_future is not None:
+            try:
+                backend_inventory = self._baseline_inventory_future.result()
+            except Exception:
+                logger.exception("BASELINE_INVENTORY_UNAVAILABLE session=%s", state.session_id)
+        self._baseline_inventory_future = None
         inventories = self._collect_jobs(self._baseline_jobs)
         self._baseline_jobs = {}
-        self._validate_baseline_quantities(inventories)
+        self._validate_baseline_inventory(inventories, backend_inventory)
         valid = self._valid_inventory_set(inventories)
         state.baseline = inventories
         state.current = dict(inventories)
@@ -143,25 +161,41 @@ class ShelfVisionCoordinator:
         self._persist()
         return valid
 
-    def _validate_baseline_quantities(self, inventories: dict[str, ShelfInventory]) -> None:
-        """A successful inference is not proof of the configured starting stock."""
+    def _validate_baseline_inventory(
+        self, inventories: dict[str, ShelfInventory], backend_inventory: dict | None,
+    ) -> None:
+        """Validate current camera stock against a fresh backend stock snapshot."""
         for shelf_id, inventory in inventories.items():
-            expected = self._shelves.shelves[shelf_id].initial_quantities
-            if not expected or not inventory.valid:
+            expected = backend_inventory.get(shelf_id) if backend_inventory is not None else None
+            if expected is None:
+                logger.warning(
+                    "BASELINE_INVENTORY_UNAVAILABLE session=%s shelf=%s",
+                    self._require_state().session_id, shelf_id,
+                )
+                inventories[shelf_id] = replace(
+                    inventory, valid=False, invalid_reason="backend_inventory_unavailable"
+                )
+                continue
+            if not inventory.valid:
                 continue
             skus = set(expected) | set(inventory.counts)
             detected_counts = {sku: inventory.counts.get(sku, 0) for sku in sorted(skus)}
             expected_counts = {sku: expected.get(sku, 0) for sku in sorted(skus)}
             if detected_counts != expected_counts:
                 logger.warning(
-                    "BASELINE_QUANTITY_MISMATCH session=%s shelf=%s detected=%s expected=%s",
+                    "BASELINE_INVENTORY_MISMATCH session=%s shelf=%s detected=%s backend=%s",
                     self._require_state().session_id,
                     shelf_id,
                     detected_counts,
                     expected_counts,
                 )
                 inventories[shelf_id] = replace(
-                    inventory, valid=False, invalid_reason="baseline_quantity_mismatch"
+                    inventory, valid=False, invalid_reason="baseline_inventory_mismatch"
+                )
+            else:
+                logger.info(
+                    "BASELINE_INVENTORY_MATCH session=%s shelf=%s detected=%s backend=%s",
+                    self._require_state().session_id, shelf_id, detected_counts, expected_counts,
                 )
 
     def submit_weight_event(self, event: WeightEvent) -> None:

@@ -36,3 +36,13 @@ class CabinetDeviceCredentialsResponse(BaseModel):
     cabinet_code: str
     device_code: str
     device_api_key: str
+
+
+class DeviceInventoryItem(BaseModel):
+    sku: str
+    quantity: int = Field(ge=0)
+
+
+class DeviceInventoryResponse(BaseModel):
+    cabinet_id: UUID
+    items: list[DeviceInventoryItem]

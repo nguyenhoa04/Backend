@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import logging
 import time
+import threading
+from concurrent.futures import Future
+from urllib.parse import urlencode
 from typing import Any
 from uuid import uuid4
 
@@ -92,6 +95,42 @@ class BackendClient:
             qr_token=None,
             status=data["status"],
         )
+
+    def request_shelf_inventory(
+        self, shelf_skus: dict[str, tuple[str, ...]],
+    ) -> Future[dict[str, dict[str, int]] | None]:
+        """Fetch current stock asynchronously, scoped to the active shelf SKUs."""
+        future: Future = Future()
+        def fetch() -> None:
+            try:
+                future.set_result(self.get_shelf_inventory(shelf_skus))
+            except Exception as exc:
+                future.set_exception(exc)
+        threading.Thread(target=fetch, name="baseline-backend-inventory", daemon=True).start()
+        return future
+
+    def get_shelf_inventory(self, shelf_skus: dict[str, tuple[str, ...]]) -> dict | None:
+        requested_skus = {sku for skus in shelf_skus.values() for sku in skus}
+        query = urlencode([("sku", sku) for sku in sorted(requested_skus)])
+        data = self._request("GET", f"/device/inventory?{query}")
+        if not data or not isinstance(data.get("items"), list):
+            return None
+        quantities = {}
+        for item in data["items"]:
+            if not isinstance(item, dict):
+                return None
+            sku, quantity = item.get("sku"), item.get("quantity")
+            if (
+                not isinstance(sku, str) or sku in quantities
+                or type(quantity) is not int or quantity < 0
+            ):
+                return None
+            quantities[sku] = quantity
+        # A missing SKU is an unknown inventory, never an inferred zero stock.
+        if not requested_skus.issubset(quantities):
+            logger.warning("Backend inventory missing configured SKUs: %s", sorted(requested_skus - quantities.keys()))
+            return None
+        return {shelf: {sku: quantities[sku] for sku in skus} for shelf, skus in shelf_skus.items()}
 
     def resolve_cabinet_id(self) -> str | None:
         if self._resolved_cabinet_id:

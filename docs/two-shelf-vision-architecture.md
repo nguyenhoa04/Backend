@@ -26,10 +26,13 @@ this state in the edge `EventLedger` SQLite database.
 ## Session sequence
 
 1. The gateway receives an authorized session but does not unlock immediately.
-2. Both shelf load cells must report stable readings.
-3. Baseline jobs run for both cameras. Invalid, incomplete, unstable, or
+2. Active shelf load cells must report stable readings.
+3. Baseline jobs run for active cameras. Invalid, incomplete, unstable, or
    unexpectedly mapped inventory blocks unlock and is retried.
-4. A valid baseline is persisted, then `UNLOCK` is sent.
+4. The gateway asynchronously reads current cabinet stock from the authenticated
+   `GET /api/v1/device/inventory?sku=...` endpoint for active shelf SKUs. Only a
+   matching camera/backend inventory is persisted as a valid session baseline,
+   then `UNLOCK` is sent.
 5. During shopping the cameras only capture their latest frames. A stable
    `WeightEvent` selects its own shelf camera and queues a short inference
    burst. Negative deltas become pickup candidates; positive deltas become
@@ -46,18 +49,28 @@ this state in the edge `EventLedger` SQLite database.
    durable outbox. The backend resolves SKU metadata and price, updates its
    persistent `SessionCart`, and broadcasts the existing WebSocket cart update.
 
-When an active shelf has configured `initial_quantities`, baseline counts must
-match that starting inventory exactly. Missing SKU counts are treated as zero;
-unexpected positive counts also fail the check. A mismatch logs detected and
-expected quantities, persists `baseline_invalid`, and keeps unlock blocked while
-capture retries. This quantity check applies only to baseline capture:
-interaction bursts and final inventories can reflect changed or empty shelves.
+`initial_quantities` is seed/refill/reference data, not a session unlock condition.
+Every new session captures the present physical stock and fetches fresh backend
+quantities. The existing shelf/SKU mapping selects the backend SKUs to compare.
+`BASELINE_INVENTORY_MATCH` logs agreement; `BASELINE_INVENTORY_MISMATCH` logs
+detected and backend counts, persists `baseline_invalid`, and keeps unlock
+blocked while capture and backend reads retry. Backend failure or missing SKU
+rows also blocks unlock and logs `BASELINE_INVENTORY_UNAVAILABLE`. Explicit
+backend zero stock permits zero detections; a missing backend row never implies
+zero. This comparison applies only to baseline capture, so interaction and final
+inventories can reflect changed or empty shelves.
+
+Order finalization continues to decrement cabinet stock and record inventory
+movements transactionally and idempotently. For example, customer A's confirmed
+TH pickup changes backend stock from two to one; customer B captures one and
+matches that new backend quantity. Payment and checkout behavior are unchanged.
 
 ## Recovery
 
 The edge ledger stores baseline/current/final vision state and every fusion
 result. On restart, the active backend session is recovered, vision state is
-reloaded, TempCart is rebuilt from confirmed ledger events, and any confirmed
+reloaded without replacing or rechecking an accepted baseline against stock
+that may have since changed. TempCart is rebuilt from confirmed ledger events, and any confirmed
 events not yet owned by the HTTP outbox are queued again. Resolved reconciliation
 events link back to their earlier unresolved evidence so they no longer keep the
 cart in review-required state.
