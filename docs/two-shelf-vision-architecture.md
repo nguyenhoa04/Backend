@@ -57,6 +57,19 @@ cart in review-required state.
 
 ## Hardware setup
 
+`ACTIVE_SHELVES` defaults to `shelf_1,shelf_2`. Set `ACTIVE_SHELVES=shelf_1`
+for end-to-end testing with only the CSI camera and its load cell installed.
+Only active cameras are constructed; baseline and final jobs, load-cell stability
+gates, and inventory reconciliation cover only active shelves. Inactive weight
+readings are ignored. The full product calibration and expected-shelf mapping
+remain available to sensor fusion, including wrong-shelf detection.
+
+A valid baseline is still mandatory before unlock. Empty, duplicate, or unknown
+active shelf IDs fail configuration validation. Restore `shelf_1,shelf_2` to
+enable both shelves without code changes. Change this setting between sessions:
+recovery refuses a different active shelf set from a persisted valid baseline
+so existing session/cart evidence cannot be silently dropped.
+
 Picamera2 is normally installed from Raspberry Pi OS packages:
 
 ```bash

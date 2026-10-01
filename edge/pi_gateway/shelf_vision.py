@@ -43,10 +43,20 @@ class ShelfVisionCoordinator:
         burst_frames: int,
         baseline_frames: int,
         final_frames: int,
+        active_shelves: tuple[str, ...] | None = None,
     ) -> None:
         self._worker = worker
         self._ledger = ledger
         self._shelves = shelves
+        self._active_shelves = (
+            tuple(shelves.shelves) if active_shelves is None else active_shelves
+        )
+        if (
+            not self._active_shelves
+            or len(set(self._active_shelves)) != len(self._active_shelves)
+            or not set(self._active_shelves).issubset(shelves.shelves)
+        ):
+            raise ValueError("Active shelves must be unique configured shelf IDs")
         self._burst_frames = max(2, burst_frames)
         self._baseline_frames = max(2, baseline_frames)
         self._final_frames = max(2, final_frames)
@@ -54,6 +64,10 @@ class ShelfVisionCoordinator:
         self._baseline_jobs: dict[str, Future[ShelfInventory]] = {}
         self._interaction_jobs: list[tuple[WeightEvent, Future[ShelfInventory]]] = []
         self._final_jobs: dict[str, Future[ShelfInventory]] = {}
+
+    @property
+    def active_shelves(self) -> tuple[str, ...]:
+        return self._active_shelves
 
     @property
     def state(self) -> ShelfVisionState | None:
@@ -75,6 +89,17 @@ class ShelfVisionCoordinator:
             final=self._decode_inventory_map(persisted.final or {}),
             status=persisted.status,
         )
+        if self._state.baseline_valid and set(self._state.baseline) != set(self._active_shelves):
+            # Never silently discard a shelf's session evidence or capture a
+            # replacement baseline after shopping has already begun.
+            raise RuntimeError(
+                "ACTIVE_SHELVES differs from the persisted session baseline; "
+                "restore the session's shelf configuration before recovery"
+            )
+        if self._state.status == "final_pending":
+            # Futures cannot survive a process restart. Requeue final capture
+            # once the configured load cells are stable again.
+            self._state.status = "door_closed"
         logger.info(
             "VISION_STATE_RECOVERED session=%s status=%s shelves=%s",
             session_id,
@@ -100,7 +125,7 @@ class ShelfVisionCoordinator:
                 purpose="baseline",
                 frame_count=self._baseline_frames,
             )
-            for shelf_id in self._shelves.shelves
+            for shelf_id in self._active_shelves
         }
         return True
 
@@ -119,7 +144,7 @@ class ShelfVisionCoordinator:
 
     def submit_weight_event(self, event: WeightEvent) -> None:
         state = self._require_state()
-        if not state.baseline_valid:
+        if not state.baseline_valid or event.shelf_id not in self._active_shelves:
             return
         self._interaction_jobs.append(
             (
@@ -179,7 +204,7 @@ class ShelfVisionCoordinator:
                 purpose="final",
                 frame_count=self._final_frames,
             )
-            for shelf_id in self._shelves.shelves
+            for shelf_id in self._active_shelves
         }
         return True
 
@@ -265,7 +290,7 @@ class ShelfVisionCoordinator:
         *,
         enforce_shelf_mapping: bool = True,
     ) -> bool:
-        if set(inventories) != set(self._shelves.shelves):
+        if set(inventories) != set(self._active_shelves):
             return False
         for shelf_id, inventory in inventories.items():
             if not inventory.valid:

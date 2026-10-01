@@ -2,10 +2,15 @@ from __future__ import annotations
 
 import threading
 import time
+import importlib.util
 from collections import deque
 from concurrent.futures import Future
+from pathlib import Path
 from types import SimpleNamespace
 
+import pytest
+
+from config import load_settings
 from camera_pipeline import CapturedFrame
 from edge_event_processor import EdgeEventProcessor
 from event_ledger import EventLedger
@@ -28,6 +33,7 @@ from session_controller import SessionController
 from shelf_config import load_default_shelf_configuration
 from shelf_vision import ShelfVisionCoordinator, ShelfVisionState
 from temp_cart import TempCart, TempCartReducer
+from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 
 
 SHELVES = load_default_shelf_configuration()
@@ -62,7 +68,7 @@ class StubWorker:
         return future
 
 
-def coordinator(tmp_path, responses) -> ShelfVisionCoordinator:
+def coordinator(tmp_path, responses, *, active_shelves=None) -> ShelfVisionCoordinator:
     return ShelfVisionCoordinator(
         worker=StubWorker(responses),
         ledger=EventLedger(tmp_path / "ledger.db"),
@@ -70,6 +76,7 @@ def coordinator(tmp_path, responses) -> ShelfVisionCoordinator:
         burst_frames=3,
         baseline_frames=3,
         final_frames=3,
+        active_shelves=active_shelves,
     )
 
 
@@ -474,3 +481,168 @@ def time_to_datetime():
     from datetime import datetime, timezone
 
     return datetime.now(timezone.utc)
+
+
+@pytest.mark.parametrize(
+    "configured,expected",
+    [(None, ("shelf_1", "shelf_2")), ("shelf_1", ("shelf_1",)),
+     (" shelf_1 , shelf_2 ", ("shelf_1", "shelf_2")), ("shelf_2", ("shelf_2",))],
+)
+def test_active_shelves_configuration(monkeypatch, tmp_path, configured, expected):
+    monkeypatch.delenv("ACTIVE_SHELVES", raising=False)
+    if configured is not None:
+        monkeypatch.setenv("ACTIVE_SHELVES", configured)
+    assert load_settings(str(tmp_path / "absent.env")).active_shelves == expected
+
+
+@pytest.mark.parametrize("configured", ["", "shelf_3", "shelf_1,shelf_1", "shelf_1,", ","])
+def test_invalid_active_shelves_fail_closed(monkeypatch, tmp_path, configured):
+    monkeypatch.setenv("ACTIVE_SHELVES", configured)
+    with pytest.raises(ValueError, match="ACTIVE_SHELVES"):
+        load_settings(str(tmp_path / "absent.env"))
+
+
+def test_single_shelf_does_not_construct_inactive_camera(monkeypatch, tmp_path):
+    # Both backend and gateway have an app module; load the gateway entrypoint
+    # explicitly so the repository-wide test suite cannot select backend.app.
+    spec = importlib.util.spec_from_file_location(
+        "gateway_app", Path(__file__).resolve().parents[1] / "app.py"
+    )
+    gateway_app = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(gateway_app)
+    monkeypatch.setenv("ACTIVE_SHELVES", "shelf_1")
+    settings = load_settings(str(tmp_path / "absent.env"))
+    created = []
+    monkeypatch.setattr(
+        gateway_app, "Picamera2FrameSource",
+        lambda camera_id, *, shelf_id: created.append((camera_id, shelf_id)) or object(),
+    )
+    def forbidden_usb(*args, **kwargs):
+        pytest.fail("Inactive USB camera must not be constructed")
+    monkeypatch.setattr(gateway_app, "UsbCameraFrameSource", forbidden_usb)
+    manager = gateway_app.build_camera_manager(settings)
+    assert manager.shelf_ids == ("shelf_1",)
+    assert created == [(0, "shelf_1")]
+
+
+@pytest.mark.parametrize("final_valid", [True, False])
+def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch, tmp_path, final_valid):
+    monkeypatch.setenv("ACTIVE_SHELVES", "shelf_1")
+    settings = load_settings(str(tmp_path / "absent.env"))
+    responses = {
+        ("baseline", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
+        ("interaction", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 2})],
+        ("final", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 2}, valid=final_valid)],
+    }
+    vision = coordinator(tmp_path, responses, active_shelves=settings.active_shelves)
+    ledger = EventLedger(tmp_path / "ledger.db")
+    delivered = []
+    processor = EdgeEventProcessor(
+        fusion=fusion(), ledger=ledger, reducer=TempCartReducer(CATALOG),
+        on_confirmed=lambda session_id, result: delivered.append(result) or True,
+    )
+    detector = WeightEventDetector(WeightEventDetectorConfig(
+        stable_window_size=2, settling_time_ms=0, cooldown_ms=0,
+    ))
+    commands, events, finalizations = [], [], []
+    backend = SimpleNamespace(
+        send_device_event=lambda **kwargs: events.append(kwargs) or True,
+        send_hardware_status=lambda *args: True,
+        send_weight_telemetry=lambda *args: True,
+        send_temp_cart_snapshot=lambda **kwargs: True,
+        finalize_cart=lambda **kwargs: finalizations.append(kwargs) or {"ok": True},
+    )
+    controller = SessionController(
+        settings=settings,
+        bridge=SimpleNamespace(send_command=lambda command: commands.append(command) or True),
+        backend=backend, catalog=CATALOG, edge_event_processor=processor,
+        weight_event_detector=detector, shelf_vision=vision,
+        final_reconciler=FinalInventoryReconciler(CATALOG, SHELVES),
+    )
+    controller._start_session_from_pending(SessionContext(
+        "session-1", "S1", "cabinet-1", "CAB-1", None, "authorized",
+    ))
+    assert commands == []
+    assert controller.request_unlock() is False
+    now = time.monotonic()
+    controller._handle_weight(500, timestamp_monotonic=now)
+    controller._handle_weight(500, timestamp_monotonic=now + 0.1)
+    controller._advance_vision_workflow()
+    assert commands == ["UNLOCK"]
+    assert not detector.is_stable("shelf_2")
+    controller._handle_weight(345, shelf_id="shelf_2")
+    assert "shelf_2" not in controller._latest_shelf_weights
+    vision.submit_weight_event(event("shelf_2", -345))
+    assert not vision.has_pending_interactions
+    for ordinal in range(3):
+        controller._handle_weight(452, timestamp_monotonic=now + 0.2 + ordinal * 0.1)
+    controller._advance_vision_workflow()
+    assert processor.cart.quantity_of("pocky_strawberry_38g") == 1
+    assert len(delivered) == 1
+    restored = coordinator(tmp_path, {}, active_shelves=("shelf_1",))
+    assert restored.start_session("session-1")
+    assert set(restored.state.baseline) == {"shelf_1"}
+    rebuilt = EdgeEventProcessor(fusion=fusion(), ledger=ledger, reducer=TempCartReducer(CATALOG))
+    assert rebuilt.start_session("session-1").total_quantity == 1
+    controller._handle_door("closed")
+    assert not any(item["event_type"] == "door_closed" for item in events)
+    controller._advance_vision_workflow()
+    controller._advance_vision_workflow()
+    assert vision.state.status == "reconciled"
+    assert set(vision.state.final) == {"shelf_1"}
+    controller._maybe_finalize_session(force=True)
+    if not final_valid:
+        assert finalizations == []
+        assert controller.hardware_status.sync_state == "review_required"
+        assert controller.session is not None
+        return
+    assert finalizations[0]["payload"]["items"] == [
+        {"sku": "pocky_strawberry_38g", "quantity": 1}
+    ]
+    assert controller.session is None
+
+
+def test_single_shelf_invalid_baseline_still_blocks_unlock(tmp_path):
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", {}, valid=False)],
+    }, active_shelves=("shelf_1",))
+    vision.start_session("session-1")
+    vision.request_baseline()
+    assert vision.poll_baseline() is False
+    assert not vision.state.baseline_valid
+    controller = SessionController.__new__(SessionController)
+    controller._shelf_vision = vision
+    controller._sessions = SessionContextStore()
+    controller._sessions.start(SessionContext(
+        "session-1", "S1", "cabinet-1", "CAB-1", None, "authorized",
+    ))
+    controller._bridge = SimpleNamespace(
+        send_command=lambda command: pytest.fail("Invalid baseline must block unlock")
+    )
+    assert controller.request_unlock() is False
+
+
+def test_recovery_rejects_changed_active_shelves(tmp_path):
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
+    }, active_shelves=("shelf_1",))
+    capture_baseline(vision)
+    with pytest.raises(RuntimeError, match="ACTIVE_SHELVES differs"):
+        coordinator(tmp_path, {}).start_session("session-1")
+
+
+def test_single_shelf_restart_requeues_pending_final_inventory(tmp_path):
+    vision = coordinator(tmp_path, {
+        ("baseline", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
+        ("final", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
+    }, active_shelves=("shelf_1",))
+    capture_baseline(vision)
+    vision.mark_door_closed()
+    vision.request_final_inventory()
+    restored = coordinator(tmp_path, {
+        ("final", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
+    }, active_shelves=("shelf_1",))
+    assert restored.start_session("session-1")
+    assert restored.state.status == "door_closed"
+    assert restored.request_final_inventory()
+    assert set(restored.poll_final_inventory()) == {"shelf_1"}

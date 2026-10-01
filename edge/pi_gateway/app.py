@@ -29,6 +29,26 @@ from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 logger = logging.getLogger(__name__)
 
 
+def build_camera_manager(settings) -> ShelfCameraManager:
+    sources = {}
+    for shelf_id in settings.active_shelves:
+        if shelf_id == "shelf_1":
+            if settings.shelf_1_camera_type.lower() not in {"picamera2", "pi", "csi"}:
+                raise RuntimeError("SHELF_1_CAMERA_TYPE must be picamera2")
+            sources[shelf_id] = Picamera2FrameSource(
+                settings.shelf_1_camera_id, shelf_id=shelf_id
+            )
+        elif shelf_id == "shelf_2":
+            if settings.shelf_2_camera_type.lower() not in {"usb", "opencv", "v4l2"}:
+                raise RuntimeError("SHELF_2_CAMERA_TYPE must be usb")
+            sources[shelf_id] = UsbCameraFrameSource(
+                settings.shelf_2_camera_source, shelf_id=shelf_id
+            )
+        else:
+            raise ValueError(f"No camera mapping for active shelf: {shelf_id}")
+    return ShelfCameraManager(sources)
+
+
 def main() -> None:
     settings = load_settings()
     setup_logging(settings.log_level)
@@ -46,6 +66,9 @@ def main() -> None:
         else load_default_shelf_configuration()
     )
     catalog = load_default_catalog(shelf_configuration)
+    if not set(settings.active_shelves).issubset(shelf_configuration.shelves):
+        raise ValueError("ACTIVE_SHELVES contains a shelf missing from SHELF_CONFIG_PATH")
+    logger.info("Active shelves: %s", ",".join(settings.active_shelves))
     vision_candidates = VisionCandidateStore()
     edge_processor: EdgeEventProcessor | None = None
     weight_event_detector: WeightEventDetector | None = None
@@ -95,20 +118,7 @@ def main() -> None:
 
         if ledger is None or edge_processor is None:
             raise RuntimeError("Two-shelf vision requires SENSOR_FUSION_ENABLED=true")
-        if settings.shelf_1_camera_type.lower() not in {"picamera2", "pi", "csi"}:
-            raise RuntimeError("SHELF_1_CAMERA_TYPE must be picamera2")
-        if settings.shelf_2_camera_type.lower() not in {"usb", "opencv", "v4l2"}:
-            raise RuntimeError("SHELF_2_CAMERA_TYPE must be usb")
-        camera_manager = ShelfCameraManager(
-            {
-                "shelf_1": Picamera2FrameSource(
-                    settings.shelf_1_camera_id, shelf_id="shelf_1"
-                ),
-                "shelf_2": UsbCameraFrameSource(
-                    settings.shelf_2_camera_source, shelf_id="shelf_2"
-                ),
-            }
-        )
+        camera_manager = build_camera_manager(settings)
         inference_worker = InferenceWorker(
             cameras=camera_manager,
             catalog=catalog,
@@ -125,6 +135,7 @@ def main() -> None:
             burst_frames=settings.vision_burst_frames,
             baseline_frames=settings.vision_baseline_frames,
             final_frames=settings.vision_final_frames,
+            active_shelves=settings.active_shelves,
         )
         final_reconciler = FinalInventoryReconciler(catalog, shelf_configuration)
     controller = SessionController(

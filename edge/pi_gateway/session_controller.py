@@ -179,7 +179,7 @@ class SessionController:
         if shelf_vision is not None:
             state = shelf_vision.state
             if state is None or not state.baseline_valid:
-                logger.warning("Unlock blocked until a valid two-shelf baseline exists")
+                logger.warning("Unlock blocked until a valid active-shelf baseline exists")
                 return False
         return self._bridge.send_command("UNLOCK")
 
@@ -323,6 +323,10 @@ class SessionController:
         if message.kind == "weight":
             shelf_id = message.payload.get("shelf_id")
             normalized_shelf = normalize_shelf_id(shelf_id or self._settings.primary_shelf_id)
+            if normalized_shelf not in getattr(
+                self._settings, "active_shelves", ("shelf_1", "shelf_2")
+            ):
+                return
             now = time.monotonic()
             self._last_weight_sample_monotonic = now
             if not hasattr(self, "_last_shelf_sample_monotonic"):
@@ -376,6 +380,8 @@ class SessionController:
         timestamp_monotonic: float | None = None,
     ) -> None:
         if weight_g is None:
+            return
+        if shelf_id not in getattr(self._settings, "active_shelves", ("shelf_1", "shelf_2")):
             return
 
         if not hasattr(self, "_latest_shelf_weights"):
@@ -548,7 +554,7 @@ class SessionController:
             state = shelf_vision.state
             if state is None or state.status != "reconciled":
                 self._hardware.sync_state = "final_vision_pending"
-                self._hardware.sync_message = "waiting for stable two-shelf final reconciliation"
+                self._hardware.sync_message = "waiting for stable active-shelf final reconciliation"
                 return
             if getattr(self, "_door_closed_event_sent_for", None) != current.session_id:
                 self._hardware.sync_state = "final_vision_pending"
@@ -710,10 +716,12 @@ class SessionController:
 
     def _shelf_vision_shelf_ids(self) -> tuple[str, ...]:
         shelf_vision = getattr(self, "_shelf_vision", None)
+        if shelf_vision is not None and hasattr(shelf_vision, "active_shelves"):
+            return shelf_vision.active_shelves
         state = shelf_vision.state if shelf_vision else None
         if state and state.baseline:
             return tuple(state.baseline)
-        return tuple(getattr(self._settings, "vision_shelf_ids", ("shelf_1", "shelf_2")))
+        return tuple(getattr(self._settings, "active_shelves", ("shelf_1", "shelf_2")))
 
     def _advance_vision_workflow(self) -> None:
         vision = getattr(self, "_shelf_vision", None)
@@ -732,7 +740,7 @@ class SessionController:
                 self._send_unlock(session, {**payload, "baseline": "captured"})
             elif baseline_result is False:
                 self._hardware.sync_state = "baseline_invalid"
-                self._hardware.sync_message = "unlock blocked: invalid two-shelf baseline"
+                self._hardware.sync_message = "unlock blocked: invalid active-shelf baseline"
                 self._baseline_retry_at = now + 1.0
 
         if self._edge_event_processor is not None:
@@ -822,7 +830,7 @@ class SessionController:
         if detector is not None:
             # Preserve only plateaus that the detector had already proven
             # stable. A single cached UART reading must never satisfy the
-            # before-unlock two-shelf stability gate.
+            # before-unlock active-shelf stability gate.
             stable_weights: dict[str, float] = {}
             for shelf_id in getattr(self, "_latest_shelf_weights", {}):
                 if detector.is_stable(shelf_id):

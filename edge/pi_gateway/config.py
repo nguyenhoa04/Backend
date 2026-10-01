@@ -79,6 +79,7 @@ class Settings:
     vision_final_frames: int = 3
     vision_frame_timeout_seconds: float = 1.0
     vision_shelf_ids: tuple[str, ...] = ("shelf_1", "shelf_2")
+    active_shelves: tuple[str, ...] = ("shelf_1", "shelf_2")
 
 
 def load_settings(env_path: str | None = None) -> Settings:
@@ -155,9 +156,24 @@ def load_settings(env_path: str | None = None) -> Settings:
         vision_baseline_frames=_get_int("VISION_BASELINE_FRAMES", 3),
         vision_final_frames=_get_int("VISION_FINAL_FRAMES", 3),
         vision_frame_timeout_seconds=_get_float("VISION_FRAME_TIMEOUT_SECONDS", 1.0),
+        active_shelves=_get_active_shelves(),
         default_confidence=_get_float("DEFAULT_CONFIDENCE", 0.90),
         log_level=_get_str("LOG_LEVEL", "INFO"),
     )
+
+
+def _get_active_shelves() -> tuple[str, ...]:
+    shelves = tuple(
+        part.strip().lower()
+        for part in os.getenv("ACTIVE_SHELVES", "shelf_1,shelf_2").split(",")
+    )
+    if (
+        not shelves
+        or any(shelf not in {"shelf_1", "shelf_2"} for shelf in shelves)
+        or len(set(shelves)) != len(shelves)
+    ):
+        raise ValueError("ACTIVE_SHELVES must contain unique shelf_1 and/or shelf_2 IDs")
+    return shelves
 
 
 def _get_str(name: str, default: str) -> str:
