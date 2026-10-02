@@ -26,7 +26,7 @@ PRODUCT_CATALOG = {
         "ai_class": "pepsi",
         "name": "Pepsi lon 330ml",
         "unit_price": 12_000,
-        "unit_weight_grams": 345.0,
+        "unit_weight_grams": 335.0,
         "tolerance_grams": 15.0,
     },
     "pocky_strawberry_38g": {
