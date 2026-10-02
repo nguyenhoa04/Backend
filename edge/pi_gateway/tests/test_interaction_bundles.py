@@ -78,6 +78,7 @@ class Harness:
             worker=self.worker, ledger=self.ledger, shelves=self.shelves, fusion=self.fusion,
             burst_frames=1, baseline_frames=3, final_frames=3,
             active_shelves=tuple(baseline), retry_enabled=True, retry_frames=2,
+            cart_quantity_provider=lambda sku: self.processor.cart.quantity_of(sku),
         )
         assert self.vision.start_session("session-1")
         self.event_index = 0
@@ -178,7 +179,7 @@ def test_adaptive_retry_only_for_ambiguous_first_frame_then_succeeds(tmp_path, f
 
 @pytest.mark.parametrize("counts,delta,confidence,reason", [
     ({MILO: 4, PEPSI: 2}, -525, None, "no_usable_count_changes"),
-    ({MILO: 3, PEPSI: 1}, -900, None, "aggregate_weight_mismatch"),
+    ({MILO: 3, PEPSI: 1}, -2000, None, "aggregate_weight_mismatch"),
     ({MILO: 3, PEPSI: 3}, -190, None, "mixed_direction_bundle"),
     ({MILO: 3, PEPSI: 1}, -525, {MILO: .95, PEPSI: .5}, "vision_confidence_below_threshold"),
 ])
@@ -429,7 +430,11 @@ def test_two_shelf_multi_sku_jobs_still_load_exactly_one_serial_model():
     assert worker.processed_shelves == ["shelf_1", "shelf_2"]
 
 
-def test_controller_forces_one_complete_bundle_snapshot_before_door_close(tmp_path):
+@pytest.mark.parametrize("delta,items,retry_needed", [
+    (-525, {MILO: 1, PEPSI: 1}, False),
+    (-715, {MILO: 2, PEPSI: 1}, True),
+])
+def test_controller_forces_one_complete_bundle_snapshot_before_door_close(tmp_path, delta, items, retry_needed):
     snapshots, products, wakes = [], [], []
     h = Harness(tmp_path, sender=lambda session, result: products.append(result) or True)
     settings = replace(load_settings(str(tmp_path / "absent.env")), active_shelves=("shelf_2",))
@@ -446,13 +451,18 @@ def test_controller_forces_one_complete_bundle_snapshot_before_door_close(tmp_pa
     controller._pending_baseline_unlock = None
     controller._edge_event_processor = h.processor
     controller._shelf_vision = h.vision
-    weight = h.submit(-525)
+    weight = h.submit(delta)
     h.worker.jobs[-1][3].set_result(inventory("shelf_2", {MILO: 3, PEPSI: 1}, sequences=(2,)))
     controller._advance_vision_workflow()
+    if retry_needed:
+        assert not products and not snapshots and not wakes
+        assert h.worker.jobs[-1][1:3] == ("interaction_retry", 2)
+        h.worker.jobs[-1][3].set_result(inventory("shelf_2", {MILO: 3, PEPSI: 1}, sequences=(3, 4)))
+        controller._advance_vision_workflow()
     assert len(products) == 2
     assert len(snapshots) == len(wakes) == 1
-    assert snapshots[0]["total_quantity"] == 2
-    assert {item["sku"]: item["quantity"] for item in snapshots[0]["items"]} == {MILO: 1, PEPSI: 1}
+    assert snapshots[0]["total_quantity"] == sum(items.values())
+    assert {item["sku"]: item["quantity"] for item in snapshots[0]["items"]} == items
     assert controller.session.door_closed_at is None
     h.vision.submit_weight_event(weight)
     controller._advance_vision_workflow()

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from uuid import NAMESPACE_URL, uuid5
 
@@ -163,6 +164,123 @@ class SensorFusionEngine:
         )
         return BundleAssessment(items, expected, tolerance, confidence, None if matched else "aggregate_weight_mismatch")
 
+    def recover_bundle_quantity(
+        self, vision: VisionCandidate, weight: WeightEvent,
+        *, cart_quantity: Callable[[str], int] | None = None,
+    ) -> VisionCandidate:
+        """Complete retried visual lower bounds, never select a nearest mass.
+
+        The same-SKU search runs first, but a solution is not accepted until
+        competing shelf bundles have also been ruled out. No camera/model work
+        or cart mutation happens here. A missing return-cart provider fails shut.
+        """
+        assessment = self.assess_bundle(vision, weight)
+        if not vision.evidence.get("retried") or assessment.reason != "aggregate_weight_mismatch":
+            return vision
+        observed = assessment.items
+        allowed = set(self.shelves.expected_skus(weight.shelf_id))
+        if not observed or not set(observed).issubset(allowed):
+            return vision
+        previous = vision.evidence.get("previous_counts") or {}
+        limits: dict[str, int] = {}
+        weights: dict[str, tuple[float, float]] = {}
+        maximum = self.config.max_interaction_bundle_items
+        for sku in sorted(allowed):
+            available = previous.get(sku, 0) if vision.action == EventAction.PICKUP else (
+                cart_quantity(sku) if cart_quantity is not None else 0
+            )
+            if type(available) is not int or available < 0:
+                return vision
+            product = self.catalog.get_by_sku(sku)
+            if product is None or self.shelves.shelf_for_sku(sku) != weight.shelf_id:
+                # Unknown available stock could be a competing completion;
+                # uniqueness cannot be established by silently excluding it.
+                if available or sku in observed:
+                    return vision
+                continue
+            expected = product.calibration_mean_g or product.unit_weight_grams
+            tolerance = self._weight_tolerance(product)
+            if not math.isfinite(expected) or expected <= 0 or not math.isfinite(tolerance) or tolerance < 0:
+                return vision
+            limits[sku] = min(available, maximum)
+            weights[sku] = (expected, tolerance)
+
+        solutions: list[tuple[dict[str, int], float, float]] = []
+
+        def consider(items: dict[str, int], expected: float, tolerance: float) -> None:
+            if abs(abs(weight.delta_weight_g) - expected) <= tolerance and not any(
+                existing == items for existing, _, _ in solutions
+            ):
+                solutions.append((dict(items), expected, tolerance))
+
+        feasible = all(limits.get(sku, 0) >= qty for sku, qty in observed.items())
+        if feasible and len(observed) == 1:
+            sku, lower = next(iter(observed.items()))
+            expected, tolerance = weights[sku]
+            for quantity in range(lower, limits[sku] + 1):
+                consider({sku: quantity}, expected * quantity, tolerance * quantity)
+                if len(solutions) >= 2:
+                    break
+
+        # Bound CPU work as well as physical units for unusually large catalogs
+        # or limits. An exhausted search cannot establish uniqueness.
+        nodes = 0
+        exhausted = False
+        skus = sorted(limits, key=lambda sku: (sku not in observed, sku))
+        lower_remaining = [sum(observed.get(sku, 0) for sku in skus[index:]) for index in range(len(skus) + 1)]
+
+        def search(index: int, remaining: int, items: dict[str, int], expected: float, tolerance: float) -> None:
+            nonlocal nodes, exhausted
+            if len(solutions) >= 2 or exhausted or remaining < lower_remaining[index]:
+                return
+            nodes += 1
+            if nodes > 10_000:
+                exhausted = True
+                return
+            if index == len(skus):
+                consider(items, expected, tolerance)
+                return
+            sku = skus[index]
+            unit_weight, unit_tolerance = weights[sku]
+            for quantity in range(observed.get(sku, 0), min(limits[sku], remaining) + 1):
+                if quantity:
+                    items[sku] = quantity
+                else:
+                    items.pop(sku, None)
+                search(index + 1, remaining - quantity, items,
+                       expected + unit_weight * quantity, tolerance + unit_tolerance * quantity)
+                if len(solutions) >= 2 or exhausted:
+                    break
+            items.pop(sku, None)
+
+        if feasible and len(solutions) < 2:
+            search(0, maximum, {}, 0.0, 0.0)
+        recovered, expected, tolerance = solutions[0] if len(solutions) == 1 and not exhausted else ({}, 0.0, 0.0)
+        evidence = {
+            **vision.evidence,
+            "recovery_mode": "weight_guided_quantity_completion",
+            "observed_bundle_items": dict(observed),
+            "recovered_bundle_items": recovered,
+            "actual_aggregate_delta_g": weight.delta_weight_g,
+            "expected_aggregate_weight_g": expected,
+            "aggregate_tolerance_g": tolerance,
+            # Two means at least two; searching further cannot permit recovery.
+            "candidate_solution_count": len(solutions),
+            "candidate_solution_count_capped": len(solutions) >= 2,
+            "recovery_search_exhausted": exhausted,
+        }
+        logger.info(
+            "WEIGHT_GUIDED_BUNDLE_RECOVERY event=%s shelf=%s action=%s observed=%s recovered=%s "
+            "actual_g=%.2f expected_g=%.2f tolerance_g=%.2f solutions=%d search_exhausted=%s",
+            weight.event_id, weight.shelf_id, vision.action.value, observed, recovered,
+            weight.delta_weight_g, expected, tolerance, len(solutions), exhausted,
+        )
+        if recovered:
+            evidence["count_changes"] = recovered
+            return replace(vision, evidence=evidence,
+                           sku_id=next(iter(recovered)) if len(recovered) == 1 else None)
+        return replace(vision, evidence=evidence)
+
     def fuse_bundle(self, vision: VisionCandidate, weight: WeightEvent) -> list[FusionResult]:
         assessment = self.assess_bundle(vision, weight)
         group = self._event_id(vision, weight)
@@ -176,6 +294,10 @@ class SensorFusionEngine:
             "previous_counts": vision.evidence.get("previous_counts"),
             "current_counts": vision.evidence.get("current_counts"),
         }
+        for key in ("recovery_mode", "observed_bundle_items", "recovered_bundle_items",
+                    "candidate_solution_count", "candidate_solution_count_capped", "recovery_search_exhausted"):
+            if key in vision.evidence:
+                evidence[key] = vision.evidence[key]
         if assessment.reason:
             result = self._unresolved(vision, weight, assessment.reason)
             return [replace(result, evidence=evidence, interaction_group_id=group)]

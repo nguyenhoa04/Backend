@@ -59,6 +59,7 @@ class ShelfVisionCoordinator:
         fusion: SensorFusionEngine | None = None,
         retry_enabled: bool = True,
         retry_frames: int = 2,
+        cart_quantity_provider: Callable[[str], int] | None = None,
     ) -> None:
         self._worker = worker
         self._ledger = ledger
@@ -79,6 +80,7 @@ class ShelfVisionCoordinator:
             raise ValueError("VISION_INTERACTION_RETRY_FRAMES must be between 2 and 8")
         self._retry_enabled = retry_enabled
         self._retry_frames = retry_frames
+        self._cart_quantity_provider = cart_quantity_provider
         self._fusion = fusion or SensorFusionEngine(
             catalog=load_default_catalog(shelves), shelves=shelves, config=SensorFusionConfig(),
         )
@@ -336,6 +338,10 @@ class ShelfVisionCoordinator:
                     logger.exception("Interaction retry could not be submitted | event=%s", event.event_id)
             # Retried candidates remain subject to the same aggregate checks.
             candidate = replace(candidate, evidence={**candidate.evidence, "retried": interaction.retried})
+            if interaction.retried and assessment.reason == "aggregate_weight_mismatch":
+                candidate = self._fusion.recover_bundle_quantity(
+                    candidate, event, cart_quantity=self._cart_quantity_provider,
+                )
             candidates.append(candidate)
             self._awaiting_commit[event.event_id] = {
                 "event": asdict(event), "previous": previous.to_dict() if previous else None,

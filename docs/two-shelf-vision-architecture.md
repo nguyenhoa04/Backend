@@ -44,7 +44,9 @@ Shopping supports atomic multi-item pickup/return bundles. A successful
 one-frame inventory diff is checked against the summed calibrated weights and
 tolerances, then emits one deterministic quantity-aware event per changed SKU.
 Ambiguous or mismatching frames receive a bounded fresh-frame retry on the same
-worker; failed retries and mixed-direction transitions remain unresolved.
+worker. A retried aggregate weight mismatch can then use CPU-only, stock/cart-
+bounded quantity completion with mandatory visual identity and exactly one
+compatible bundle; other failed retries and mixed directions remain unresolved.
 See [Interaction bundles](interaction-bundles.md) for the algorithm, evidence,
 delivery ordering, configuration, and recovery behavior.
 

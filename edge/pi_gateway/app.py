@@ -146,6 +146,7 @@ def main() -> None:
             fusion=fusion,
             retry_enabled=settings.vision_interaction_retry_enabled,
             retry_frames=settings.vision_interaction_retry_frames,
+            cart_quantity_provider=lambda sku: edge_processor.cart.quantity_of(sku),
             inventory_provider=lambda: backend.request_shelf_inventory({
                 shelf: shelf_configuration.expected_skus(shelf)
                 for shelf in settings.active_shelves
