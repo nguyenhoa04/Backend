@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from abc import ABC, abstractmethod
@@ -19,7 +20,11 @@ class CapturedFrame:
 
 
 class LatestFrameBuffer:
-    """Thread-safe single-slot buffer; publishing a frame replaces the prior one."""
+    """Single-slot buffer. Producers transfer ownership and never mutate published images.
+
+    NumPy images are read-only after publication. Consumers needing a writable
+    image must request a copy; replacing the slot keeps older readers' images alive.
+    """
 
     def __init__(self) -> None:
         self._condition = threading.Condition()
@@ -30,6 +35,8 @@ class LatestFrameBuffer:
         with self._condition:
             if self._closed:
                 return
+            if hasattr(frame.image, "setflags"):
+                frame.image.setflags(write=False)
             self._latest = frame
             self._condition.notify_all()
 
@@ -92,10 +99,16 @@ class UsbCameraFrameSource(FrameSource):
         *,
         shelf_id: str = "shelf_2",
         convert_to_rgb: bool = True,
+        width: int = 320,
+        height: int = 240,
+        fps: float = 30,
     ) -> None:
         super().__init__(shelf_id, buffer)
+        if width <= 0 or height <= 0 or not math.isfinite(fps) or fps <= 0:
+            raise ValueError("USB camera width, height and FPS must be positive")
         self._camera_device = camera_source
         self._convert_to_rgb = convert_to_rgb
+        self._width, self._height, self._fps = width, height, fps
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._capture: Any = None
@@ -114,10 +127,33 @@ class UsbCameraFrameSource(FrameSource):
         if self._thread and self._thread.is_alive():
             return
         capture = cv2.VideoCapture(self._camera_device, cv2.CAP_V4L2)
-        capture.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         if not capture.isOpened():
             capture.release()
             raise RuntimeError(f"Cannot open camera index {self._camera_device}")
+        requested = (
+            (cv2.CAP_PROP_FRAME_WIDTH, self._width),
+            (cv2.CAP_PROP_FRAME_HEIGHT, self._height),
+            (cv2.CAP_PROP_FPS, self._fps),
+            (cv2.CAP_PROP_BUFFERSIZE, 1),
+        )
+        rejected = [prop for prop, value in requested if not capture.set(prop, value)]
+        actual = tuple(capture.get(prop) for prop, _ in requested[:3])
+        logger.info(
+            "CAMERA_CONFIG shelf=%s requested=%sx%s@%g actual=%gx%g@%g",
+            self.shelf_id, self._width, self._height, self._fps, *actual,
+        )
+        # Some V4L2 drivers cannot report buffer depth; the set result still
+        # reveals whether the one-frame buffer request was supported.
+        mode_mismatch = any(
+            not math.isfinite(value) or abs(value - expected) > 0.5
+            for value, (_, expected) in zip(actual, requested)
+        )
+        if rejected or mode_mismatch:
+            logger.warning(
+                "CAMERA_CONFIG_NOT_ACCEPTED shelf=%s requested=%sx%s@%g "
+                "actual=%gx%g@%g rejected_properties=%s (including buffer size if rejected)",
+                self.shelf_id, self._width, self._height, self._fps, *actual, rejected,
+            )
         self._capture = capture
         self._stop_event.clear()
         self._started_at = time.monotonic()
@@ -261,7 +297,7 @@ class ShelfCameraManager:
         return source.buffer.latest_after(
             frame_seq,
             timeout_seconds=timeout_seconds,
-            copy_image=True,
+            copy_image=False,
         )
 
     def latest_sequence(self, shelf_id: str) -> int:

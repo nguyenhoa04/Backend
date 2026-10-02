@@ -59,7 +59,7 @@ class ShelfVisionCoordinator:
             or not set(self._active_shelves).issubset(shelves.shelves)
         ):
             raise ValueError("Active shelves must be unique configured shelf IDs")
-        self._burst_frames = max(2, burst_frames)
+        self._burst_frames = max(1, burst_frames)
         self._baseline_frames = max(2, baseline_frames)
         self._final_frames = max(2, final_frames)
         self._state: ShelfVisionState | None = None

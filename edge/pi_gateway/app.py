@@ -42,7 +42,10 @@ def build_camera_manager(settings) -> ShelfCameraManager:
             )
         elif camera_type in {"usb", "opencv", "v4l2"}:
             sources[shelf_id] = UsbCameraFrameSource(
-                getattr(settings, f"{shelf_id}_camera_source"), shelf_id=shelf_id
+                getattr(settings, f"{shelf_id}_camera_source"), shelf_id=shelf_id,
+                width=getattr(settings, f"{shelf_id}_camera_width"),
+                height=getattr(settings, f"{shelf_id}_camera_height"),
+                fps=getattr(settings, f"{shelf_id}_camera_fps"),
             )
         else:
             raise RuntimeError(f"{shelf_id.upper()}_CAMERA_TYPE must be picamera2 or usb")

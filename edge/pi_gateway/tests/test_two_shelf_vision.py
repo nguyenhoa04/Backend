@@ -585,7 +585,8 @@ class FakeEngine:
         pass
 
 
-def test_three_frame_count_voting_is_stable() -> None:
+@pytest.mark.parametrize("purpose", ["interaction", "baseline", "final"])
+def test_three_frame_count_voting_is_stable(purpose) -> None:
     cameras = FakeCameraManager({"shelf_1": ["a", "b", "c"]})
     engine = FakeEngine(
         {
@@ -598,11 +599,11 @@ def test_three_frame_count_voting_is_stable() -> None:
         cameras=cameras,
         catalog=CATALOG,
         shelves=SHELVES,
-        engine_factory=lambda: engine,
+        engine_factory=Mock(return_value=engine),
     )
     worker.start()
     try:
-        result = worker.submit("shelf_1", purpose="burst", frame_count=3).result(timeout=2)
+        result = worker.submit("shelf_1", purpose=purpose, frame_count=3).result(timeout=2)
     finally:
         worker.stop()
     assert result.valid is True
@@ -610,7 +611,8 @@ def test_three_frame_count_voting_is_stable() -> None:
     assert result.counts["nabati_cheese_50g"] == 0
 
 
-def test_simultaneous_shelf_jobs_share_one_inference_worker() -> None:
+@pytest.mark.parametrize("frames", [1, 2])
+def test_simultaneous_shelf_jobs_share_one_inference_worker(frames) -> None:
     cameras = FakeCameraManager({"shelf_1": ["p1", "p2"], "shelf_2": ["s1", "s2"]})
     engine = FakeEngine(
         {
@@ -624,17 +626,19 @@ def test_simultaneous_shelf_jobs_share_one_inference_worker() -> None:
         cameras=cameras,
         catalog=CATALOG,
         shelves=SHELVES,
-        engine_factory=lambda: engine,
+        engine_factory=Mock(return_value=engine),
     )
     worker.start()
     try:
-        first = worker.submit("shelf_1", purpose="event", frame_count=2)
-        second = worker.submit("shelf_2", purpose="event", frame_count=2)
+        first = worker.submit("shelf_1", purpose="interaction", frame_count=frames)
+        second = worker.submit("shelf_2", purpose="interaction", frame_count=frames)
         assert first.result(timeout=2).valid
         assert second.result(timeout=2).valid
     finally:
         worker.stop()
     assert engine.max_active == 1
+    # Both shelves and every frame share the same startup-loaded model.
+    worker._engine_factory.assert_called_once()
     assert worker.processed_shelves == ["shelf_1", "shelf_2"]
 
 
@@ -844,7 +848,8 @@ def test_camera_type_selects_source_independently_of_shelf_id(
     def picamera(camera_id, *, shelf_id):
         created.append(("picamera2", camera_id, shelf_id))
         return object()
-    def usb(source, *, shelf_id):
+    def usb(source, *, shelf_id, width, height, fps):
+        assert (width, height, fps) == (320, 240, 30)
         created.append(("usb", source, shelf_id))
         return object()
     monkeypatch.setattr(gateway_app, "Picamera2FrameSource", picamera)

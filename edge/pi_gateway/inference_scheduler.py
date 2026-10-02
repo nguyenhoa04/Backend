@@ -26,6 +26,20 @@ class ModelDetection:
     confidence: float
 
 
+@dataclass(frozen=True)
+class FrameInferenceTiming:
+    preprocess_seconds: float = 0.0
+    inference_seconds: float = 0.0
+
+
+@dataclass
+class _JobTiming:
+    capture_wait_seconds: float = 0.0
+    preprocess_seconds: float = 0.0
+    inference_seconds: float = 0.0
+    frames: int = 0
+
+
 class InferenceEngine(Protocol):
     def infer(self, image: Any) -> list[ModelDetection]: ...
 
@@ -46,6 +60,7 @@ class EdgeImpulseInferenceEngine:
         if not resolved.is_file():
             raise RuntimeError(f"Edge Impulse model file not found: {resolved}")
         self._threshold = confidence_threshold
+        self.last_timing = FrameInferenceTiming()
         self._context = ImageImpulseRunner(str(resolved))
         self._runner = self._context.__enter__()
         model_info = self._runner.init()
@@ -70,6 +85,11 @@ class EdgeImpulseInferenceEngine:
 
     def _preprocess_image(self, image: Any) -> Any:
         if self._resize_mode != "fit-longest":
+            # Preserve the SDK's resize behavior for other modes. RGB views
+            # from USB capture can have negative strides; only copy if needed.
+            if hasattr(image, "flags") and not image.flags.c_contiguous:
+                import numpy as np
+                return np.ascontiguousarray(image)
             return image
 
         import cv2
@@ -77,11 +97,14 @@ class EdgeImpulseInferenceEngine:
 
         height, width = image.shape[:2]
         if (width, height) == (self._input_width, self._input_height):
-            return image
+            return np.ascontiguousarray(image)
         scale = min(self._input_width / width, self._input_height / height)
         resized_width = max(1, min(self._input_width, round(width * scale)))
         resized_height = max(1, min(self._input_height, round(height * scale)))
-        resized = cv2.resize(image, (resized_width, resized_height))
+        resized = (
+            image if (width, height) == (resized_width, resized_height)
+            else cv2.resize(image, (resized_width, resized_height))
+        )
         # The input is already RGB. Keep its channels and dtype unchanged;
         # supplying the exact model size prevents the SDK's center crop.
         padded = np.zeros((self._input_height, self._input_width, 3), dtype=image.dtype)
@@ -91,8 +114,22 @@ class EdgeImpulseInferenceEngine:
         return padded
 
     def infer(self, image: Any) -> list[ModelDetection]:
-        features, _ = self._runner.get_features_from_image(self._preprocess_image(image))
-        result = self._runner.classify(features).get("result", {})
+        self.last_timing = FrameInferenceTiming()
+        started = time.perf_counter()
+        try:
+            features, _ = self._runner.get_features_from_image(self._preprocess_image(image))
+        finally:
+            # Includes SDK feature packing, separately from model execution.
+            preprocess_seconds = time.perf_counter() - started
+            self.last_timing = FrameInferenceTiming(preprocess_seconds=preprocess_seconds)
+        started = time.perf_counter()
+        try:
+            result = self._runner.classify(features).get("result", {})
+        finally:
+            self.last_timing = FrameInferenceTiming(
+                preprocess_seconds=preprocess_seconds,
+                inference_seconds=time.perf_counter() - started,
+            )
         boxes = result.get("bounding_boxes", []) or []
         if boxes:
             return [
@@ -216,6 +253,22 @@ class InferenceWorker:
                 self._engine = None
 
     def _execute(self, job: InferenceJob) -> ShelfInventory:
+        timing = _JobTiming()
+        queue_wait = max(0.0, time.monotonic() - job.requested_at_monotonic)
+        try:
+            return self._collect_inventory(job, timing)
+        finally:
+            logger.info(
+                "INFERENCE_TIMING shelf=%s purpose=%s capture_wait_ms=%.2f "
+                "preprocess_ms=%.2f inference_ms=%.2f total_ms=%.2f frames=%s "
+                "queue_wait_ms=%.2f requested_frames=%s",
+                job.shelf_id, job.purpose, timing.capture_wait_seconds * 1000,
+                timing.preprocess_seconds * 1000, timing.inference_seconds * 1000,
+                (time.monotonic() - job.requested_at_monotonic) * 1000,
+                timing.frames, queue_wait * 1000, job.frame_count,
+            )
+
+    def _collect_inventory(self, job: InferenceJob, timing: _JobTiming) -> ShelfInventory:
         assert self._engine is not None
         frame_counts: list[Counter[str]] = []
         confidences: dict[str, list[float]] = defaultdict(list)
@@ -223,17 +276,35 @@ class InferenceWorker:
         unknown_labels: set[str] = set()
         last_sequence = self._cameras.latest_sequence(job.shelf_id)
         for _ in range(job.frame_count):
-            frame = self._cameras.latest_after(
-                job.shelf_id,
-                last_sequence,
-                timeout_seconds=self._frame_timeout_seconds,
-            )
+            started = time.perf_counter()
+            try:
+                frame = self._cameras.latest_after(
+                    job.shelf_id,
+                    last_sequence,
+                    timeout_seconds=self._frame_timeout_seconds,
+                )
+            finally:
+                timing.capture_wait_seconds += time.perf_counter() - started
             if frame is None:
                 break
             last_sequence = frame.frame_seq
             sequences.append(frame.frame_seq)
+            started = time.perf_counter()
+            try:
+                detections = self._engine.infer(frame.image)
+            finally:
+                elapsed = time.perf_counter() - started
+                frame_timing = getattr(self._engine, "last_timing", None)
+                if isinstance(frame_timing, FrameInferenceTiming):
+                    timing.preprocess_seconds += frame_timing.preprocess_seconds
+                    timing.inference_seconds += frame_timing.inference_seconds
+                else:
+                    # Alternate/test engines without detailed timings report
+                    # their entire infer call as inference time.
+                    timing.inference_seconds += elapsed
+                timing.frames += 1
             counts: Counter[str] = Counter()
-            for detection in self._engine.infer(frame.image):
+            for detection in detections:
                 product = self._catalog.resolve_product(detection.label)
                 if product is None:
                     unknown_labels.add(detection.label)

@@ -14,10 +14,32 @@ capture threads. Each publishes into a single-slot `LatestFrameBuffer`, so slow
 inference never creates a stale frame backlog. `ShelfCameraManager` selects the
 buffer for a requested shelf.
 
+Published NumPy frames are read-only and shared with inference without a full
+frame copy. Capture producers must never reuse or mutate a published image;
+consumers needing a writable frame request an explicit copy. Replacing the
+buffer slot leaves images held by in-flight readers alive.
+
 `InferenceWorker` owns the only loaded `.eim` runner. Baseline, interaction, and
 final-inventory jobs from both shelves enter one FIFO queue. Each job requests
 fresh frames captured after that job begins and performs majority voting over
 per-frame product counts.
+
+Set `VISION_BURST_FRAMES=1` for low-latency shopping: a single valid fresh frame
+produces inventory evidence, but **only weight + vision confirmed by SensorFusion**
+can mutate TempCart. The unset interaction default remains 3 for compatibility;
+the example configuration opts into 1. Keep `VISION_BASELINE_FRAMES=3` and
+`VISION_FINAL_FRAMES=3` for robust baseline/final majority voting. No model
+inference runs while idle or without a queued baseline, interaction, or final job.
+
+Every job logs `INFERENCE_TIMING shelf=... purpose=... capture_wait_ms=...
+preprocess_ms=... inference_ms=... total_ms=... frames=... queue_wait_ms=...
+requested_frames=...`. Capture wait measures time waiting for fresh frames;
+preprocessing includes letterboxing and SDK feature packing; inference measures
+the runner's `classify()` call. Values are summed over the job's frames. Total
+time runs from queue submission through inventory voting, including queue wait;
+it excludes subsequent fusion and backend delivery. Failed/incomplete jobs also
+log timings and the attempted inference frame count. These are host wall-clock
+timings, not only the model's internal DSP/classifier timing.
 
 `ShelfVisionCoordinator` owns the active session's baseline, current observed
 inventory, pending weight-triggered bursts, and final inventory. It persists
@@ -127,11 +149,31 @@ shelf_2. For USB-only shelf_1 testing, use:
 ACTIVE_SHELVES=shelf_1
 SHELF_1_CAMERA_TYPE=usb
 SHELF_1_CAMERA_SOURCE=/dev/video0
+SHELF_1_CAMERA_WIDTH=320
+SHELF_1_CAMERA_HEIGHT=240
+SHELF_1_CAMERA_FPS=30
+VISION_BURST_FRAMES=1
+VISION_BASELINE_FRAMES=3
+VISION_FINAL_FRAMES=3
 ```
 
 For Picamera2 on shelf_2, set `SHELF_2_CAMERA_TYPE=picamera2` and
 `SHELF_2_CAMERA_ID=0` (or the required CSI camera ID). When both shelves use
 the same camera type, assign distinct physical devices or IDs.
+
+USB defaults are 320×240 at 30 FPS through V4L2, with buffer size 1. Equivalent
+`SHELF_2_CAMERA_WIDTH`, `SHELF_2_CAMERA_HEIGHT`, and `SHELF_2_CAMERA_FPS` settings
+configure shelf_2 independently; these settings do not alter Picamera2 capture.
+Startup logs requested and driver-reported dimensions/FPS in `CAMERA_CONFIG`.
+Rejected settings or different actual modes log `CAMERA_CONFIG_NOT_ACCEPTED`;
+verify that log on the Pi because drivers can negotiate a different mode.
+
+The C270 path is 320×240 BGR → RGB channel view → model-metadata-driven
+fit-longest letterbox → contiguous 320×320 RGB → SDK features → the persistent
+`.eim` runner. There is no crop or stretch: all 320×240 source pixels remain
+unchanged with 40 black rows above and below. When scaled dimensions already
+match the source, no `cv2.resize()` is performed. Other camera/model sizes still
+use aspect-preserving scaling; other model resize modes retain SDK behavior.
 
 Picamera2 is normally installed from Raspberry Pi OS packages:
 

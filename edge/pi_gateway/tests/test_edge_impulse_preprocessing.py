@@ -72,6 +72,52 @@ def test_fit_longest_640x480_letterboxes_without_losing_edges(engine_factory, np
     assert runner.classify.call_count == 2
 
 
+def test_fit_longest_320x240_preserves_every_pixel_without_resize(engine_factory, np, monkeypatch):
+    import cv2
+    resize = Mock(side_effect=AssertionError("An already-scaled frame must not be resized"))
+    monkeypatch.setattr(cv2, "resize", resize)
+    engine, runner, _ = engine_factory({
+        "image_resize_mode": "fit-longest", "image_input_width": 320, "image_input_height": 320,
+    })
+    # Distinct spatial values and reversed channel strides exercise geometry
+    # and the USB BGR->RGB view without introducing another conversion.
+    rgb = np.arange(240 * 320 * 3, dtype=np.uint8).reshape(240, 320, 3)[:, :, ::-1]
+    original = rgb.copy()
+    engine.infer(rgb)
+    actual = runner.get_features_from_image.call_args.args[0]
+    assert actual.shape == (320, 320, 3)
+    assert actual.flags.c_contiguous
+    assert np.all(actual[:40] == 0)
+    assert np.all(actual[280:] == 0)
+    np.testing.assert_array_equal(actual[40:280], original)
+    np.testing.assert_array_equal(rgb, original)
+    resize.assert_not_called()
+    assert engine.last_timing.preprocess_seconds >= 0
+    assert engine.last_timing.inference_seconds >= 0
+
+
+@pytest.mark.parametrize("mode", ["fit-longest", "fit-shortest"])
+def test_rgb_channel_view_is_contiguous_before_sdk(engine_factory, np, mode):
+    engine, runner, _ = engine_factory({
+        "image_resize_mode": mode, "image_input_width": 320, "image_input_height": 320,
+    })
+    rgb = np.full((320, 320, 3), [10, 20, 30], dtype=np.uint8)[:, :, ::-1]
+    engine.infer(rgb)
+    actual = runner.get_features_from_image.call_args.args[0]
+    assert actual.flags.c_contiguous
+    np.testing.assert_array_equal(actual, rgb)
+
+
+def test_engine_timing_separates_feature_preprocessing_from_classification(engine_factory, monkeypatch):
+    import inference_scheduler
+    engine, runner, _ = engine_factory({"image_resize_mode": "fit-shortest"})
+    monkeypatch.setattr(inference_scheduler.time, "perf_counter", Mock(side_effect=[1, 1.012, 2, 2.034]))
+    engine.infer(object())
+    assert engine.last_timing.preprocess_seconds == pytest.approx(.012)
+    assert engine.last_timing.inference_seconds == pytest.approx(.034)
+    runner.classify.assert_called_once_with([123])
+
+
 @pytest.mark.parametrize("input_size", [320, 640])
 def test_fit_longest_square_input_has_no_padding(engine_factory, np, input_size):
     engine, runner, _ = engine_factory({

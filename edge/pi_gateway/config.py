@@ -82,6 +82,12 @@ class Settings:
     active_shelves: tuple[str, ...] = ("shelf_1", "shelf_2")
     shelf_1_camera_source: str = "/dev/video0"
     shelf_2_camera_id: int = 0
+    shelf_1_camera_width: int = 320
+    shelf_1_camera_height: int = 240
+    shelf_1_camera_fps: float = 30
+    shelf_2_camera_width: int = 320
+    shelf_2_camera_height: int = 240
+    shelf_2_camera_fps: float = 30
 
 
 def load_settings(env_path: str | None = None) -> Settings:
@@ -156,6 +162,12 @@ def load_settings(env_path: str | None = None) -> Settings:
         shelf_2_camera_type=_get_str("SHELF_2_CAMERA_TYPE", "usb"),
         shelf_2_camera_id=_get_int("SHELF_2_CAMERA_ID", 0),
         shelf_2_camera_source=_get_str("SHELF_2_CAMERA_SOURCE", "/dev/video0"),
+        shelf_1_camera_width=_get_int("SHELF_1_CAMERA_WIDTH", 320),
+        shelf_1_camera_height=_get_int("SHELF_1_CAMERA_HEIGHT", 240),
+        shelf_1_camera_fps=_get_float("SHELF_1_CAMERA_FPS", 30),
+        shelf_2_camera_width=_get_int("SHELF_2_CAMERA_WIDTH", 320),
+        shelf_2_camera_height=_get_int("SHELF_2_CAMERA_HEIGHT", 240),
+        shelf_2_camera_fps=_get_float("SHELF_2_CAMERA_FPS", 30),
         vision_burst_frames=_get_int("VISION_BURST_FRAMES", 3),
         vision_baseline_frames=_get_int("VISION_BASELINE_FRAMES", 3),
         vision_final_frames=_get_int("VISION_FINAL_FRAMES", 3),

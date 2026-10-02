@@ -54,7 +54,8 @@ class DeferredWorker:
 
 
 @pytest.mark.parametrize("active_shelves", [("shelf_2",), ("shelf_1", "shelf_2")])
-def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_shelves):
+@pytest.mark.parametrize("burst_frames", [1, 3])
+def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_shelves, burst_frames):
     caplog.set_level("INFO")
     settings = replace(
         load_settings(str(tmp_path / "absent.env")), background_sync_enabled=True,
@@ -89,7 +90,7 @@ def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_
         future.set_result(stock)
         return future
     vision = ShelfVisionCoordinator(
-        worker=worker, ledger=ledger, shelves=shelves, burst_frames=3,
+        worker=worker, ledger=ledger, shelves=shelves, burst_frames=burst_frames,
         baseline_frames=3, final_frames=3, active_shelves=active_shelves,
         inventory_provider=backend_inventory,
     )
@@ -114,6 +115,7 @@ def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_
             controller._handle_weight(1500, shelf_id=shelf, timestamp_monotonic=now + offset)
     controller.poll_once()
     assert commands == ["UNLOCK"]
+    assert all(job[2] == 3 for job in worker.jobs if job[1] == "baseline")
     assert vision.state.baseline["shelf_2"].counts == {MILO: 4, PEPSI: 2}
     controller._handle_door("open")
     queued.clear()
@@ -121,7 +123,7 @@ def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_
         for offset in (.02, .03, .04):
             controller._handle_weight(weight, shelf_id="shelf_2", timestamp_monotonic=now + offset)
         shelf, purpose, frames, pending = worker.jobs[-1]
-        assert (shelf, purpose, frames) == ("shelf_2", "interaction", 3)
+        assert (shelf, purpose, frames) == ("shelf_2", "interaction", burst_frames)
         # Neither the weight by itself nor polling an unfinished burst mutates cart.
         before = processor.cart.total_quantity
         controller.poll_once()
@@ -173,6 +175,53 @@ def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_
     for marker in ("INTERACTION_BURST_SUBMITTED", "INTERACTION_BURST_RESULT", "VISION_CANDIDATE",
                    "FUSION status=CONFIRMED", "TEMP_CART_LOCAL_UPDATED", "TEMP_CART_SYNC_QUEUED"):
         assert marker in caplog.text
+
+
+@pytest.mark.parametrize("delta,expected_status,quantity", [
+    (-190, FusionStatus.CONFIRMED, 1), (-345, FusionStatus.UNRESOLVED, 0),
+])
+def test_single_frame_candidate_cannot_bypass_weight_evidence_or_tolerance(
+    tmp_path, delta, expected_status, quantity,
+):
+    shelves = load_default_shelf_configuration()
+    catalog = load_default_catalog(shelves)
+    ledger = EventLedger(tmp_path / "ledger.db")
+    worker = DeferredWorker()
+    def backend_inventory():
+        future = Future()
+        future.set_result({"shelf_2": {MILO: 4, PEPSI: 2}})
+        return future
+    vision = ShelfVisionCoordinator(
+        worker=worker, ledger=ledger, shelves=shelves, burst_frames=1,
+        baseline_frames=3, final_frames=3, active_shelves=("shelf_2",),
+        inventory_provider=backend_inventory,
+    )
+    vision.start_session("session-1")
+    assert vision.request_baseline()
+    assert vision.poll_baseline()
+    weight = WeightEvent(
+        event_id="weight-1", shelf_id="shelf_2", before_weight_g=1500,
+        after_weight_g=1500 + delta, delta_weight_g=delta,
+        timestamp_monotonic=time.monotonic(), sample_count=5,
+    )
+    vision.submit_weight_event(weight)
+    assert worker.jobs[-1][2] == 1
+    worker.jobs[-1][3].set_result(inventory("shelf_2", 3, sequence=2))
+    candidate, = vision.poll_interactions()
+    assert candidate.sku_id == MILO
+    processor = EdgeEventProcessor(
+        fusion=SensorFusionEngine(catalog=catalog, shelves=shelves, config=SensorFusionConfig()),
+        ledger=ledger, reducer=TempCartReducer(catalog),
+    )
+    processor.start_session("session-1")
+    assert processor.handle_vision(candidate) == []
+    assert processor.cart.total_quantity == 0  # Vision alone cannot mutate.
+    result, = processor.handle_weight(weight)
+    assert result.status == expected_status
+    assert processor.cart.quantity_of(MILO) == quantity
+    assert processor.handle_vision(candidate) == []
+    assert processor.handle_weight(weight) == []
+    assert processor.cart.quantity_of(MILO) == quantity
 
 
 def test_backend_worker_wake_sends_durable_cart_without_poll_interval(tmp_path):
