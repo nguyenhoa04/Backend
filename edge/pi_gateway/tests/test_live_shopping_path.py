@@ -207,7 +207,12 @@ def test_single_frame_candidate_cannot_bypass_weight_evidence_or_tolerance(
     vision.submit_weight_event(weight)
     assert worker.jobs[-1][2] == 1
     worker.jobs[-1][3].set_result(inventory("shelf_2", 3, sequence=2))
-    candidate, = vision.poll_interactions()
+    candidates = vision.poll_interactions()
+    if not candidates:
+        assert worker.jobs[-1][1:3] == ("interaction_retry", 2)
+        worker.jobs[-1][3].set_result(replace(inventory("shelf_2", 3, sequence=3), frame_sequences=(3, 4)))
+        candidates = vision.poll_interactions()
+    candidate, = candidates
     assert candidate.sku_id == MILO
     processor = EdgeEventProcessor(
         fusion=SensorFusionEngine(catalog=catalog, shelves=shelves, config=SensorFusionConfig()),

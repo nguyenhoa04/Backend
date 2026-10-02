@@ -128,13 +128,13 @@ class TempCartReducer:
         if event.status != FusionStatus.CONFIRMED or not event.sku_id:
             return False
         product = self._catalog.get_by_sku(event.sku_id)
-        if product is None:
+        if product is None or type(event.quantity) is not int or event.quantity < 1:
             return False
         if event.action == EventAction.PICKUP:
-            cart.add_item(product, 1)
+            cart.add_item(product, event.quantity)
             return True
         if event.action == EventAction.RETURN:
-            return cart.remove_item(product.sku, 1)
+            return cart.remove_item(product.sku, event.quantity)
         return False
 
     def rebuild(self, events: list[FusionResult]) -> TempCart:

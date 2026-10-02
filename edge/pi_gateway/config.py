@@ -74,7 +74,7 @@ class Settings:
     shelf_1_camera_id: int = 0
     shelf_2_camera_type: str = "usb"
     shelf_2_camera_source: str = "/dev/video0"
-    vision_burst_frames: int = 3
+    vision_burst_frames: int = 1
     vision_baseline_frames: int = 3
     vision_final_frames: int = 3
     vision_frame_timeout_seconds: float = 1.0
@@ -88,6 +88,9 @@ class Settings:
     shelf_2_camera_width: int = 320
     shelf_2_camera_height: int = 240
     shelf_2_camera_fps: float = 30
+    vision_interaction_retry_enabled: bool = True
+    vision_interaction_retry_frames: int = 2
+    max_interaction_bundle_items: int = 4
 
 
 def load_settings(env_path: str | None = None) -> Settings:
@@ -168,10 +171,13 @@ def load_settings(env_path: str | None = None) -> Settings:
         shelf_2_camera_width=_get_int("SHELF_2_CAMERA_WIDTH", 320),
         shelf_2_camera_height=_get_int("SHELF_2_CAMERA_HEIGHT", 240),
         shelf_2_camera_fps=_get_float("SHELF_2_CAMERA_FPS", 30),
-        vision_burst_frames=_get_int("VISION_BURST_FRAMES", 3),
+        vision_burst_frames=_get_int("VISION_BURST_FRAMES", 1),
         vision_baseline_frames=_get_int("VISION_BASELINE_FRAMES", 3),
         vision_final_frames=_get_int("VISION_FINAL_FRAMES", 3),
         vision_frame_timeout_seconds=_get_float("VISION_FRAME_TIMEOUT_SECONDS", 1.0),
+        vision_interaction_retry_enabled=_get_bool("VISION_INTERACTION_RETRY_ENABLED", True),
+        vision_interaction_retry_frames=_get_int("VISION_INTERACTION_RETRY_FRAMES", 2),
+        max_interaction_bundle_items=_get_bundle_limit(),
         active_shelves=_get_active_shelves(),
         default_confidence=_get_float("DEFAULT_CONFIDENCE", 0.90),
         log_level=_get_str("LOG_LEVEL", "INFO"),
@@ -190,6 +196,13 @@ def _get_active_shelves() -> tuple[str, ...]:
     ):
         raise ValueError("ACTIVE_SHELVES must contain unique shelf_1 and/or shelf_2 IDs")
     return shelves
+
+
+def _get_bundle_limit() -> int:
+    value = _get_int("MAX_INTERACTION_BUNDLE_ITEMS", 4)
+    if not 1 <= value <= 32:
+        raise ValueError("MAX_INTERACTION_BUNDLE_ITEMS must be between 1 and 32")
+    return value
 
 
 def _get_str(name: str, default: str) -> str:

@@ -67,7 +67,7 @@ async def create_device_event(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    if payload.event_type.value == "product_interaction" and payload.session_id:
+    if payload.event_type.value == "product_interaction" and payload.session_id and service.product_cart_ready:
         from app.services.session_cart_service import SessionCartService
         from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
 
@@ -77,7 +77,7 @@ async def create_device_event(
             # while the matching Pi snapshot is still in transit.
             temp_cart_telemetry_store.clear_session(payload.session_id)
             await session_cart_realtime.broadcast(snapshot)
-    elif payload.session_id:
+    elif payload.session_id and payload.event_type.value != "product_interaction":
         await session_cart_realtime.broadcast_lifecycle(SessionLifecycleService(db).get(payload.session_id))
     return complete_idempotent_request(
         db,

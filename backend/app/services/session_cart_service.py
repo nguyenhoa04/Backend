@@ -7,6 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, selectinload
 
 from app.core.exceptions import BusinessValidationError, NotFoundError
+from app.core.config import settings
 from app.models.cabinet_inventory import CabinetInventory
 from app.models.product import Product
 from app.models.session_cart import SessionCart, SessionCartItem
@@ -108,29 +109,8 @@ class SessionCartService:
         cabinet_id: UUID,
         payload: dict,
     ) -> SessionCart:
-        if payload.get("status") != "CONFIRMED":
-            raise BusinessValidationError("Only CONFIRMED product events may mutate a cart.")
-        action = str(payload.get("action", "")).upper()
-        if action not in {"PICKUP", "RETURN"}:
-            raise BusinessValidationError("Product event action must be PICKUP or RETURN.")
-        sku = str(payload.get("sku_id") or "").strip().lower()
-        if not sku:
-            raise BusinessValidationError("Confirmed product event requires sku_id.")
-        event_id = str(payload.get("event_id") or "").strip()
-        if not event_id:
-            raise BusinessValidationError("Confirmed product event requires event_id.")
-
-        product = self.db.scalar(select(Product).where(Product.sku == sku))
-        if product is None or not product.is_active:
-            raise NotFoundError(f"Active product not found for SKU: {sku}.")
-        inventory = self.db.scalar(
-            select(CabinetInventory).where(
-                CabinetInventory.cabinet_id == cabinet_id,
-                CabinetInventory.product_id == product.id,
-            )
-        )
-        if inventory is None:
-            raise BusinessValidationError(f"SKU is not configured for this cabinet: {sku}.")
+        action, product, event_id, quantity = self.validate_product_event(cabinet_id=cabinet_id, payload=payload)
+        sku = product.sku
 
         cart = self._get_model(session_id)
         if cart is None:
@@ -156,25 +136,64 @@ class SessionCartService:
                     line_total=Decimal("0.00"),
                 )
                 cart.items.append(item)
-            item.quantity += 1
+            item.quantity += quantity
             item.line_total = item.unit_price * item.quantity
-        elif item is not None:
-            item.quantity -= 1
+        elif item is not None and item.quantity >= quantity:
+            item.quantity -= quantity
             if item.quantity <= 0:
                 cart.items.remove(item)
             else:
                 item.line_total = item.unit_price * item.quantity
+        else:
+            raise BusinessValidationError("Return quantity exceeds the current cart quantity.")
 
         cart.snapshot_version = f"event:{event_id}"
         cart.source = "pi_event"
         cart.total_quantity = sum(item.quantity for item in cart.items)
         cart.subtotal = sum(
-            (item.unit_price * item.quantity for item in cart.items),
-            Decimal("0.00"),
+            (item.unit_price * item.quantity for item in cart.items), Decimal("0.00"),
         )
         self.db.add(cart)
         self.db.flush()
         return cart
+
+    def validate_product_event(self, *, cabinet_id: UUID, payload: dict) -> tuple[str, Product, str, int]:
+        """Validate a child before persisting it, without partially changing the cart."""
+        if payload.get("status") != "CONFIRMED":
+            raise BusinessValidationError("Only CONFIRMED product events may mutate a cart.")
+        action = str(payload.get("action", "")).upper()
+        if action not in {"PICKUP", "RETURN"}:
+            raise BusinessValidationError("Product event action must be PICKUP or RETURN.")
+        sku = str(payload.get("sku_id") or "").strip().lower()
+        if not sku:
+            raise BusinessValidationError("Confirmed product event requires sku_id.")
+        event_id = str(payload.get("event_id") or "").strip()
+        if not event_id:
+            raise BusinessValidationError("Confirmed product event requires event_id.")
+        quantity = self.validate_quantity(payload)
+
+        product = self.db.scalar(select(Product).where(Product.sku == sku))
+        if product is None or not product.is_active:
+            raise NotFoundError(f"Active product not found for SKU: {sku}.")
+        inventory = self.db.scalar(
+            select(CabinetInventory).where(
+                CabinetInventory.cabinet_id == cabinet_id,
+                CabinetInventory.product_id == product.id,
+            )
+        )
+        if inventory is None:
+            raise BusinessValidationError(f"SKU is not configured for this cabinet: {sku}.")
+
+        return action, product, event_id, quantity
+
+    @staticmethod
+    def validate_quantity(payload: dict) -> int:
+        quantity = payload.get("quantity", 1)
+        if type(quantity) is not int or not 1 <= quantity <= settings.MAX_INTERACTION_BUNDLE_ITEMS:
+            raise BusinessValidationError(
+                f"Product event quantity must be an integer between 1 and {settings.MAX_INTERACTION_BUNDLE_ITEMS}."
+            )
+        return quantity
 
     def _get_model(self, session_id: UUID) -> SessionCart | None:
         stmt = (

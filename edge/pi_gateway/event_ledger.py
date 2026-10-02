@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -30,6 +30,7 @@ class VisionStateEntry:
     current: dict
     final: dict | None
     updated_at: str
+    pending_interactions: list[dict] = field(default_factory=list)
 
 
 class EventLedger:
@@ -42,43 +43,61 @@ class EventLedger:
         self._init_db()
 
     def append(self, session_id: str, result: FusionResult) -> bool:
+        return bool(self.append_many(session_id, [result]))
+
+    def append_many(self, session_id: str, results: list[FusionResult]) -> list[FusionResult]:
+        """Durably commit all bundle children and resolution links in one transaction."""
         now = _utc_now_iso()
+        inserted = []
         with self._connect() as connection:
-            cursor = connection.execute(
-                """
-                INSERT OR IGNORE INTO fusion_event_ledger (
-                    event_id, session_id, action, status, sku_id, track_id,
-                    source_shelf, destination_shelf, expected_shelf,
-                    placement_status, vision_confidence, weight_delta_g,
-                    expected_weight_g, weight_match_score,
-                    timestamp_monotonic, evidence_json, sync_status,
-                    created_at, updated_at
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                """,
-                (
-                    result.event_id,
-                    session_id,
-                    result.action.value if result.action else None,
-                    result.status.value,
-                    result.sku_id,
-                    result.track_id,
-                    result.source_shelf,
-                    result.destination_shelf,
-                    result.expected_shelf,
-                    result.placement_status.value,
-                    result.vision_confidence,
-                    result.weight_delta_g,
-                    result.expected_weight_g,
-                    result.weight_match_score,
-                    result.timestamp_monotonic,
-                    json.dumps(result.evidence, sort_keys=True, separators=(",", ":")),
-                    "pending" if result.status == FusionStatus.CONFIRMED else "not_applicable",
-                    now,
-                    now,
-                ),
-            )
+            for result in results:
+                cursor = connection.execute(
+                    """
+                    INSERT OR IGNORE INTO fusion_event_ledger (
+                        event_id, session_id, action, status, sku_id, track_id,
+                        source_shelf, destination_shelf, expected_shelf,
+                        placement_status, vision_confidence, weight_delta_g,
+                        expected_weight_g, weight_match_score,
+                        timestamp_monotonic, evidence_json, sync_status,
+                        created_at, updated_at
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        result.event_id,
+                        session_id,
+                        result.action.value if result.action else None,
+                        result.status.value,
+                        result.sku_id,
+                        result.track_id,
+                        result.source_shelf,
+                        result.destination_shelf,
+                        result.expected_shelf,
+                        result.placement_status.value,
+                        result.vision_confidence,
+                        result.weight_delta_g,
+                        result.expected_weight_g,
+                        result.weight_match_score,
+                        result.timestamp_monotonic,
+                        json.dumps({**result.evidence, "_fusion_result": {
+                            "quantity": result.quantity,
+                            "interaction_group_id": result.interaction_group_id,
+                        }}, sort_keys=True, separators=(",", ":")),
+                        "pending" if result.status == FusionStatus.CONFIRMED else "not_applicable",
+                        now,
+                        now,
+                    ),
+                )
+                if cursor.rowcount == 1:
+                    inserted.append(result)
+                resolves = result.evidence.get("resolves_unresolved_event_id")
+                if cursor.rowcount == 1 and result.status == FusionStatus.CONFIRMED and resolves:
+                    connection.execute(
+                        "UPDATE fusion_event_ledger SET resolved_by_event_id = ?, updated_at = ? "
+                        "WHERE event_id = ? AND status = 'UNRESOLVED' AND resolved_by_event_id IS NULL",
+                        (result.event_id, now, resolves),
+                    )
             connection.commit()
-            return cursor.rowcount == 1
+        return inserted
 
     def list_session(
         self,
@@ -170,6 +189,7 @@ class EventLedger:
         baseline: dict,
         current: dict,
         final: dict | None = None,
+        pending_interactions: list[dict] | None = None,
     ) -> None:
         now = _utc_now_iso()
         with self._connect() as connection:
@@ -190,7 +210,7 @@ class EventLedger:
                     session_id,
                     status,
                     json.dumps(baseline, sort_keys=True, separators=(",", ":")),
-                    json.dumps(current, sort_keys=True, separators=(",", ":")),
+                    json.dumps({**current, "_pending_interactions": pending_interactions or []}, sort_keys=True, separators=(",", ":")),
                     json.dumps(final, sort_keys=True, separators=(",", ":"))
                     if final is not None
                     else None,
@@ -208,13 +228,16 @@ class EventLedger:
             ).fetchone()
         if row is None:
             return None
+        current = json.loads(row["current_json"])
+        pending = current.pop("_pending_interactions", [])
         return VisionStateEntry(
             session_id=row["session_id"],
             status=row["status"],
             baseline=json.loads(row["baseline_json"]),
-            current=json.loads(row["current_json"]),
+            current=current,
             final=json.loads(row["final_json"]) if row["final_json"] else None,
             updated_at=row["updated_at"],
+            pending_interactions=pending,
         )
 
     def _init_db(self) -> None:
@@ -284,6 +307,8 @@ class EventLedger:
     @staticmethod
     def _row_to_entry(row: sqlite3.Row) -> LedgerEntry:
         action = EventAction(row["action"]) if row["action"] else None
+        evidence = json.loads(row["evidence_json"])
+        metadata = evidence.pop("_fusion_result", {})
         result = FusionResult(
             event_id=row["event_id"],
             action=action,
@@ -299,7 +324,9 @@ class EventLedger:
             expected_weight_g=row["expected_weight_g"],
             weight_match_score=row["weight_match_score"],
             timestamp_monotonic=float(row["timestamp_monotonic"]),
-            evidence=json.loads(row["evidence_json"]),
+            evidence=evidence,
+            quantity=metadata.get("quantity", 1),
+            interaction_group_id=metadata.get("interaction_group_id"),
         )
         return LedgerEntry(
             sequence_no=int(row["sequence_no"]),

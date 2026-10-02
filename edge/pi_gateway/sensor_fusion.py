@@ -1,7 +1,8 @@
 from __future__ import annotations
 
 import logging
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, replace
 from uuid import NAMESPACE_URL, uuid5
 
 from models import (
@@ -24,6 +25,16 @@ class SensorFusionConfig:
     fusion_time_window_ms: int = 2500
     min_vision_confidence: float = 0.75
     max_pending_evidence: int = 128
+    max_interaction_bundle_items: int = 4
+
+
+@dataclass(frozen=True)
+class BundleAssessment:
+    items: dict[str, int]
+    expected_weight_g: float = 0.0
+    tolerance_g: float = 0.0
+    confidence: float = 0.0
+    reason: str | None = None
 
 
 class SensorFusionEngine:
@@ -71,7 +82,7 @@ class SensorFusionEngine:
             self._vision.append(candidate)
             return overflow
         self._weights.remove(match)
-        return [self.fuse(candidate, match)]
+        return self._fuse_results(candidate, match)
 
     def ingest_weight(self, event: WeightEvent) -> list[FusionResult]:
         if event.event_id in self._seen_weight_ids:
@@ -89,7 +100,106 @@ class SensorFusionEngine:
             self._weights.append(event)
             return overflow
         self._vision.remove(match)
-        return [self.fuse(match, event)]
+        return self._fuse_results(match, event)
+
+    def _fuse_results(self, vision: VisionCandidate, weight: WeightEvent) -> list[FusionResult]:
+        # Keep the legacy motion-tracking single-event API and IDs intact.
+        if "count_changes" not in vision.evidence:
+            return [self.fuse(vision, weight)]
+        return self.fuse_bundle(vision, weight)
+
+    def assess_bundle(self, vision: VisionCandidate, weight: WeightEvent) -> BundleAssessment:
+        """Pure validation shared by adaptive retry and final bundle fusion."""
+        raw = vision.evidence.get("count_changes", {})
+        items: dict[str, int] = {}
+        def rejected(reason: str) -> BundleAssessment:
+            return BundleAssessment(items, reason=reason)
+        if vision.evidence.get("opposite_count_changes"):
+            return rejected("mixed_direction_bundle")
+        if vision.evidence.get("valid") is False:
+            return rejected(vision.evidence.get("invalid_reason") or "invalid_vision_inventory")
+        if not isinstance(raw, dict) or not raw:
+            return rejected("no_usable_count_changes")
+        for identifier, quantity in raw.items():
+            if not isinstance(identifier, str) or type(quantity) is not int or quantity < 1:
+                return rejected("invalid_bundle_quantity")
+            product = self.catalog.resolve_product(identifier)
+            if product is None:
+                return rejected("vision_label_not_in_catalog")
+            items[product.sku] = items.get(product.sku, 0) + quantity
+        if sum(items.values()) > self.config.max_interaction_bundle_items:
+            return rejected("interaction_bundle_limit_exceeded")
+        actual_shelf = vision.source_shelf if vision.action == EventAction.PICKUP else vision.destination_shelf
+        if not self._within_window(vision.timestamp_monotonic, weight.timestamp_monotonic):
+            return rejected("outside_fusion_time_window")
+        if actual_shelf is None or actual_shelf != weight.shelf_id:
+            return rejected("shelf_evidence_conflict")
+        if vision.evidence.get("weight_event_id", weight.event_id) != weight.event_id:
+            return rejected("weight_event_identity_conflict")
+        sign = -1 if vision.action == EventAction.PICKUP else 1
+        if not math.isfinite(weight.delta_weight_g) or weight.delta_weight_g * sign <= 0:
+            return rejected("weight_direction_conflict")
+        confidences = vision.evidence.get("bundle_confidences", vision.label_scores)
+        confidence_values = [vision.stable_label_confidence] + [float(confidences.get(sku, vision.stable_label_confidence)) for sku in items]
+        if not all(math.isfinite(value) for value in confidence_values):
+            return rejected("vision_confidence_below_threshold")
+        confidence = min(confidence_values)
+        expected, tolerance = 0.0, 0.0
+        for sku, quantity in items.items():
+            product = self.catalog.get_by_sku(sku)
+            expected_shelf = self.shelves.shelf_for_sku(sku)
+            if expected_shelf is None:
+                return rejected("sku_shelf_mapping_missing_or_ambiguous")
+            if vision.action == EventAction.PICKUP and expected_shelf != actual_shelf:
+                return rejected("pickup_source_conflicts_catalog")
+            expected += (product.calibration_mean_g or product.unit_weight_grams) * quantity
+            tolerance += self._weight_tolerance(product) * quantity
+        matched = abs(abs(weight.delta_weight_g) - expected) <= tolerance
+        if confidence < self.config.min_vision_confidence:
+            return BundleAssessment(items, expected, tolerance, confidence, "vision_confidence_below_threshold")
+        logger.info(
+            "BUNDLE_WEIGHT_CHECK actual_g=%.2f expected_g=%.2f tolerance_g=%.2f matched=%s",
+            abs(weight.delta_weight_g), expected, tolerance, str(matched).lower(),
+        )
+        return BundleAssessment(items, expected, tolerance, confidence, None if matched else "aggregate_weight_mismatch")
+
+    def fuse_bundle(self, vision: VisionCandidate, weight: WeightEvent) -> list[FusionResult]:
+        assessment = self.assess_bundle(vision, weight)
+        group = self._event_id(vision, weight)
+        evidence = {
+            **self._evidence(vision, weight, reason=assessment.reason or "confirmed"),
+            "interaction_group_id": group,
+            "bundle_items": assessment.items or vision.evidence.get("count_changes", {}),
+            "actual_aggregate_delta_g": weight.delta_weight_g,
+            "expected_aggregate_weight_g": assessment.expected_weight_g,
+            "aggregate_tolerance_g": assessment.tolerance_g,
+            "previous_counts": vision.evidence.get("previous_counts"),
+            "current_counts": vision.evidence.get("current_counts"),
+        }
+        if assessment.reason:
+            result = self._unresolved(vision, weight, assessment.reason)
+            return [replace(result, evidence=evidence, interaction_group_id=group)]
+        score = max(0.0, 1.0 - abs(abs(weight.delta_weight_g) - assessment.expected_weight_g) / max(assessment.tolerance_g, 1e-6))
+        results = []
+        for sku, quantity in sorted(assessment.items.items()):
+            expected_shelf = self.shelves.shelf_for_sku(sku)
+            product = self.catalog.get_by_sku(sku)
+            actual_shelf = vision.source_shelf or vision.destination_shelf
+            results.append(FusionResult(
+                event_id=str(uuid5(NAMESPACE_URL, f"bundle-child|{weight.event_id}|{vision.candidate_id}|{sku}")),
+                action=vision.action, status=FusionStatus.CONFIRMED, sku_id=sku,
+                track_id=vision.track_id, source_shelf=vision.source_shelf,
+                destination_shelf=vision.destination_shelf, expected_shelf=expected_shelf,
+                placement_status=PlacementStatus.CORRECT if expected_shelf == actual_shelf else PlacementStatus.WRONG_SHELF,
+                vision_confidence=assessment.confidence, weight_delta_g=weight.delta_weight_g,
+                expected_weight_g=(product.calibration_mean_g or product.unit_weight_grams) * quantity,
+                weight_match_score=round(score, 4),
+                timestamp_monotonic=max(vision.timestamp_monotonic, weight.timestamp_monotonic),
+                evidence=evidence, quantity=quantity, interaction_group_id=group,
+            ))
+        logger.info("FUSION_BUNDLE_CONFIRMED group=%s items=%s", group, assessment.items)
+        logger.info("FUSION status=CONFIRMED group=%s items=%s", group, assessment.items)
+        return results
 
     def expire(self, now_monotonic: float) -> list[FusionResult]:
         cutoff_seconds = self.config.fusion_time_window_ms / 1000.0

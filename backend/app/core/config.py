@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     REDIS_SOCKET_TIMEOUT_SECONDS: float = 1.0
     REDIS_KEY_PREFIX: str = "smart_vending"
     LIVE_CACHE_TTL_SECONDS: int = 300
+    MAX_INTERACTION_BUNDLE_ITEMS: int = Field(default=4, ge=1, le=32)
 
     model_config = SettingsConfigDict(
         # Keep the repository-level environment contract after moving the

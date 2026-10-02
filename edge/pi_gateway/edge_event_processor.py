@@ -3,10 +3,11 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+from uuid import NAMESPACE_URL, uuid5
 
 from event_ledger import EventLedger
-from models import FusionResult, FusionStatus, VisionCandidate, WeightEvent
+from models import EventAction, FusionResult, FusionStatus, VisionCandidate, WeightEvent
 from sensor_fusion import SensorFusionEngine
 from temp_cart import TempCart, TempCartReducer
 
@@ -110,16 +111,52 @@ class EdgeEventProcessor:
             return []
         return [entry.result for entry in self._ledger.list_session(self._session_id)]
 
+    def prepare_cart_delivery(self) -> bool:
+        """Do not enqueue a snapshot ahead of children still owned by the ledger."""
+        if self._session_id is None or self._on_confirmed is None:
+            return True
+        self._enqueue_pending(self._session_id)
+        return not self._ledger.list_pending_confirmed_for_session(self._session_id, limit=1)
+
     def _commit(self, results: list[FusionResult]) -> list[FusionResult]:
         session_id = self._session_id
         if session_id is None:
             return []
-        committed: list[FusionResult] = []
-        for result in results:
-            if not self._ledger.append(session_id, result):
-                logger.info("EVENT_LEDGER duplicate_ignored event_id=%s", result.event_id)
-                continue
-            committed.append(result)
+        existing = {entry.result.event_id for entry in self._ledger.list_session(session_id)}
+        fresh = [result for result in results if result.event_id not in existing]
+        if not fresh:
+            return []
+        # Reject an entire return bundle if even one SKU would underflow. Do
+        # not persist/queue a partially applied set of confirmed return children.
+        groups: dict[str, list[FusionResult]] = {}
+        for result in fresh:
+            groups.setdefault(result.interaction_group_id or result.event_id, []).append(result)
+        checked = []
+        projected = {item.sku: item.quantity for item in self._cart.items()}
+        for group, children in groups.items():
+            if any(
+                child.status == FusionStatus.CONFIRMED and child.action == EventAction.RETURN
+                and projected.get(child.sku_id or "", 0) < child.quantity
+                for child in children
+            ):
+                first = children[0]
+                checked.append(replace(
+                    first, event_id=str(uuid5(NAMESPACE_URL, f"return-underflow|{group}")),
+                    status=FusionStatus.UNRESOLVED, sku_id=None, quantity=1,
+                    evidence={**first.evidence, "reason": "return_quantity_exceeds_cart_quantity"},
+                ))
+                logger.warning("FUSION status=UNRESOLVED group=%s reason=return_quantity_exceeds_cart_quantity", group)
+            else:
+                checked.extend(children)
+                for child in children:
+                    if child.status == FusionStatus.CONFIRMED and child.sku_id:
+                        projected[child.sku_id] = projected.get(child.sku_id, 0) + child.quantity * (1 if child.action == EventAction.PICKUP else -1)
+        unresolved_before = {entry.result.event_id for entry in self._ledger.list_session(session_id, status=FusionStatus.UNRESOLVED)}
+        committed = self._ledger.append_many(session_id, checked)
+        resolved = set()
+        # All children are durable before the first local mutation or HTTP
+        # enqueue. The controller forces one snapshot after this whole call.
+        for result in committed:
             if result.status == FusionStatus.UNRESOLVED:
                 self.metrics.unresolved_events += 1
                 self._cart.increment_uncertain()
@@ -128,10 +165,8 @@ class EdgeEventProcessor:
 
             self.metrics.confirmed_events += 1
             resolved_event_id = result.evidence.get("resolves_unresolved_event_id")
-            if resolved_event_id:
-                self._ledger.mark_unresolved_resolved(
-                    str(resolved_event_id), result.event_id
-                )
+            if resolved_event_id in unresolved_before and resolved_event_id not in resolved:
+                resolved.add(resolved_event_id)
                 self._cart.decrement_uncertain()
             if result.placement_status.value == "WRONG_SHELF":
                 self.metrics.wrong_shelf_events += 1
@@ -151,6 +186,14 @@ class EdgeEventProcessor:
                     self._ledger.mark_queued(result.event_id)
                 else:
                     self.metrics.backend_sync_failures += 1
+        for group, children in groups.items():
+            if any(child.interaction_group_id for child in children) and any(
+                event.interaction_group_id == group and event.status == FusionStatus.CONFIRMED for event in committed
+            ):
+                logger.info(
+                    "TEMP_CART_BUNDLE_UPDATED group=%s items=%s total_quantity=%d",
+                    group, self._cart.snapshot(), self._cart.total_quantity,
+                )
         return committed
 
     def _enqueue_pending(self, session_id: str) -> None:

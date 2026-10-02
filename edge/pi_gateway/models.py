@@ -151,6 +151,8 @@ class FusionResult:
     weight_match_score: float | None
     timestamp_monotonic: float
     evidence: dict[str, Any] = field(default_factory=dict)
+    quantity: int = 1
+    interaction_group_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         payload = asdict(self)

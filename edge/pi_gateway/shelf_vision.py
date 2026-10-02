@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from concurrent.futures import Future
-from dataclasses import dataclass, field, replace
+from dataclasses import asdict, dataclass, field, replace
 from typing import Callable
 from uuid import NAMESPACE_URL, uuid5
 
@@ -10,6 +10,8 @@ from event_ledger import EventLedger
 from inference_scheduler import InferenceWorker
 from models import EventAction, ShelfInventory, VisionCandidate, WeightEvent
 from shelf_config import ShelfConfiguration
+from product_catalog import load_default_catalog
+from sensor_fusion import SensorFusionConfig, SensorFusionEngine
 
 
 logger = logging.getLogger(__name__)
@@ -32,6 +34,14 @@ class ShelfVisionState:
         } and bool(self.baseline)
 
 
+@dataclass
+class _InteractionJob:
+    event: WeightEvent
+    future: Future[ShelfInventory]
+    previous: ShelfInventory | None = None
+    retried: bool = False
+
+
 class ShelfVisionCoordinator:
     """Coordinates session vision jobs without performing inference on caller threads."""
 
@@ -46,6 +56,9 @@ class ShelfVisionCoordinator:
         final_frames: int,
         active_shelves: tuple[str, ...] | None = None,
         inventory_provider: Callable[[], Future[dict[str, dict[str, int]] | None]] | None = None,
+        fusion: SensorFusionEngine | None = None,
+        retry_enabled: bool = True,
+        retry_frames: int = 2,
     ) -> None:
         self._worker = worker
         self._ledger = ledger
@@ -62,9 +75,17 @@ class ShelfVisionCoordinator:
         self._burst_frames = max(1, burst_frames)
         self._baseline_frames = max(2, baseline_frames)
         self._final_frames = max(2, final_frames)
+        if not 2 <= retry_frames <= 8:
+            raise ValueError("VISION_INTERACTION_RETRY_FRAMES must be between 2 and 8")
+        self._retry_enabled = retry_enabled
+        self._retry_frames = retry_frames
+        self._fusion = fusion or SensorFusionEngine(
+            catalog=load_default_catalog(shelves), shelves=shelves, config=SensorFusionConfig(),
+        )
         self._state: ShelfVisionState | None = None
         self._baseline_jobs: dict[str, Future[ShelfInventory]] = {}
-        self._interaction_jobs: list[tuple[WeightEvent, Future[ShelfInventory]]] = []
+        self._interaction_jobs: list[_InteractionJob] = []
+        self._awaiting_commit: dict[str, dict] = {}
         self._submitted_weight_ids: set[str] = set()
         self._final_jobs: dict[str, Future[ShelfInventory]] = {}
         self._inventory_provider = inventory_provider
@@ -83,6 +104,8 @@ class ShelfVisionCoordinator:
         return bool(self._interaction_jobs)
 
     def start_session(self, session_id: str) -> bool:
+        self._interaction_jobs.clear()
+        self._awaiting_commit.clear()
         self._submitted_weight_ids = {
             str(entry.result.evidence["weight_event_id"])
             for entry in self._ledger.list_session(session_id)
@@ -116,12 +139,33 @@ class ShelfVisionCoordinator:
             persisted.status,
             sorted(self._state.baseline),
         )
+        for record in persisted.pending_interactions:
+            event = WeightEvent(**record["event"])
+            if event.event_id in self._submitted_weight_ids:
+                continue
+            previous = ShelfInventory.from_dict(record["previous"]) if record.get("previous") else None
+            if record.get("inventory"):
+                future = Future()
+                future.set_result(ShelfInventory.from_dict(record["inventory"]))
+            else:
+                future = self._worker.submit(
+                    event.shelf_id, purpose="interaction_retry" if record.get("retried") else "interaction",
+                    frame_count=self._retry_frames if record.get("retried") else self._burst_frames,
+                )
+            self._interaction_jobs.append(_InteractionJob(event, future, previous, record.get("retried", False)))
+            self._submitted_weight_ids.add(event.event_id)
+            # Recover the independent weight evidence before delivering a
+            # persisted candidate. This never mutates a cart by itself.
+            self._fusion.ingest_weight(event)
+        if persisted.pending_interactions:
+            self._persist()
         return self._state.baseline_valid
 
     def end_session(self) -> None:
         self._state = None
         self._baseline_jobs.clear()
         self._interaction_jobs.clear()
+        self._awaiting_commit.clear()
         self._final_jobs.clear()
         self._baseline_inventory_future = None
 
@@ -211,9 +255,9 @@ class ShelfVisionCoordinator:
         if event.event_id in self._submitted_weight_ids:
             return
         self._interaction_jobs.append(
-            (
-                event,
-                self._worker.submit(
+            _InteractionJob(
+                event=event,
+                future=self._worker.submit(
                     event.shelf_id,
                     purpose="interaction",
                     frame_count=self._burst_frames,
@@ -221,6 +265,7 @@ class ShelfVisionCoordinator:
             )
         )
         self._submitted_weight_ids.add(event.event_id)
+        self._persist()
         logger.info(
             "INTERACTION_BURST_SUBMITTED session=%s event=%s shelf=%s direction=%s delta_g=%.2f frames=%d",
             state.session_id, event.event_id, event.shelf_id,
@@ -241,11 +286,16 @@ class ShelfVisionCoordinator:
 
     def poll_interactions(self) -> list[VisionCandidate]:
         state = self._require_state()
-        pending: list[tuple[WeightEvent, Future[ShelfInventory]]] = []
+        if not self._interaction_jobs:
+            return []
+        pending: list[_InteractionJob] = []
+        blocked_shelves: set[str] = set()
         candidates: list[VisionCandidate] = []
-        for event, job in self._interaction_jobs:
-            if not job.done():
-                pending.append((event, job))
+        for interaction in self._interaction_jobs:
+            event, job = interaction.event, interaction.future
+            if event.shelf_id in blocked_shelves or not job.done():
+                pending.append(interaction)
+                blocked_shelves.add(event.shelf_id)
                 continue
             try:
                 inventory = job.result()
@@ -259,7 +309,8 @@ class ShelfVisionCoordinator:
                     valid=False,
                     invalid_reason="inference_job_failed",
                 )
-            previous = state.current.get(event.shelf_id)
+            previous = interaction.previous or state.current.get(event.shelf_id)
+            interaction.previous = previous
             logger.info(
                 "INTERACTION_BURST_RESULT session=%s event=%s shelf=%s valid=%s previous=%s current=%s frames=%s",
                 state.session_id, event.event_id, event.shelf_id, inventory.valid,
@@ -267,12 +318,39 @@ class ShelfVisionCoordinator:
                 inventory.frame_sequences,
             )
             candidate = self._candidate_from_inventory(event, previous, inventory)
+            assessment = self._fusion.assess_bundle(candidate, event)
+            if self._retry_enabled and not interaction.retried and assessment.reason:
+                logger.info(
+                    "INTERACTION_RETRY_SUBMITTED session=%s event=%s shelf=%s reason=%s frames=%s",
+                    state.session_id, event.event_id, event.shelf_id, assessment.reason, self._retry_frames,
+                )
+                try:
+                    interaction.future = self._worker.submit(
+                        event.shelf_id, purpose="interaction_retry", frame_count=self._retry_frames,
+                    )
+                    interaction.retried = True
+                    pending.append(interaction)
+                    blocked_shelves.add(event.shelf_id)
+                    continue
+                except Exception:
+                    logger.exception("Interaction retry could not be submitted | event=%s", event.event_id)
+            # Retried candidates remain subject to the same aggregate checks.
+            candidate = replace(candidate, evidence={**candidate.evidence, "retried": interaction.retried})
             candidates.append(candidate)
+            self._awaiting_commit[event.event_id] = {
+                "event": asdict(event), "previous": previous.to_dict() if previous else None,
+                "inventory": inventory.to_dict(), "retried": interaction.retried,
+            }
             if inventory.valid:
                 state.current[event.shelf_id] = inventory
-                self._persist()
         self._interaction_jobs = pending
+        self._persist()
         return candidates
+
+    def acknowledge_interaction(self, candidate: VisionCandidate) -> None:
+        """Discard durable pending evidence only after the ledger owns the result."""
+        self._awaiting_commit.pop(candidate.evidence.get("weight_event_id"), None)
+        self._persist()
 
     def request_final_inventory(self) -> bool:
         state = self._require_state()
@@ -323,6 +401,8 @@ class ShelfVisionCoordinator:
         sku: str | None = None
         confidence = 0.0
         changes: dict[str, int] = {}
+        opposite_changes: dict[str, int] = {}
+        bundle_confidences: dict[str, float] = {}
         if previous is not None and current.valid:
             all_skus = set(previous.counts) | set(current.counts)
             for candidate_sku in all_skus:
@@ -331,12 +411,19 @@ class ShelfVisionCoordinator:
                 directional_change = before - after if action == EventAction.PICKUP else after - before
                 if directional_change > 0:
                     changes[candidate_sku] = directional_change
+                    bundle_confidences[candidate_sku] = current.confidences.get(
+                        candidate_sku, previous.confidences.get(candidate_sku, 0.0)
+                    )
+                elif directional_change < 0:
+                    opposite_changes[candidate_sku] = -directional_change
             if len(changes) == 1:
                 sku = next(iter(changes))
-                confidence = current.confidences.get(
-                    sku, previous.confidences.get(sku, 0.0)
-                )
+            confidence = min(bundle_confidences.values(), default=0.0)
         shelf = event.shelf_id
+        logger.info(
+            "INTERACTION_BUNDLE_DETECTED session=%s event=%s shelf=%s action=%s items=%s delta_g=%.2f",
+            self._require_state().session_id, event.event_id, shelf, action.value, changes, event.delta_weight_g,
+        )
         return VisionCandidate(
             candidate_id=str(
                 uuid5(
@@ -361,6 +448,8 @@ class ShelfVisionCoordinator:
                 "previous_counts": previous.counts if previous else None,
                 "current_counts": current.counts,
                 "count_changes": changes,
+                "opposite_count_changes": opposite_changes,
+                "bundle_confidences": bundle_confidences,
                 "frames": list(current.frame_sequences),
                 "valid": current.valid,
                 "invalid_reason": current.invalid_reason,
@@ -414,6 +503,10 @@ class ShelfVisionCoordinator:
             baseline=self._encode_inventory_map(state.baseline),
             current=self._encode_inventory_map(state.current),
             final=self._encode_inventory_map(state.final) if state.final else None,
+            pending_interactions=[{
+                "event": asdict(job.event), "previous": job.previous.to_dict() if job.previous else None,
+                "retried": job.retried,
+            } for job in self._interaction_jobs] + list(self._awaiting_commit.values()),
         )
 
     def _require_state(self) -> ShelfVisionState:

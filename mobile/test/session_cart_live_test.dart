@@ -103,6 +103,73 @@ class FakeRealtimeService extends SessionCartRealtimeService {
 
 void main() {
   testWidgets(
+    'Complete multi-SKU bundle snapshots update and replay without double quantities',
+    (tester) async {
+      final repo = FakeSessionRepository();
+      final realtime = FakeRealtimeService();
+      final provider = SessionProvider(repo: repo, realtimeService: realtime);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sessionProvider.overrideWith((ref) => provider)],
+          child: MaterialApp(
+            home: SessionActiveScreen(
+              session: OpenCabinetSessionModel(
+                sessionId: 'session-live',
+                cabinetId: 'cabinet-1',
+                openedAt: DateTime.now(),
+                status: 'shopping',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final bundle = LiveTempCartModel.fromJson({
+        'session_id': 'session-live',
+        'snapshot_version': 'bundle-1',
+        'total_quantity': 3,
+        'subtotal': 36000,
+        'updated_at': DateTime.utc(2026, 10, 1, 0, 0, 1).toIso8601String(),
+        'items': [
+          {
+            'sku': 'milo_180ml',
+            'name': 'Milo hop 180ml',
+            'quantity': 1,
+            'unit_price': 12000,
+            'unit_weight_grams': 190,
+          },
+          {
+            'sku': 'pepsi_can_330ml',
+            'name': 'Pepsi lon 330ml',
+            'quantity': 2,
+            'unit_price': 12000,
+            'unit_weight_grams': 335,
+          },
+        ],
+      });
+      realtime.handler!(bundle);
+      await tester.pump();
+      expect(find.text('Milo hop 180ml'), findsOneWidget);
+      expect(find.text('Pepsi lon 330ml'), findsOneWidget);
+      expect(provider.liveTempCart!.totalQuantity, 3);
+      expect(
+        provider.liveTempCart!.subtotal,
+        36000,
+      ); // Backend-priced snapshot.
+      expect(provider.liveTempCart!.items.map((item) => item.quantity), [1, 2]);
+      realtime.handler!(bundle);
+      await tester.pump();
+      expect(provider.liveTempCart!.totalQuantity, 3);
+      expect(repo.reads, 1); // No polling or door-close transition required.
+      realtime.handler!(snapshot(0, 2));
+      await tester.pump();
+      expect(find.text('Milo hop 180ml'), findsNothing);
+      expect(find.text('Pepsi lon 330ml'), findsNothing);
+      expect(provider.liveTempCart!.totalQuantity, 0);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+  testWidgets(
     'Active screen shows WS pickup and return immediately; REST is fallback',
     (tester) async {
       final repo = FakeSessionRepository();

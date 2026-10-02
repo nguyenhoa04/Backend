@@ -333,6 +333,12 @@ class BackendClient:
         )
 
     def _send_queue_item(self, item: QueueItem) -> bool:
+        if item.item_type in {
+            "device_event:product_interaction", "telemetry:temp_cart",
+            "device_event:door_closed", "device_event:cart_ready", "session:finalize_cart",
+        } and self._queue.has_unacknowledged_product_before(item):
+            logger.debug("Bundle delivery waits for earlier product evidence | item=%s session=%s", item.id, item.session_id)
+            return False
         request_headers = self._device_headers()
         request_headers.update(item.headers)
         try:

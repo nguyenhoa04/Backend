@@ -2,9 +2,11 @@ from datetime import datetime, timezone
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.config import settings
 from app.models.cabinet import CabinetStatus
 from app.models.device_event import DeviceEvent, DeviceEventType
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
@@ -22,6 +24,7 @@ class DeviceEventService:
         self.cabinet_repository = CabinetRepository(db)
         self.device_event_repository = DeviceEventRepository(db)
         self.session_repository = SessionRepository(db)
+        self.product_cart_ready = True
 
     def create_device_event(self, payload: DeviceEventCreate) -> DeviceEvent:
         cabinet = self.cabinet_repository.get_by_id(payload.cabinet_id)
@@ -43,6 +46,7 @@ class DeviceEventService:
                     or existing_event.device_code != payload.device_code
                 ):
                     raise ConflictError("Correlation ID is already used for a different device event.")
+                self.product_cart_ready = self._bundle_complete(existing_event)
                 return existing_event
 
         session = None
@@ -54,11 +58,7 @@ class DeviceEventService:
                 raise ConflictError("Shopping session does not belong to this cabinet.")
             self._apply_session_transition(session, payload.event_type, payload.payload_json)
             if payload.event_type == DeviceEventType.PRODUCT_INTERACTION:
-                SessionCartService(self.db).apply_confirmed_product_event(
-                    session_id=session.id,
-                    cabinet_id=cabinet.id,
-                    payload=payload.payload_json or {},
-                )
+                self._apply_product_interaction(session, payload.payload_json or {})
 
         event = DeviceEvent(
             cabinet_id=payload.cabinet_id,
@@ -80,6 +80,63 @@ class DeviceEventService:
             self.db.rollback()
             raise ConflictError("Failed to persist device event due to a database conflict.") from exc
         return event
+
+    def _bundle_children(self, session_id, group: str) -> list[dict]:
+        return [event.payload_json for event in self.db.scalars(select(DeviceEvent).where(
+            DeviceEvent.session_id == session_id,
+            DeviceEvent.event_type == DeviceEventType.PRODUCT_INTERACTION,
+        )) if (event.payload_json or {}).get("interaction_group_id") == group]
+
+    def _bundle_complete(self, event: DeviceEvent) -> bool:
+        payload = event.payload_json or {}
+        items = (payload.get("evidence") or {}).get("bundle_items") or {}
+        group = payload.get("interaction_group_id")
+        if not group or len(items) <= 1:
+            return True
+        return set(items) == {child.get("sku_id") for child in self._bundle_children(event.session_id, group)}
+
+    def _apply_product_interaction(self, session: ShoppingSession, payload: dict) -> None:
+        service = SessionCartService(self.db)
+        action, product, _, quantity = service.validate_product_event(cabinet_id=session.cabinet_id, payload=payload)
+        group = payload.get("interaction_group_id")
+        evidence = payload.get("evidence") or {}
+        if not isinstance(evidence, dict):
+            raise BusinessValidationError("Product event evidence must be an object.")
+        items = evidence.get("bundle_items")
+        if not group:
+            service.apply_confirmed_product_event(session_id=session.id, cabinet_id=session.cabinet_id, payload=payload)
+            return
+        if not isinstance(group, str) or not isinstance(items, dict) or not items:
+            raise BusinessValidationError("Interaction group requires a complete bundle item map.")
+        if any(type(value) is not int or value < 1 for value in items.values()) or sum(items.values()) > settings.MAX_INTERACTION_BUNDLE_ITEMS:
+            raise BusinessValidationError("Interaction bundle exceeds the configured item bound.")
+        if items.get(product.sku) != quantity:
+            raise BusinessValidationError("Child quantity does not match its bundle item map.")
+        for sku, count in items.items():
+            service.validate_product_event(cabinet_id=session.cabinet_id, payload={**payload, "sku_id": sku, "quantity": count})
+        # Serialize group completion in databases with row-level locking. The
+        # Pi's background HTTP worker is also serialized; this protects other
+        # authenticated concurrent deliveries to the same session.
+        self.db.scalar(select(ShoppingSession).where(ShoppingSession.id == session.id).with_for_update())
+        children = self._bundle_children(session.id, group)
+        if any(child.get("sku_id") == product.sku for child in children):
+            raise ConflictError("Interaction group already has an event for this SKU.")
+        for child in children:
+            if (
+                (child.get("evidence") or {}).get("bundle_items") != items
+                or child.get("action") != action
+                or child.get("source_shelf") != payload.get("source_shelf")
+                or child.get("destination_shelf") != payload.get("destination_shelf")
+                or (child.get("evidence") or {}).get("weight_event_id") != (payload.get("evidence") or {}).get("weight_event_id")
+            ):
+                raise BusinessValidationError("Interaction group children contain conflicting evidence.")
+        children.append(payload)
+        self.product_cart_ready = set(items) == {child.get("sku_id") for child in children}
+        if self.product_cart_ready:
+            # Prior children are durable device events. The last child's
+            # transaction applies the complete bundle, once, before broadcasting.
+            for child in sorted(children, key=lambda value: value["sku_id"]):
+                service.apply_confirmed_product_event(session_id=session.id, cabinet_id=session.cabinet_id, payload=child)
 
     def list_device_events(self, *, offset: int = 0, limit: int = 100) -> tuple[list[DeviceEvent], int]:
         if offset < 0:

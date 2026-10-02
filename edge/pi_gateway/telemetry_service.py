@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import time
+from typing import Callable
 
 from backend_client import BackendClient
 from config import Settings
@@ -14,9 +15,10 @@ logger = logging.getLogger(__name__)
 
 
 class TelemetryService:
-    def __init__(self, settings: Settings, backend: BackendClient) -> None:
+    def __init__(self, settings: Settings, backend: BackendClient, *, cart_ready: Callable[[], bool] | None = None) -> None:
         self._settings = settings
         self._backend = backend
+        self._cart_ready = cart_ready
         self._last_status_push_at = 0.0
         self._last_weight_push_at = 0.0
         self._last_cart_push_at = 0.0
@@ -38,7 +40,7 @@ class TelemetryService:
     ) -> None:
         self._maybe_push_hardware_status(hardware_status, force=force_status)
         self._maybe_push_weight(hardware_status, force=force_weight)
-        if session:
+        if session and (self._cart_ready is None or self._cart_ready()):
             self._maybe_push_cart(session.session_id, cart, force=force_cart)
 
     def _maybe_push_hardware_status(self, hardware_status: HardwareStatus, *, force: bool) -> None:

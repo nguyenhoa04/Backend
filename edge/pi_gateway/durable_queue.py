@@ -172,6 +172,18 @@ class DurableQueue:
             rows = conn.execute("SELECT * FROM outbox_queue ORDER BY id ASC").fetchall()
         return [self._row_to_item(row) for row in rows]
 
+    def has_unacknowledged_product_before(self, item: QueueItem) -> bool:
+        """Commerce snapshots/checkout must not overtake a retry-delayed child."""
+        if not item.session_id:
+            return False
+        with self._connect() as conn:
+            row = conn.execute(
+                "SELECT 1 FROM outbox_queue WHERE session_id = ? AND id < ? "
+                "AND item_type = 'device_event:product_interaction' AND status != 'sent' LIMIT 1",
+                (item.session_id, item.id),
+            ).fetchone()
+        return row is not None
+
     def count_by_status(self, status: str) -> int:
         with self._connect() as conn:
             row = conn.execute("SELECT COUNT(*) AS count FROM outbox_queue WHERE status = ?", (status,)).fetchone()

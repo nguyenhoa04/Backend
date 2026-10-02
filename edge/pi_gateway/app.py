@@ -93,6 +93,7 @@ def main() -> None:
                 fusion_time_window_ms=settings.fusion_time_window_ms,
                 min_vision_confidence=settings.ai_confidence_threshold,
                 max_pending_evidence=settings.fusion_max_pending_evidence,
+                max_interaction_bundle_items=settings.max_interaction_bundle_items,
             ),
         )
         edge_processor = EdgeEventProcessor(
@@ -142,12 +143,18 @@ def main() -> None:
             baseline_frames=settings.vision_baseline_frames,
             final_frames=settings.vision_final_frames,
             active_shelves=settings.active_shelves,
+            fusion=fusion,
+            retry_enabled=settings.vision_interaction_retry_enabled,
+            retry_frames=settings.vision_interaction_retry_frames,
             inventory_provider=lambda: backend.request_shelf_inventory({
                 shelf: shelf_configuration.expected_skus(shelf)
                 for shelf in settings.active_shelves
             }),
         )
-        final_reconciler = FinalInventoryReconciler(catalog, shelf_configuration)
+        final_reconciler = FinalInventoryReconciler(
+            catalog, shelf_configuration, max_bundle_items=settings.max_interaction_bundle_items,
+            min_vision_confidence=settings.ai_confidence_threshold,
+        )
     backend_sync = BackendEventSync(backend)
     controller = SessionController(
         settings=settings,

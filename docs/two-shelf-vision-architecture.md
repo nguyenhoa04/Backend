@@ -26,8 +26,7 @@ per-frame product counts.
 
 Set `VISION_BURST_FRAMES=1` for low-latency shopping: a single valid fresh frame
 produces inventory evidence, but **only weight + vision confirmed by SensorFusion**
-can mutate TempCart. The unset interaction default remains 3 for compatibility;
-the example configuration opts into 1. Keep `VISION_BASELINE_FRAMES=3` and
+can mutate TempCart. The interaction default is 1. Keep `VISION_BASELINE_FRAMES=3` and
 `VISION_FINAL_FRAMES=3` for robust baseline/final majority voting. No model
 inference runs while idle or without a queued baseline, interaction, or final job.
 
@@ -40,6 +39,14 @@ time runs from queue submission through inventory voting, including queue wait;
 it excludes subsequent fusion and backend delivery. Failed/incomplete jobs also
 log timings and the attempted inference frame count. These are host wall-clock
 timings, not only the model's internal DSP/classifier timing.
+
+Shopping supports atomic multi-item pickup/return bundles. A successful
+one-frame inventory diff is checked against the summed calibrated weights and
+tolerances, then emits one deterministic quantity-aware event per changed SKU.
+Ambiguous or mismatching frames receive a bounded fresh-frame retry on the same
+worker; failed retries and mixed-direction transitions remain unresolved.
+See [Interaction bundles](interaction-bundles.md) for the algorithm, evidence,
+delivery ordering, configuration, and recovery behavior.
 
 `ShelfVisionCoordinator` owns the active session's baseline, current observed
 inventory, pending weight-triggered bursts, and final inventory. It persists

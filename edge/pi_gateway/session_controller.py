@@ -51,7 +51,10 @@ class SessionController:
         self._shelf_vision = shelf_vision
         self._final_reconciler = final_reconciler
         self._wake_backend_sync = wake_backend_sync
-        self._telemetry = TelemetryService(settings, backend)
+        self._telemetry = TelemetryService(
+            settings, backend,
+            cart_ready=lambda: self._edge_event_processor is None or self._edge_event_processor.prepare_cart_delivery(),
+        )
         self._cart = TempCart()
         self._sessions = SessionContextStore()
         self._hardware = HardwareStatus(
@@ -775,6 +778,9 @@ class SessionController:
         if self._edge_event_processor is not None:
             for candidate in vision.poll_interactions():
                 if self._edge_event_processor.handle_vision(candidate):
+                    acknowledge = getattr(vision, "acknowledge_interaction", None)
+                    if acknowledge is not None:
+                        acknowledge(candidate)
                     # Queue each committed cart state while shopping, even if
                     # several inference jobs finish in the same UART poll.
                     self._push_cart_after_fusion()

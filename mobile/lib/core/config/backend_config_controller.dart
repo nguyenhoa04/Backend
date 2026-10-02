@@ -37,7 +37,7 @@ class BackendConfigController extends ChangeNotifier {
   Future<bool> saveBaseUrl(String rawBaseUrl) async {
     final normalized = BackendConfigStorage.normalizeBaseUrl(rawBaseUrl);
     if (normalized == null) {
-      _error = 'Enter a valid URL like http://192.168.0.102:8000';
+      _error = 'Enter a valid URL like http://192.168.0.105:8000';
       notifyListeners();
       return false;
     }

@@ -88,7 +88,7 @@ make seed
 The backend must be reachable from both the Raspberry Pi and the phone.
 Examples:
 
-- same Wi-Fi: `http://192.168.0.102:8000`
+- same Wi-Fi: `http://192.168.0.105:8000`
 - VPS: `http://your-server-ip:8000`
 - domain: `https://api.example.com`
 
@@ -107,7 +107,7 @@ cp edge/pi_gateway/.env.example edge/pi_gateway/.env
 Update `edge/pi_gateway/.env`:
 
 ```env
-BACKEND_BASE_URL=http://192.168.0.102:8000
+BACKEND_BASE_URL=http://192.168.0.105:8000
 CABINET_CODE=CAB-DEMO-001
 DEVICE_CODE=PI-CAB-DEMO-001
 DEVICE_KEY=demo-key-cab-demo-001
@@ -164,7 +164,7 @@ From the Flutter project:
 ```bash
 cd ~/Backend/mobile
 flutter pub get
-flutter run --dart-define=BASE_URL=http://192.168.0.102:8000
+flutter run --dart-define=BASE_URL=http://192.168.0.105:8000
 ```
 
 The app also has runtime backend URL configuration in the login flow, so the phone can be pointed at another backend later.
