@@ -1,0 +1,101 @@
+eK��.0[0m
+[0;32m�ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:7176
+load:0x40078000,len:15564
+ho 0 tail 12 room 4
+load:0x40080400,len:4
+load:0x40080404,len:3904
+entry 0x40080640
+[0;32mI (31) boot: ESP-IDF v5.3.1-2-gb55591ff65-dirty 2nd stage bootloader[0m
+[0;32mI (31) boot: compile time Sep  5 2026 14:34:49[0m
+[0;32mI (33) boot: Multicore bootloader[0m
+[0;32mI (37) boot: chip revision: v3.0[0m
+[0;32mI (41) boot.esp32: SPI Speed      : 40MHz[0m
+[0;32mI (46) boot.esp32: SPI Mode       : DIO[0m
+[0;32mI (50) boot.esp32: SPI Flash Size : 2MB[0m
+[0;32mI (55) boot: Enabling RNG early entropy source...[0m
+[0;32mI (60) boot: Partition Table:[0m
+[0;32mI (64) boot: ## Label            Usage          Type ST Offset   Length[0m
+[0;32mI (71) boot:  0 nvs              WiFi data        01 02 00009000 00006000[0m
+[0;32mI (78) boot:  1 phy_init         RF data          01 01 0000f000 00001000[0m
+[0;32mI (86) boot:  2 factory          factory app      00 00 00010000 00100000[0m
+[0;32mI (93) boot: End of partition table[0m
+[0;32mI (98) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=0bd74h ( 48500) map[0m
+[0;32mI (123) esp_image: segment 1: paddr=0001bd9c vaddr=3ffb0000 size=02454h (  9300) load[0m
+[0;32mI (126) esp_image: segment 2: paddr=0001e1f8 vaddr=40080000 size=01e20h (  7712) load[0m
+[0;32mI (132) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=1d15ch (119132) map[0m
+[0;32mI (178) esp_image: segment 4: paddr=0003d184 vaddr=40081e20 size=0bc68h ( 48232) load[0m
+[0;32mI (204) boot: Loaded app from partition at offset 0x10000[0m
+[0;32mI (204) boot: Disabling RNG early entropy source...[0m
+[0;32mI (216) cpu_start: Multicore app[0m
+[0;32mI (225) cpu_start: Pro cpu start user code[0m
+[0;32mI (225) cpu_start: cpu freq: 160000000 Hz[0m
+[0;32mI (225) app_init: Application information:[0m
+[0;32mI (228) app_init: Project name:     esp32_node[0m
+[0;32mI (233) app_init: App version:      v5.3.1-2-gb55591ff65-dirty[0m
+[0;32mI (239) app_init: Compile time:     Sep 26 2026 10:18:53[0m
+[0;32mI (245) app_init: ELF file SHA256:  4e2bf4af0...[0m
+[0;32mI (251) app_init: ESP-IDF:          v5.3.1-2-gb55591ff65-dirty[0m
+[0;32mI (257) efuse_init: Min chip rev:     v0.0[0m
+[0;32mI (262) efuse_init: Max chip rev:     v3.99 [0m
+[0;32mI (267) efuse_init: Chip rev:         v3.0[0m
+[0;32mI (272) heap_init: Initializing. RAM available for dynamic allocation:[0m
+[0;32mI (279) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM[0m
+[0;32mI (285) heap_init: At 3FFB2D48 len 0002D2B8 (180 KiB): DRAM[0m
+[0;32mI (291) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM[0m
+[0;32mI (297) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM[0m
+[0;32mI (304) heap_init: At 4008DA88 len 00012578 (73 KiB): IRAM[0m
+[0;32mI (312) spi_flash: detected chip: generic[0m
+[0;32mI (315) spi_flash: flash io: dio[0m
+[0;33mW (319) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.[0m
+[0;32mI (332) main_task: Started on CPU0[0m
+[0;32mI (342) main_task: Calling app_main()[0m
+[0;32mI (342) MAIN_APP: System is starting...[0m
+[0;32mI (342) PI_UART: UART initialized successfully.[0m
+[0;32mI (342) gpio: GPIO[25]| InputEn: 0| OutputEn: 1| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (352) gpio: GPIO[34]| InputEn: 1| OutputEn: 0| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (362) HX711: HX711 interface ready: SCK=GPIO25, channels=1[0m
+[0;32mI (372) gpio: GPIO[26]| InputEn: 0| OutputEn: 1| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (382) gpio: GPIO[35]| InputEn: 1| OutputEn: 0| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (392) HX711: HX711 interface ready: SCK=GPIO26, channels=1[0m
+[0;32mI (392) MAIN_APP: Warming up 2 independent HX711 converter(s) for 2 seconds...[0m
+[0;32mI (3232) MAIN_APP: Auto-taring shelf 1 on startup...[0m
+[0;32mI (3432) MAIN_APP: SHELF_1 tare complete | samples=20 | offset_total=0 | scale_total=32.000[0m
+[0;32mI (3432) MAIN_APP: Auto-taring shelf 2 on startup...[0m
+[0;32mI (5162) MAIN_APP: SHELF_2 tare complete | samples=20 | offset_total=-461430 | scale_total=32.000[0m
+[0;32mI (5162) gpio: GPIO[4]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (5162) gpio: GPIO[5]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (5172) DOOR_SESSION: MC-38 ready | GPIO=5 | raw=1 | door=open | lock=locked | session=idle[0m
+[0;32mI (5182) MAIN_APP: SHELF_1 -> TOTAL: 0.0 | RAW: 0 | OFFSET: 0[0m
+[0;32mI (5192) main_task: Returned from app_main()[0m
+[0;32mI (5242) MAIN_APP: SHELF_2 -> TOTAL: 0.0 | RAW: -461431 | OFFSET: -461430[0m
+[0;32mI (8642) MAIN_APP: SHELF_2 -> TOTAL: -15.0 | RAW: -461911 | OFFSET: -461430[0m
+[0;32mI (8822) MAIN_APP: SHELF_2 -> TOTAL: -29.0 | RAW: -462350 | OFFSET: -461430[0m
+[0;32mI (8922) MAIN_APP: SHELF_2 -> TOTAL: -157.0 | RAW: -466466 | OFFSET: -461430[0m
+[0;32mI (9012) MAIN_APP: SHELF_2 -> TOTAL: -370.0 | RAW: -473277 | OFFSET: -461430[0m
+[0;32mI (9102) MAIN_APP: SHELF_2 -> TOTAL: -255.0 | RAW: -469579 | OFFSET: -461430[0m
+[0;32mI (9192) MAIN_APP: SHELF_2 -> TOTAL: -23.0 | RAW: -462175 | OFFSET: -461430[0m
+[0;32mI (9282) MAIN_APP: SHELF_2 -> TOTAL: 6.0 | RAW: -461249 | OFFSET: -461430[0m
+[0;32mI (9472) MAIN_APP: SHELF_2 -> TOTAL: -10.0 | RAW: -461765 | OFFSET: -461430[0m
+[0;32mI (9652) MAIN_APP: SHELF_2 -> TOTAL: -24.0 | RAW: -462188 | OFFSET: -461430[0m
+[0;32mI (10112) MAIN_APP: SHELF_2 -> TOTAL: -34.0 | RAW: -462521 | OFFSET: -461430[0m
+[0;32mI (10942) MAIN_APP: SHELF_2 -> TOTAL: -23.0 | RAW: -462179 | OFFSET: -461430[0m
+[0;32mI (11672) MAIN_APP: SHELF_2 -> TOTAL: -7.0 | RAW: -461664 | OFFSET: -461430[0m
+[0;32mI (13232) MAIN_APP: SHELF_2 -> TOTAL: -12.0 | RAW: -461778 | OFFSET: -461430[0m
+[0;32mI (13962) MAIN_APP: SHELF_2 -> TOTAL: 0.0 | RAW: -461386 | OFFSET: -461430[0m
+[0;32mI (14612) MAIN_APP: SHELF_2 -> TOTAL: 18.0 | RAW: -460848 | OFFSET: -461430[0m
+[0;32mI (14792) MAIN_APP: SHELF_2 -> TOTAL: 0.0 | RAW: -461367 | OFFSET: -461430[0m
+[0;32mI (15162) MAIN_APP: SHELF_2 -> TOTAL: 16.0 | RAW: -460920 | OFFSET: -461430[0m
+[0;32mI (16442) MAIN_APP: SHELF_2 -> TOTAL: 53.0 | RAW: -459724 | OFFSET: -461430[0m
+[0;32mI (16532) MAIN_APP: SHELF_2 -> TOTAL: 81.0 | RAW: -458849 | OFFSET: -461430[0m
+[0;32mI (16632) MAIN_APP: SHELF_2 -> TOTAL: 49.0 | RAW: -459849 | OFFSET: -461430[0m
+[0;32mI (16722) MAIN_APP: SHELF_2 -> TOTAL: 29.0 | RAW: -460518 | OFFSET: -461430[0m
+[0;32mI (16902) MAIN_APP: SHELF_2 -> TOTAL: 41.0 | RAW: -460125 | OFFSET: -461430[0m
+[0;32mI (17452) MAIN_APP: SHELF_2 -> TOTAL: 30.0 | RAW: -460480 | OFFSET: -461430[0m
+[0;32mI (17912) MAIN_APP: SHELF_2 -> TOTAL: 19.0 | RAW: -460828 | OFFSET: -461430[0m
+[0;32mI (18552) MAIN_APP: SHELF_2 -> TOTAL: 8.0 | RAW: -461165 | OFFSET: -461430[0m

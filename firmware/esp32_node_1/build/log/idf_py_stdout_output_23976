@@ -1,0 +1,85 @@
+٥ͥ��� v3.0[0m
+�ets Jul 29 2019 12:21:46
+
+rst:0x1 (POWERON_RESET),boot:0x13 (SPI_FAST_FLASH_BOOT)
+configsip: 0, SPIWP:0xee
+clk_drv:0x00,q_drv:0x00,d_drv:0x00,cs0_drv:0x00,hd_drv:0x00,wp_drv:0x00
+mode:DIO, clock div:2
+load:0x3fff0030,len:7176
+load:0x40078000,len:15564
+ho 0 tail 12 room 4
+load:0x40080400,len:4
+load:0x40080404,len:3904
+entry 0x40080640
+[0;32mI (31) boot: ESP-IDF v5.3.1-2-gb55591ff65-dirty 2nd stage bootloader[0m
+[0;32mI (31) boot: compile time Sep  5 2026 14:34:49[0m
+[0;32mI (33) boot: Multicore bootloader[0m
+[0;32mI (37) boot: chip revision: v3.0[0m
+[0;32mI (41) boot.esp32: SPI Speed      : 40MHz[0m
+[0;32mI (46) boot.esp32: SPI Mode       : DIO[0m
+[0;32mI (50) boot.esp32: SPI Flash Size : 2MB[0m
+[0;32mI (55) boot: Enabling RNG early entropy source...[0m
+[0;32mI (60) boot: Partition Table:[0m
+[0;32mI (64) boot: ## Label            Usage          Type ST Offset   Length[0m
+[0;32mI (71) boot:  0 nvs              WiFi data        01 02 00009000 00006000[0m
+[0;32mI (78) boot:  1 phy_init         RF data          01 01 0000f000 00001000[0m
+[0;32mI (86) boot:  2 factory          factory app      00 00 00010000 00100000[0m
+[0;32mI (93) boot: End of partition table[0m
+[0;32mI (98) esp_image: segment 0: paddr=00010020 vaddr=3f400020 size=0c978h ( 51576) map[0m
+[0;32mI (124) esp_image: segment 1: paddr=0001c9a0 vaddr=3ffb0000 size=0253ch (  9532) load[0m
+[0;32mI (128) esp_image: segment 2: paddr=0001eee4 vaddr=40080000 size=01134h (  4404) load[0m
+[0;32mI (131) esp_image: segment 3: paddr=00020020 vaddr=400d0020 size=21fcch (139212) map[0m
+[0;32mI (186) esp_image: segment 4: paddr=00041ff4 vaddr=40081134 size=0d1bch ( 53692) load[0m
+[0;32mI (214) boot: Loaded app from partition at offset 0x10000[0m
+[0;32mI (214) boot: Disabling RNG early entropy source...[0m
+[0;32mI (226) cpu_start: Multicore app[0m
+[0;32mI (235) cpu_start: Pro cpu start user code[0m
+[0;32mI (235) cpu_start: cpu freq: 160000000 Hz[0m
+[0;32mI (235) app_init: Application information:[0m
+[0;32mI (238) app_init: Project name:     esp32_node[0m
+[0;32mI (243) app_init: App version:      v5.3.1-2-gb55591ff65-dirty[0m
+[0;32mI (249) app_init: Compile time:     Sep 27 2026 19:32:48[0m
+[0;32mI (255) app_init: ELF file SHA256:  97c7e9e02...[0m
+[0;32mI (261) app_init: ESP-IDF:          v5.3.1-2-gb55591ff65-dirty[0m
+[0;32mI (267) efuse_init: Min chip rev:     v0.0[0m
+[0;32mI (272) efuse_init: Max chip rev:     v3.99 [0m
+[0;32mI (277) efuse_init: Chip rev:         v3.0[0m
+[0;32mI (282) heap_init: Initializing. RAM available for dynamic allocation:[0m
+[0;32mI (289) heap_init: At 3FFAE6E0 len 00001920 (6 KiB): DRAM[0m
+[0;32mI (295) heap_init: At 3FFB2E68 len 0002D198 (180 KiB): DRAM[0m
+[0;32mI (301) heap_init: At 3FFE0440 len 00003AE0 (14 KiB): D/IRAM[0m
+[0;32mI (307) heap_init: At 3FFE4350 len 0001BCB0 (111 KiB): D/IRAM[0m
+[0;32mI (314) heap_init: At 4008E2F0 len 00011D10 (71 KiB): IRAM[0m
+[0;32mI (322) spi_flash: detected chip: generic[0m
+[0;32mI (325) spi_flash: flash io: dio[0m
+[0;33mW (329) spi_flash: Detected size(4096k) larger than the size in the binary image header(2048k). Using the size in the binary image header.[0m
+[0;32mI (343) main_task: Started on CPU0[0m
+[0;32mI (353) main_task: Calling app_main()[0m
+[0;32mI (353) MAIN_APP: System is starting...[0m
+[0;32mI (353) PI_UART: UART initialized successfully.[0m
+[0;32mI (393) CAL_STORE: Calibration NVS ready[0m
+[0;33mW (393) MAIN_APP: SHELF_1 has no saved calibration; maintenance calibration required[0m
+[0;32mI (393) gpio: GPIO[25]| InputEn: 0| OutputEn: 1| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (403) gpio: GPIO[34]| InputEn: 1| OutputEn: 0| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (413) HX711: HX711 interface ready: SCK=GPIO25, channels=1[0m
+[0;33mW (413) MAIN_APP: SHELF_2 has no saved calibration; maintenance calibration required[0m
+[0;32mI (423) gpio: GPIO[26]| InputEn: 0| OutputEn: 1| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (433) gpio: GPIO[35]| InputEn: 1| OutputEn: 0| OpenDrain: 0| Pullup: 0| Pulldown: 0| Intr:0 [0m
+[0;32mI (443) HX711: HX711 interface ready: SCK=GPIO26, channels=1[0m
+[0;32mI (453) MAIN_APP: Warming up 2 independent HX711 converter(s) for 2 seconds...[0m
+[0;32mI (3283) MAIN_APP: Startup auto-tare disabled; using persisted calibration only[0m
+[0;32mI (3283) gpio: GPIO[4]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (3283) gpio: GPIO[5]| InputEn: 0| OutputEn: 0| OpenDrain: 0| Pullup: 1| Pulldown: 0| Intr:0 [0m
+[0;32mI (3293) DOOR_SESSION: MC-38 ready | GPIO=5 | raw=1 | door=open | lock=locked | session=idle[0m
+
+cmd> [0;32mI (3303) main_task: Returned from app_main()[0m
+[0;33mW (3353) MAIN_APP: SHELF_1 weight disabled until tare and calibration are saved[0m
+[0;33mW (3353) MAIN_APP: SHELF_2 weight disabled until tare and calibration are saved[0m
+CALIBRATION:STATUS
+CALIBRATION: SHELF_1 ready=no offset=-186477(invalid) scale=32.0000(invalid) stored=no
+CALIBRATION: SHELF_2 ready=no offset=-186477(invalid) scale=32.0000(invalid) stored=no
+cmd> MAINTENANCE:START
+MAINTENANCE: ERROR close door and finish active session first
+cmd> TARE:SHELF_1
+TARE: ERROR maintenance mode required
+cmd> 
