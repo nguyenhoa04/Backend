@@ -79,7 +79,7 @@ class Settings:
     vision_final_frames: int = 3
     vision_frame_timeout_seconds: float = 1.0
     vision_shelf_ids: tuple[str, ...] = ("shelf_1", "shelf_2")
-    active_shelves: tuple[str, ...] = ("shelf_1", "shelf_2")
+    active_shelves: tuple[str, ...] = ("shelf_1",)
     shelf_1_camera_source: str = "/dev/video0"
     shelf_2_camera_id: int = 0
     shelf_1_camera_width: int = 320
@@ -187,7 +187,7 @@ def load_settings(env_path: str | None = None) -> Settings:
 def _get_active_shelves() -> tuple[str, ...]:
     shelves = tuple(
         part.strip().lower()
-        for part in os.getenv("ACTIVE_SHELVES", "shelf_1,shelf_2").split(",")
+        for part in os.getenv("ACTIVE_SHELVES", "shelf_1").split(",")
     )
     if (
         not shelves

@@ -45,7 +45,7 @@ class TelemetryService:
 
     def _maybe_push_hardware_status(self, hardware_status: HardwareStatus, *, force: bool) -> None:
         payload = hardware_status.to_hardware_status_payload()
-        fingerprint = payload_fingerprint(payload)
+        fingerprint = payload_fingerprint({key: value for key, value in payload.items() if key != "device_timestamp"})
         now = time.monotonic()
         due = now - self._last_status_push_at >= self._settings.hardware_status_interval_seconds
 
@@ -59,7 +59,7 @@ class TelemetryService:
             return
 
         payload = hardware_status.to_weight_payload()
-        fingerprint = payload_fingerprint(payload)
+        fingerprint = payload_fingerprint({key: value for key, value in payload.items() if key != "device_timestamp"})
         now = time.monotonic()
         due = now - self._last_weight_push_at >= self._settings.weight_telemetry_interval_seconds
 

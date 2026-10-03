@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import math
+import time
 from concurrent.futures import Future
 from dataclasses import asdict, dataclass, field, replace
 from typing import Callable
@@ -8,7 +10,7 @@ from uuid import NAMESPACE_URL, uuid5
 
 from event_ledger import EventLedger
 from inference_scheduler import InferenceWorker
-from models import EventAction, ShelfInventory, VisionCandidate, WeightEvent
+from models import EventAction, ShelfInventory, VisionCandidate, WeightEvent, WeightReading
 from shelf_config import ShelfConfiguration
 from product_catalog import load_default_catalog
 from sensor_fusion import SensorFusionConfig, SensorFusionEngine
@@ -40,6 +42,21 @@ class _InteractionJob:
     future: Future[ShelfInventory]
     previous: ShelfInventory | None = None
     retried: bool = False
+    speculative_started_at: float | None = None
+    physical_trigger_at_unix_ms: float | None = None
+    latency_trace: dict | None = None
+
+
+@dataclass
+class _SpeculativeJob:
+    future: Future[ShelfInventory]
+    previous: ShelfInventory
+    reference_weight_g: float
+    delta_g: float
+    started_at: float
+    trigger_at_unix_ms: float
+    spread_g: float
+    compatible: bool = True
 
 
 class ShelfVisionCoordinator:
@@ -87,6 +104,7 @@ class ShelfVisionCoordinator:
         self._state: ShelfVisionState | None = None
         self._baseline_jobs: dict[str, Future[ShelfInventory]] = {}
         self._interaction_jobs: list[_InteractionJob] = []
+        self._speculative_jobs: dict[str, _SpeculativeJob] = {}
         self._awaiting_commit: dict[str, dict] = {}
         self._submitted_weight_ids: set[str] = set()
         self._final_jobs: dict[str, Future[ShelfInventory]] = {}
@@ -106,6 +124,7 @@ class ShelfVisionCoordinator:
         return bool(self._interaction_jobs)
 
     def start_session(self, session_id: str) -> bool:
+        self._discard_speculations()
         self._interaction_jobs.clear()
         self._awaiting_commit.clear()
         self._submitted_weight_ids = {
@@ -154,7 +173,9 @@ class ShelfVisionCoordinator:
                     event.shelf_id, purpose="interaction_retry" if record.get("retried") else "interaction",
                     frame_count=self._retry_frames if record.get("retried") else self._burst_frames,
                 )
-            self._interaction_jobs.append(_InteractionJob(event, future, previous, record.get("retried", False)))
+            self._interaction_jobs.append(_InteractionJob(event, future, previous, record.get("retried", False),
+                                                         physical_trigger_at_unix_ms=record.get("physical_trigger_at_unix_ms"),
+                                                         latency_trace=record.get("latency_trace")))
             self._submitted_weight_ids.add(event.event_id)
             # Recover the independent weight evidence before delivering a
             # persisted candidate. This never mutates a cart by itself.
@@ -164,6 +185,7 @@ class ShelfVisionCoordinator:
         return self._state.baseline_valid
 
     def end_session(self) -> None:
+        self._discard_speculations()
         self._state = None
         self._baseline_jobs.clear()
         self._interaction_jobs.clear()
@@ -250,24 +272,80 @@ class ShelfVisionCoordinator:
                     self._require_state().session_id, shelf_id, detected_counts, expected_counts,
                 )
 
+    def _discard_speculations(self) -> None:
+        for job in self._speculative_jobs.values():
+            job.future.cancel()  # Running jobs cannot be cancelled; results are simply ignored.
+        self._speculative_jobs.clear()
+
+    def observe_weight_change(
+        self, reading: WeightReading, *, reference_weight_g: float | None,
+        minimum_delta_g: float, maximum_delta_g: float, spread_g: float,
+    ) -> None:
+        """At most one speculative frame per raw transition, never a cart event."""
+        state = self._state
+        if (state is None or not state.baseline_valid or state.status not in {"active", "door_open"}
+                or reading.shelf_id not in self._active_shelves or self._burst_frames != 1
+                or reference_weight_g is None or not math.isfinite(reading.weight_g)):
+            return
+        delta = reading.weight_g - reference_weight_g
+        existing = self._speculative_jobs.get(reading.shelf_id)
+        if abs(delta) < minimum_delta_g or abs(delta) > maximum_delta_g:
+            if existing:
+                existing.future.cancel()
+                self._speculative_jobs.pop(reading.shelf_id, None)
+            return
+        if existing:
+            if delta * existing.delta_g <= 0 or abs(reference_weight_g - existing.reference_weight_g) > spread_g:
+                existing.compatible = False
+                existing.future.cancel()
+            existing.delta_g = delta
+            return  # Never continuously re-infer a fluctuating transition.
+        if any(job.event.shelf_id == reading.shelf_id for job in self._interaction_jobs):
+            return
+        previous = state.current.get(reading.shelf_id)
+        if previous is None:
+            return
+        self._speculative_jobs[reading.shelf_id] = _SpeculativeJob(
+            self._worker.submit(reading.shelf_id, purpose="interaction", frame_count=1),
+            previous, reference_weight_g, delta, time.monotonic(), time.time() * 1000, spread_g,
+        )
+        logger.info("SPECULATIVE_INFERENCE_SUBMITTED session=%s shelf=%s delta_g=%.2f", state.session_id, reading.shelf_id, delta)
+
     def submit_weight_event(self, event: WeightEvent) -> None:
         state = self._require_state()
         if not state.baseline_valid or event.shelf_id not in self._active_shelves:
             return
         if event.event_id in self._submitted_weight_ids:
             return
+        speculative = self._speculative_jobs.pop(event.shelf_id, None)
+        fresh_seconds = self._fusion.config.fusion_time_window_ms / 1000
+        reusable = speculative is not None and speculative.compatible and not speculative.future.cancelled() and (
+            0 <= event.timestamp_monotonic - speculative.started_at <= fresh_seconds
+            and abs(event.before_weight_g - speculative.reference_weight_g) <= speculative.spread_g
+            and abs(event.delta_weight_g - speculative.delta_g) <= speculative.spread_g
+            and event.delta_weight_g * speculative.delta_g > 0
+            and state.current.get(event.shelf_id) == speculative.previous
+        )
+        if speculative and not reusable:
+            speculative.future.cancel()
+            logger.info("SPECULATIVE_INFERENCE_DISCARDED event=%s shelf=%s", event.event_id, event.shelf_id)
         self._interaction_jobs.append(
             _InteractionJob(
                 event=event,
-                future=self._worker.submit(
+                future=speculative.future if reusable else self._worker.submit(
                     event.shelf_id,
                     purpose="interaction",
                     frame_count=self._burst_frames,
                 ),
+                previous=speculative.previous if reusable else None,
+                speculative_started_at=speculative.started_at if reusable else None,
+                physical_trigger_at_unix_ms=speculative.trigger_at_unix_ms if speculative else event.created_at_unix_ms,
             )
         )
         self._submitted_weight_ids.add(event.event_id)
         self._persist()
+        if reusable:
+            logger.info("SPECULATIVE_INFERENCE_REUSED event=%s shelf=%s", event.event_id, event.shelf_id)
         logger.info(
             "INTERACTION_BURST_SUBMITTED session=%s event=%s shelf=%s direction=%s delta_g=%.2f frames=%d",
             state.session_id, event.event_id, event.shelf_id,
@@ -281,6 +359,7 @@ class ShelfVisionCoordinator:
             self._persist()
 
     def mark_door_closed(self) -> None:
+        self._discard_speculations()
         state = self._require_state()
         if state.status in {"active", "door_open"}:
             state.status = "door_closed"
@@ -313,6 +392,16 @@ class ShelfVisionCoordinator:
                 )
             previous = interaction.previous or state.current.get(event.shelf_id)
             interaction.previous = previous
+            if interaction.speculative_started_at is not None:
+                captured = inventory.frame_captured_at_monotonic or inventory.captured_at_monotonic
+                if (not inventory.valid or captured < interaction.speculative_started_at
+                        or time.monotonic() - captured > self._fusion.config.fusion_time_window_ms / 1000):
+                    logger.info("SPECULATIVE_INFERENCE_DISCARDED event=%s shelf=%s reason=stale_or_invalid_frame", event.event_id, event.shelf_id)
+                    interaction.future = self._worker.submit(event.shelf_id, purpose="interaction", frame_count=self._burst_frames)
+                    interaction.speculative_started_at = None
+                    pending.append(interaction)
+                    blocked_shelves.add(event.shelf_id)
+                    continue
             logger.info(
                 "INTERACTION_BURST_RESULT session=%s event=%s shelf=%s valid=%s previous=%s current=%s frames=%s",
                 state.session_id, event.event_id, event.shelf_id, inventory.valid,
@@ -320,7 +409,34 @@ class ShelfVisionCoordinator:
                 inventory.frame_sequences,
             )
             candidate = self._candidate_from_inventory(event, previous, inventory)
+            if interaction.latency_trace is None:
+                interaction.latency_trace = {
+                    "weight_event_created_at_unix_ms": event.created_at_unix_ms,
+                    "physical_trigger_at_unix_ms": interaction.physical_trigger_at_unix_ms or event.created_at_unix_ms,
+                    "vision_completed_at_unix_ms": (time.time() + inventory.captured_at_monotonic - time.monotonic()) * 1000,
+                }
+            candidate = replace(candidate, evidence={
+                **candidate.evidence,
+                "latency_trace": interaction.latency_trace,
+            })
             assessment = self._fusion.assess_bundle(candidate, event)
+            if interaction.speculative_started_at is not None and assessment.reason:
+                # A partially completed movement/hand occlusion is not a
+                # compatible preview. Request the normal fresh stable frame;
+                # quantity completion and retry remain available after it.
+                logger.info("SPECULATIVE_INFERENCE_DISCARDED event=%s shelf=%s reason=%s",
+                            event.event_id, event.shelf_id, assessment.reason)
+                interaction.future = self._worker.submit(event.shelf_id, purpose="interaction", frame_count=self._burst_frames)
+                interaction.speculative_started_at = None
+                interaction.latency_trace = None
+                pending.append(interaction)
+                blocked_shelves.add(event.shelf_id)
+                continue
+            if assessment.reason == "aggregate_weight_mismatch":
+                candidate = self._fusion.recover_bundle_quantity(
+                    candidate, event, cart_quantity=self._cart_quantity_provider, allow_before_retry=True,
+                )
+                assessment = self._fusion.assess_bundle(candidate, event)
             if self._retry_enabled and not interaction.retried and assessment.reason:
                 logger.info(
                     "INTERACTION_RETRY_SUBMITTED session=%s event=%s shelf=%s reason=%s frames=%s",
@@ -331,6 +447,7 @@ class ShelfVisionCoordinator:
                         event.shelf_id, purpose="interaction_retry", frame_count=self._retry_frames,
                     )
                     interaction.retried = True
+                    interaction.latency_trace = None
                     pending.append(interaction)
                     blocked_shelves.add(event.shelf_id)
                     continue
@@ -338,14 +455,14 @@ class ShelfVisionCoordinator:
                     logger.exception("Interaction retry could not be submitted | event=%s", event.event_id)
             # Retried candidates remain subject to the same aggregate checks.
             candidate = replace(candidate, evidence={**candidate.evidence, "retried": interaction.retried})
-            if interaction.retried and assessment.reason == "aggregate_weight_mismatch":
-                candidate = self._fusion.recover_bundle_quantity(
-                    candidate, event, cart_quantity=self._cart_quantity_provider,
-                )
+            if assessment.reason is None:
+                interaction.latency_trace.setdefault("fusion_confirmed_at_unix_ms", time.time() * 1000)
             candidates.append(candidate)
             self._awaiting_commit[event.event_id] = {
                 "event": asdict(event), "previous": previous.to_dict() if previous else None,
                 "inventory": inventory.to_dict(), "retried": interaction.retried,
+                "physical_trigger_at_unix_ms": interaction.physical_trigger_at_unix_ms,
+                "latency_trace": interaction.latency_trace,
             }
             if inventory.valid:
                 state.current[event.shelf_id] = inventory
@@ -512,6 +629,8 @@ class ShelfVisionCoordinator:
             pending_interactions=[{
                 "event": asdict(job.event), "previous": job.previous.to_dict() if job.previous else None,
                 "retried": job.retried,
+                "physical_trigger_at_unix_ms": job.physical_trigger_at_unix_ms,
+                "latency_trace": job.latency_trace,
             } for job in self._interaction_jobs] + list(self._awaiting_commit.values()),
         )
 

@@ -102,6 +102,49 @@ class FakeRealtimeService extends SessionCartRealtimeService {
 }
 
 void main() {
+  testWidgets('Applied WS snapshots log end-to-end latency without REST', (
+    tester,
+  ) async {
+    final repo = FakeSessionRepository();
+    final realtime = FakeRealtimeService();
+    final provider = SessionProvider(repo: repo, realtimeService: realtime);
+    final originalDebugPrint = debugPrint;
+    final logs = <String>[];
+    debugPrint = (String? message, {int? wrapWidth}) {
+      if (message != null) logs.add(message);
+    };
+    try {
+      provider.watchTempCartForSession('session-live');
+      final current = snapshot(1, 1);
+      final now = DateTime.now().millisecondsSinceEpoch;
+      realtime.handler!(
+        LiveTempCartModel(
+          sessionId: current.sessionId,
+          snapshotVersion: current.snapshotVersion,
+          totalQuantity: current.totalQuantity,
+          subtotal: current.subtotal,
+          updatedAt: current.updatedAt,
+          items: current.items,
+          latencyTrace: {
+            'event_id': 'milo-latency',
+            'fusion_to_backend_ms': 50,
+            'backend_ms': 10,
+            'websocket_broadcast_at_unix_ms': now - 20,
+            'physical_trigger_at_unix_ms': now - 800,
+          },
+        ),
+      );
+      expect(provider.liveTempCart!.totalQuantity, 1);
+      expect(repo.reads, 0);
+      expect(logs.single, contains('LATENCY_TRACE event=milo-latency'));
+      expect(logs.single, contains('flutter_snapshot_applied_at_unix_ms='));
+      expect(logs.single, contains('websocket_ms='));
+      expect(logs.single, contains('total_ms='));
+    } finally {
+      debugPrint = originalDebugPrint;
+      provider.dispose();
+    }
+  });
   testWidgets(
     'Complete multi-SKU bundle snapshots update and replay without double quantities',
     (tester) async {

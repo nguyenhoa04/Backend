@@ -84,9 +84,9 @@ async def watch_session_temp_cart(
             {"type": "temp_cart.connected", "session_id": str(session_id)}
         )
 
-        snapshot = temp_cart_telemetry_store.get_latest(session_id)
+        snapshot = SessionCartService(db).get_response(session_id)
         if snapshot is None:
-            snapshot = SessionCartService(db).get_response(session_id)
+            snapshot = temp_cart_telemetry_store.get_latest(session_id)
         if snapshot is not None:
             await websocket.send_json(
                 {

@@ -167,15 +167,17 @@ class SensorFusionEngine:
     def recover_bundle_quantity(
         self, vision: VisionCandidate, weight: WeightEvent,
         *, cart_quantity: Callable[[str], int] | None = None,
+        allow_before_retry: bool = False,
     ) -> VisionCandidate:
-        """Complete retried visual lower bounds, never select a nearest mass.
+        """Complete visual lower bounds, never select a nearest mass.
 
         The same-SKU search runs first, but a solution is not accepted until
         competing shelf bundles have also been ruled out. No camera/model work
         or cart mutation happens here. A missing return-cart provider fails shut.
+        Shopping orchestration can explicitly try this before visual retry.
         """
         assessment = self.assess_bundle(vision, weight)
-        if not vision.evidence.get("retried") or assessment.reason != "aggregate_weight_mismatch":
+        if (not allow_before_retry and not vision.evidence.get("retried")) or assessment.reason != "aggregate_weight_mismatch":
             return vision
         observed = assessment.items
         allowed = set(self.shelves.expected_skus(weight.shelf_id))
@@ -293,6 +295,7 @@ class SensorFusionEngine:
             "aggregate_tolerance_g": assessment.tolerance_g,
             "previous_counts": vision.evidence.get("previous_counts"),
             "current_counts": vision.evidence.get("current_counts"),
+            "latency_trace": vision.evidence.get("latency_trace", {}),
         }
         for key in ("recovery_mode", "observed_bundle_items", "recovered_bundle_items",
                     "candidate_solution_count", "candidate_solution_count_capped", "recovery_search_exhausted"):

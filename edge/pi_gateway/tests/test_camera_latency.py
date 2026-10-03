@@ -14,7 +14,7 @@ from camera_pipeline import CapturedFrame, ShelfCameraManager, UsbCameraFrameSou
 from config import load_settings
 from inference_scheduler import FrameInferenceTiming, InferenceJob, InferenceWorker, ModelDetection
 from product_catalog import load_default_catalog
-from shelf_config import load_default_shelf_configuration
+from edge.pi_gateway.tests.legacy_shelf_layout import legacy_shelf_configuration as load_default_shelf_configuration
 
 
 @pytest.mark.parametrize("accepted,actual", [

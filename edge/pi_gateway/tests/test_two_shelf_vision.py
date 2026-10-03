@@ -32,7 +32,7 @@ from product_catalog import load_default_catalog
 from sensor_fusion import SensorFusionConfig, SensorFusionEngine
 from session_context import SessionContextStore
 from session_controller import SessionController
-from shelf_config import load_default_shelf_configuration
+from edge.pi_gateway.tests.legacy_shelf_layout import legacy_shelf_configuration as load_default_shelf_configuration
 from shelf_vision import ShelfVisionCoordinator, ShelfVisionState
 from temp_cart import TempCart, TempCartReducer
 from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
@@ -776,7 +776,7 @@ def time_to_datetime():
 
 @pytest.mark.parametrize(
     "configured,expected",
-    [(None, ("shelf_1", "shelf_2")), ("shelf_1", ("shelf_1",)),
+    [(None, ("shelf_1",)), ("shelf_1", ("shelf_1",)),
      (" shelf_1 , shelf_2 ", ("shelf_1", "shelf_2")), ("shelf_2", ("shelf_2",))],
 )
 def test_active_shelves_configuration(monkeypatch, tmp_path, configured, expected):
@@ -910,13 +910,13 @@ def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch,
     controller._start_session_from_pending(SessionContext(
         "session-1", "S1", "cabinet-1", "CAB-1", None, "authorized",
     ))
-    assert commands == []
+    assert commands == ["STATUS"]
     assert controller.request_unlock() is False
     now = time.monotonic()
     controller._handle_weight(500, timestamp_monotonic=now)
     controller._handle_weight(500, timestamp_monotonic=now + 0.1)
     controller._advance_vision_workflow()
-    assert commands == ["UNLOCK"]
+    assert commands == ["STATUS", "UNLOCK"]
     caplog.set_level("INFO")
     controller._handle_door("closed")
     controller._handle_lock("locked")

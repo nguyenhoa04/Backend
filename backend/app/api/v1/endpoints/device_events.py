@@ -1,4 +1,6 @@
 from uuid import UUID
+import time
+import math
 
 from typing import Annotated
 
@@ -6,7 +8,7 @@ from fastapi import APIRouter, Header, HTTPException, Query, Request, status
 from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentAdminOrOperatorUserDep, CurrentDeviceCabinetDep, DBSessionDep
-from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
+from app.api.idempotency import begin_idempotent_request, complete_idempotent_request, recoverable_idempotency_record
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.device_event import DeviceEventCreate, DeviceEventListResponse, DeviceEventResponse
@@ -39,6 +41,8 @@ async def create_device_event(
     request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> DeviceEventResponse:
+    started = time.perf_counter()
+    received_at = time.time() * 1000
     if device_cabinet and payload.cabinet_id != device_cabinet.id:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
@@ -50,13 +54,19 @@ async def create_device_event(
             detail="Event device code does not match the authenticated device.",
         )
     service = DeviceEventService(db)
-    idempotency_record = begin_idempotent_request(
-        db,
-        key=idempotency_key,
-        method=request.method,
-        path=request.url.path,
-        body=payload,
-    )
+    try:
+        idempotency_record = begin_idempotent_request(
+            db, key=idempotency_key, method=request.method, path=request.url.path, body=payload,
+        )
+    except HTTPException as exc:
+        # A restart after the event/cart commit but before HTTP completion has
+        # durable proof of effect; recover only the exact matching request.
+        idempotency_record = recoverable_idempotency_record(
+            db, key=idempotency_key, method=request.method, path=request.url.path, body=payload,
+        ) if exc.status_code == 409 else None
+        existing = service.device_event_repository.get_by_correlation_id(payload.cabinet_id, payload.correlation_id) if payload.correlation_id else None
+        if idempotency_record is None or existing is None:
+            raise
     if isinstance(idempotency_record, JSONResponse):
         return idempotency_record
     try:
@@ -67,6 +77,7 @@ async def create_device_event(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    committed_at = time.time() * 1000
     if payload.event_type.value == "product_interaction" and payload.session_id and service.product_cart_ready:
         from app.services.session_cart_service import SessionCartService
         from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
@@ -76,7 +87,26 @@ async def create_device_event(
             # REST/WS reconnect must not prefer a cached pre-interaction cart
             # while the matching Pi snapshot is still in transit.
             temp_cart_telemetry_store.clear_session(payload.session_id)
-            await session_cart_realtime.broadcast(snapshot)
+            raw_trace = ((payload.payload_json or {}).get("evidence") or {}).get("latency_trace")
+            trace = {key: value for key, value in raw_trace.items()
+                     if key.endswith("_at_unix_ms") and type(value) in {int, float} and math.isfinite(value)} if isinstance(raw_trace, dict) else {}
+            trace.update(event_id=(payload.payload_json or {}).get("event_id") or payload.correlation_id,
+                         weight_event_id=((payload.payload_json or {}).get("evidence") or {}).get("weight_event_id"),
+                         interaction_group_id=(payload.payload_json or {}).get("interaction_group_id"),
+                         backend_received_at_unix_ms=received_at, backend_cart_committed_at_unix_ms=committed_at,
+                         backend_ms=(time.perf_counter() - started) * 1000)
+            fusion_at = trace.get("fusion_confirmed_at_unix_ms")
+            if isinstance(fusion_at, (int, float)):
+                trace["fusion_to_backend_ms"] = committed_at - fusion_at
+            for name, header in (("http_send_started_at_unix_ms", "X-Pi-HTTP-Send-Started-Ms"),
+                                 ("outbox_queued_at_unix_ms", "X-Pi-Outbox-Queued-Ms")):
+                try:
+                    value = float(request.headers[header])
+                    if math.isfinite(value):
+                        trace[name] = value
+                except (KeyError, ValueError):
+                    pass
+            await session_cart_realtime.broadcast(snapshot, trace=trace)
     elif payload.session_id and payload.event_type.value != "product_interaction":
         await session_cart_realtime.broadcast_lifecycle(SessionLifecycleService(db).get(payload.session_id))
     return complete_idempotent_request(

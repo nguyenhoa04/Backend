@@ -50,8 +50,10 @@ void main() {
       try {
         service.watchSession(
           sessionId: 'session-live',
-          onSnapshot: (snapshot) =>
-              cartDelivered.complete(snapshot.totalQuantity),
+          onSnapshot: (snapshot) {
+            expect(snapshot.latencyTrace['event_id'], 'trace-milo');
+            cartDelivered.complete(snapshot.totalQuantity);
+          },
           onLifecycle: (snapshot) {
             statuses.add(snapshot.status);
             if (snapshot.status == 'payment_failed') {
@@ -78,6 +80,7 @@ void main() {
         socket.add(
           jsonEncode({
             'type': 'temp_cart.updated',
+            'trace': {'event_id': 'trace-milo', 'backend_ms': 10},
             'data': {
               'session_id': 'session-live',
               'snapshot_version': 'v1',

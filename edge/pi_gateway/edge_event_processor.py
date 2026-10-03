@@ -152,7 +152,16 @@ class EdgeEventProcessor:
                     if child.status == FusionStatus.CONFIRMED and child.sku_id:
                         projected[child.sku_id] = projected.get(child.sku_id, 0) + child.quantity * (1 if child.action == EventAction.PICKUP else -1)
         unresolved_before = {entry.result.event_id for entry in self._ledger.list_session(session_id, status=FusionStatus.UNRESOLVED)}
-        committed = self._ledger.append_many(session_id, checked)
+        stamped = []
+        for result in checked:
+            trace = dict(result.evidence.get("latency_trace") or {})
+            if result.status == FusionStatus.CONFIRMED:
+                trace.setdefault("fusion_confirmed_at_unix_ms", time.time() * 1000)
+                logger.info("LATENCY_STAGE event=%s stage=fusion_confirmed at_ms=%.3f",
+                            result.event_id, trace["fusion_confirmed_at_unix_ms"])
+                result = replace(result, evidence={**result.evidence, "latency_trace": trace})
+            stamped.append(result)
+        committed = self._ledger.append_many(session_id, stamped)
         resolved = set()
         # All children are durable before the first local mutation or HTTP
         # enqueue. The controller forces one snapshot after this whole call.

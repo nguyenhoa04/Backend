@@ -44,11 +44,17 @@ Shopping supports atomic multi-item pickup/return bundles. A successful
 one-frame inventory diff is checked against the summed calibrated weights and
 tolerances, then emits one deterministic quantity-aware event per changed SKU.
 Ambiguous or mismatching frames receive a bounded fresh-frame retry on the same
-worker. A retried aggregate weight mismatch can then use CPU-only, stock/cart-
+worker. An aggregate weight mismatch first uses CPU-only, stock/cart-
 bounded quantity completion with mandatory visual identity and exactly one
 compatible bundle; other failed retries and mixed directions remain unresolved.
 See [Interaction bundles](interaction-bundles.md) for the algorithm, evidence,
 delivery ordering, configuration, and recovery behavior.
+Raw significant loadcell transitions may also queue one speculative fresh frame
+on the same persistent worker. Only a stable independent WeightEvent can adopt
+that result, and unchanged fusion checks must pass. Invalid/stale/incompatible
+previews are discarded in favor of a normal fresh stable-frame job. No inference
+is continuous, and raw-only previews are never cart or ledger interactions.
+See [Realtime latency](realtime-cart-latency.md) for delivery lanes and tracing.
 
 `ShelfVisionCoordinator` owns the active session's baseline, current observed
 inventory, pending weight-triggered bursts, and final inventory. It persists
@@ -136,18 +142,31 @@ cart in review-required state.
 
 ## Hardware setup
 
-`ACTIVE_SHELVES` defaults to `shelf_1,shelf_2`. Set `ACTIVE_SHELVES=shelf_1`
-for end-to-end testing with only the CSI camera and its load cell installed.
+The installed demo defaults to `ACTIVE_SHELVES=shelf_1`, containing
+`milo_180ml: 2` and `pepsi_can_330ml: 2` only. `CAB-DEMO-001` is seeded with exactly
+these two inventory rows and shelf-1 slots; the five model labels remain available.
+Either camera transport can be used with this shelf and its load cell.
 Only active cameras are constructed; baseline and final jobs, load-cell stability
 gates, and inventory reconciliation cover only active shelves. Inactive weight
 readings are ignored. The full product calibration and expected-shelf mapping
 remain available to sensor fusion, including wrong-shelf detection.
 
 A valid baseline is still mandatory before unlock. Empty, duplicate, or unknown
-active shelf IDs fail configuration validation. Restore `shelf_1,shelf_2` to
-enable both shelves without code changes. Change this setting between sessions:
+active shelf IDs fail configuration validation. Set `ACTIVE_SHELVES=shelf_1,shelf_2`
+and provision matching hardware/backend inventory to enable both shelves without
+code changes. Change this setting between sessions:
 recovery refuses a different active shelf set from a persisted valid baseline
 so existing session/cart evidence cannot be silently dropped.
+
+At QR/static-QR session start, if the shelves are not already proven stable, the
+gateway requests ESP32 `STATUS`. A finite STATUS weight seeds only the normalized
+primary active shelf's latest-sample buffer and timestamp. It neither creates a
+WeightEvent nor grants stability. Quiet resampling supplies the usual
+`STABLE_WINDOW_SIZE` samples without requiring physical movement, then submits
+`VISION_BASELINE_FRAMES` (3) and validates counts against current backend stock.
+Mismatch keeps unlock blocked and retries normally. No inactive shelf data is invented.
+`expected_initial_weight_g` may be omitted in JSON: it is derived from seed
+quantities and the canonical product calibration, never used as an unlock condition.
 
 Either shelf can use either camera type. Each shelf's `SHELF_N_CAMERA_TYPE`
 selects `picamera2` (using `SHELF_N_CAMERA_ID`) or `usb`/`v4l2` (using

@@ -90,17 +90,23 @@ pickup/return chưa được giải quyết thành quantity lớn hơn một.
 
 ## 4. Catalog, label và shelf hiện tại
 
-Pi catalog và backend demo seed dùng năm SKU/AI label giống nhau:
+Pi catalog và backend giữ năm SKU/AI label. Demo `CAB-DEMO-001` hiện chỉ lắp
+`ACTIVE_SHELVES=shelf_1`, chứa Milo x2 và Pepsi x2; không có TH/Pocky/Nabati trong
+inventory hoặc slot của tủ này. Shelf 2 bên dưới là cấu hình tham chiếu cho tủ
+hai shelf (ví dụ `CAB-DEMO-002`), không được khởi tạo trong demo một shelf.
 
 | SKU và AI label | Tên | Unit | Weight | Tolerance | Shelf | Demo quantity |
 | --- | --- | --- | ---: | ---: | --- | ---: |
-| `th_true_milk_110ml` | TH true MILK 110ml | `box` | 113 g | 10 g | `shelf_1` | 3 |
-| `milo_180ml` | Milo 180ml | `box` | 190 g | 12 g | `shelf_2` | 4 |
-| `pepsi_can_330ml` | Pepsi lon 330ml | `can` | 345 g | 15 g | `shelf_2` | 2 |
-| `pocky_strawberry_38g` | Pocky dâu 38g | `box` | 48 g | 7 g | `shelf_1` | 3 |
-| `nabati_cheese_50g` | Nabati Wafer phô mai 50g | `pack` | 52 g | 7 g | `shelf_1` | 3 |
+| `th_true_milk_110ml` | TH true MILK 110ml | `box` | 113 g | 10 g | `shelf_2` | 3 |
+| `milo_180ml` | Milo 180ml | `box` | 190 g | 12 g | `shelf_1` | 2 |
+| `pepsi_can_330ml` | Pepsi lon 330ml | `can` | 335 g | 20 g | `shelf_1` | 2 |
+| `pocky_strawberry_38g` | Pocky dâu 38g | `box` | 48 g | 7 g | `shelf_2` | 3 |
+| `nabati_cheese_50g` | Nabati Wafer phô mai 50g | `pack` | 52 g | 7 g | `shelf_2` | 3 |
 
-`shelf_1` có expected initial weight 639 g; `shelf_2` có 1450 g. Hai shelf và
+Expected initial weight được tính từ quantity × calibration của SKU, không lưu
+total cũ: shelf 1 hiện là `2 × 190 + 2 × 335 = 1050 g` (reference, không phải
+điều kiện unlock). Baseline mỗi session so với inventory hiện tại của backend.
+Hai shelf và
 ROI/product zones được cấu hình trong `edge/pi_gateway/shelf_config.example.json`.
 Firmware `esp32_node_1` hiện khai báo và publish hai shelf.
 

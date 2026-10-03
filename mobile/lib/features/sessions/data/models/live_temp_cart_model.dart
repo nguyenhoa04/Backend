@@ -36,6 +36,7 @@ class LiveTempCartModel {
   final double subtotal;
   final DateTime updatedAt;
   final List<LiveTempCartItemModel> items;
+  final Map<String, dynamic> latencyTrace;
 
   const LiveTempCartModel({
     required this.sessionId,
@@ -44,11 +45,15 @@ class LiveTempCartModel {
     required this.subtotal,
     required this.updatedAt,
     required this.items,
+    this.latencyTrace = const {},
   });
 
   factory LiveTempCartModel.fromJson(Map<String, dynamic> json) {
     final items = (json['items'] as List<dynamic>? ?? [])
-        .map((item) => LiveTempCartItemModel.fromJson(item as Map<String, dynamic>))
+        .map(
+          (item) =>
+              LiveTempCartItemModel.fromJson(item as Map<String, dynamic>),
+        )
         .toList();
 
     return LiveTempCartModel(
@@ -58,6 +63,9 @@ class LiveTempCartModel {
       subtotal: double.parse(json['subtotal'].toString()),
       updatedAt: DateTime.parse(json['updated_at'] as String),
       items: items,
+      latencyTrace: json['latency_trace'] is Map<String, dynamic>
+          ? json['latency_trace'] as Map<String, dynamic>
+          : const {},
     );
   }
 }

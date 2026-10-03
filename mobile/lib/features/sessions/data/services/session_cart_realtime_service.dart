@@ -155,7 +155,11 @@ class SessionCartRealtimeService {
 
       final data = decoded['cart'] ?? decoded['data'];
       if (data is! Map<String, dynamic>) return;
-      final snapshot = LiveTempCartModel.fromJson(data);
+      final snapshot = LiveTempCartModel.fromJson({
+        ...data,
+        if (decoded['trace'] is Map<String, dynamic>)
+          'latency_trace': decoded['trace'],
+      });
       if (snapshot.sessionId == sessionId) {
         _onSnapshot?.call(snapshot);
       }

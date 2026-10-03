@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import threading
 import time
 from collections.abc import Callable
@@ -402,13 +403,21 @@ class SessionController:
             self._hardware.current_weight_g = round(weight_g, 2)
 
         if self._edge_event_processor is not None and self._weight_event_detector is not None:
-            event = self._weight_event_detector.process(
-                WeightReading(
+            reading = WeightReading(
                     shelf_id=shelf_id,
                     weight_g=weight_g,
                     timestamp_monotonic=timestamp_monotonic or time.monotonic(),
-                )
             )
+            shelf_vision = getattr(self, "_shelf_vision", None)
+            if shelf_vision is not None and self.session is not None:
+                detector = self._weight_event_detector
+                shelf_vision.observe_weight_change(
+                    reading, reference_weight_g=detector.reference_weight(shelf_id),
+                    minimum_delta_g=detector.config.minimum_delta_g,
+                    maximum_delta_g=detector.config.maximum_delta_g,
+                    spread_g=detector.config.stable_max_spread_g,
+                )
+            event = self._weight_event_detector.process(reading)
             if shelf_id == primary_shelf:
                 self._hardware.stable_weight_g = self._weight_event_detector.stable_weight(shelf_id)
                 self._hardware.is_weight_stable = self._weight_event_detector.is_stable(shelf_id)
@@ -557,8 +566,20 @@ class SessionController:
             self._hardware.relay_state = payload["relay"].lower()
         if "weight" in payload:
             try:
-                self._hardware.current_weight_g = float(payload["weight"])
-            except ValueError:
+                weight_g = float(payload["weight"])
+                if not math.isfinite(weight_g):
+                    raise ValueError("non-finite weight")
+                self._hardware.current_weight_g = weight_g
+                shelf_id = normalize_shelf_id(self._settings.primary_shelf_id)
+                if shelf_id in self._shelf_vision_shelf_ids():
+                    now = time.monotonic()
+                    self._latest_shelf_weights[shelf_id] = round(weight_g, 2)
+                    self._last_shelf_sample_monotonic[shelf_id] = now
+                    self._last_weight_sample_monotonic = now
+                    # STATUS is a sample source, not a stable transition. The
+                    # existing quiet resampler must establish the full window.
+                    logger.info("STATUS_WEIGHT_SEEDED shelf=%s weight_g=%.2f", shelf_id, weight_g)
+            except (TypeError, ValueError):
                 logger.warning("Invalid weight in STATUS payload: %s", payload["weight"])
         self._hardware.mark_event("status_sync")
 
@@ -712,6 +733,8 @@ class SessionController:
         self._hardware.lock_state = "baseline_pending"
         self._hardware.sync_state = "baseline_pending"
         self._hardware.sync_message = "waiting for stable shelves and baseline inventory"
+        if not self._all_shelves_stable():
+            self.request_status()
         self._advance_vision_workflow()
 
     def _send_unlock(self, session: SessionContext, payload: dict) -> bool:
@@ -764,7 +787,10 @@ class SessionController:
         if pending_unlock is not None:
             now = time.monotonic()
             if self._all_shelves_stable() and now >= self._baseline_retry_at:
-                vision.request_baseline()
+                if vision.request_baseline():
+                    for shelf_id in self._shelf_vision_shelf_ids():
+                        logger.info("BASELINE_AUTO_TRIGGERED session=%s shelf=%s",
+                                    pending_unlock[0].session_id, shelf_id)
             baseline_result = vision.poll_baseline()
             if baseline_result is True:
                 session, payload = pending_unlock

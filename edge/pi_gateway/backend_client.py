@@ -34,6 +34,13 @@ class BackendClient:
         self._owns_client = client is None
         self._queue = queue or DurableQueue(settings.queue_db_path)
         self._resolved_cabinet_id = settings.cabinet_id
+        self._wake_sync = None
+
+    def set_sync_waker(self, callback) -> None:
+        self._wake_sync = callback
+
+    def recover_outbox(self) -> None:
+        self._queue.recover_inflight()
 
     def close(self) -> None:
         if self._owns_client:
@@ -275,9 +282,9 @@ class BackendClient:
         )
         return data is not None
 
-    def sync_pending_queue(self, *, limit: int | None = None) -> int:
+    def sync_pending_queue(self, *, limit: int | None = None, lane: str | None = None) -> int:
         sent = 0
-        for item in self._queue.list_due(limit=limit or self._settings.queue_sync_batch_size):
+        for item in self._queue.list_due(limit=limit or self._settings.queue_sync_batch_size, lane=lane):
             if self._send_queue_item(item):
                 sent += 1
         return sent
@@ -300,8 +307,18 @@ class BackendClient:
         resolved_idempotency_key = idempotency_key or f"{item_type}:{resolved_correlation_id}"
 
         existing = self._queue.get_latest_by_idempotency_key(resolved_idempotency_key) if dedupe_by_idempotency else None
-        if existing and existing.status == "sent":
-            return _QueueRequestResult(queued=True, response_json=existing.ack_response)
+        if existing and existing.status in {"sent", "failed", "dead_letter", "superseded", "inflight"}:
+            return _QueueRequestResult(queued=True, response_json=existing.ack_response if existing.status == "sent" else None)
+
+        if existing is None and item_type == "device_event:product_interaction":
+            body = dict(payload.get("payload_json") or {})
+            evidence = dict(body.get("evidence") or {})
+            trace = dict(evidence.get("latency_trace") or {})
+            trace["outbox_queued_at_unix_ms"] = time.time() * 1000
+            evidence["latency_trace"] = trace
+            body["evidence"] = evidence
+            payload = {**payload, "payload_json": body}
+            logger.info("LATENCY_STAGE event=%s stage=outbox_queued at_ms=%.3f", event_id, trace["outbox_queued_at_unix_ms"])
 
         item = existing if existing and existing.status == "pending" else self._queue.enqueue(
             item_type=item_type,
@@ -319,6 +336,8 @@ class BackendClient:
             max_attempts=self._settings.queue_max_attempts,
             event_id=event_id,
         )
+        if self._wake_sync is not None:
+            self._wake_sync()
 
         should_send = (
             not self._settings.background_sync_enabled
@@ -333,14 +352,20 @@ class BackendClient:
         )
 
     def _send_queue_item(self, item: QueueItem) -> bool:
-        if item.item_type in {
+        if (item.priority == 0 or item.item_type in {
             "device_event:product_interaction", "telemetry:temp_cart",
             "device_event:door_closed", "device_event:cart_ready", "session:finalize_cart",
-        } and self._queue.has_unacknowledged_product_before(item):
+        }) and self._queue.has_unacknowledged_product_before(item):
             logger.debug("Bundle delivery waits for earlier product evidence | item=%s session=%s", item.id, item.session_id)
+            return False
+        if not self._queue.claim(item.id):
             return False
         request_headers = self._device_headers()
         request_headers.update(item.headers)
+        request_headers["X-Pi-HTTP-Send-Started-Ms"] = str(time.time() * 1000)
+        request_headers["X-Pi-Outbox-Queued-Ms"] = str(item.created_at.timestamp() * 1000)
+        logger.info("LATENCY_STAGE event=%s stage=http_send_start at_ms=%s priority=P%d",
+                    item.event_id, request_headers["X-Pi-HTTP-Send-Started-Ms"], item.priority)
         try:
             response = self._client.request(
                 method=item.method,
@@ -352,7 +377,7 @@ class BackendClient:
             self._queue.mark_failed(
                 item.id,
                 error=str(exc),
-                retry_delay_seconds=self._settings.queue_retry_delay_seconds,
+                retry_delay_seconds=self._retry_delay(item),
             )
             logger.warning(
                 "Queued backend request failed | item_id=%s | endpoint=%s | correlation_id=%s | error=%s",
@@ -374,11 +399,22 @@ class BackendClient:
             )
             return True
 
-        self._queue.mark_failed(
-            item.id,
-            error=f"HTTP {response.status_code}: {response.text[:300]}",
-            retry_delay_seconds=self._settings.queue_retry_delay_seconds,
-        )
+        error = f"HTTP {response.status_code}: {response.text[:300]}"
+        # A genuinely in-flight idempotency request is transient, not a stale
+        # shopping-session conflict. Never infer this from arbitrary 409s.
+        processing = response.status_code == 409 and "already being processed" in str(_safe_json(response).get("detail", ""))
+        if response.status_code >= 500 or response.status_code in {408, 429} or processing:
+            delay = self._retry_delay(item)
+            try:
+                delay = max(delay, min(60.0, float(response.headers.get("Retry-After", "0"))))
+            except ValueError:
+                pass
+            self._queue.mark_failed(item.id, error=error, retry_delay_seconds=delay)
+        else:
+            self._queue.quarantine(item.id, status_code=response.status_code,
+                                   error=error, response_json=_safe_json(response))
+            logger.error("OUTBOX_DEAD_LETTER event=%s session=%s status=%s reason=%s",
+                         item.event_id, item.session_id, response.status_code, error)
         logger.warning(
             "Queued backend request rejected | item_id=%s | endpoint=%s | status=%d | body=%s",
             item.id,
@@ -387,6 +423,10 @@ class BackendClient:
             response.text[:300],
         )
         return False
+
+    def _retry_delay(self, item: QueueItem) -> float:
+        base = min(0.25, max(0.0, self._settings.queue_retry_delay_seconds))
+        return min(5.0, base * 2 ** min(item.attempt_count, 8))
 
     def _request(
         self,

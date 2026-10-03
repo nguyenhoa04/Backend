@@ -4,6 +4,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from enum import Enum
 from typing import Any
+import time
 
 
 def utc_now() -> datetime:
@@ -99,6 +100,7 @@ class WeightEvent:
     delta_weight_g: float
     timestamp_monotonic: float
     sample_count: int
+    created_at_unix_ms: float = field(default_factory=lambda: time.time() * 1000)
 
     @property
     def direction(self) -> EventAction:
@@ -114,6 +116,7 @@ class ShelfInventory:
     frame_sequences: tuple[int, ...] = ()
     valid: bool = True
     invalid_reason: str | None = None
+    frame_captured_at_monotonic: float | None = None
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -131,6 +134,7 @@ class ShelfInventory:
             frame_sequences=tuple(int(value) for value in payload.get("frame_sequences", ())),
             valid=bool(payload.get("valid", True)),
             invalid_reason=payload.get("invalid_reason"),
+            frame_captured_at_monotonic=payload.get("frame_captured_at_monotonic"),
         )
 
 

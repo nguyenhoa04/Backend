@@ -1,4 +1,5 @@
 from pathlib import Path
+import argparse
 import sys
 
 
@@ -6,7 +7,7 @@ REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 BACKEND_DIR = REPOSITORY_ROOT / "backend"
 sys.path.insert(0, str(BACKEND_DIR if BACKEND_DIR.is_dir() else REPOSITORY_ROOT))
 
-from app.core.demo_product_catalog import DEMO_PRODUCTS, RETIRED_PRODUCT_SKUS
+from app.core.demo_product_catalog import DEMO_PRODUCTS, RETIRED_PRODUCT_SKUS, demo_products_for_cabinet
 from app.core.security import hash_secret
 from app.core.config import settings
 from app.db import base as _db_base  # noqa: F401
@@ -17,6 +18,7 @@ from app.models.cabinet_shelf import CabinetShelf
 from app.models.cabinet_slot import CabinetSlot
 from app.models.inventory_movement import InventoryMovement
 from app.models.product import Product
+from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
 from app.models.user import User, UserRole
 from app.repositories.cabinet_repository import CabinetRepository
 from app.repositories.product_repository import ProductRepository
@@ -134,6 +136,15 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
         cabinet = cabinet_repository.get_by_code(cabinet_code)
         if not cabinet:
             raise RuntimeError(f"Cabinet not found: {cabinet_code}")
+        cabinet_products = demo_products_for_cabinet(cabinet_code)
+        if db.query(ShoppingSession.id).filter(
+            ShoppingSession.cabinet_id == cabinet.id,
+            ShoppingSession.status.notin_([
+                ShoppingSessionStatus.COMPLETED, ShoppingSessionStatus.CANCELLED,
+                ShoppingSessionStatus.FAILED,
+            ]),
+        ).first():
+            raise RuntimeError(f"Cannot refill/reconfigure {cabinet_code} during an active session")
 
         existing_items = {
             item.sku.strip().lower(): item
@@ -141,10 +152,19 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
             .filter(CabinetInventory.cabinet_id == cabinet.id)
             .all()
         }
-        demo_skus = {product["sku"] for product in DEMO_PRODUCTS}
+        demo_skus = {product["sku"] for product in cabinet_products}
         demo_ai_classes = {product["ai_class"] for product in DEMO_PRODUCTS}
         for sku, item in existing_items.items():
             if sku not in demo_skus:
+                if item.quantity:
+                    db.add(InventoryMovement(
+                        cabinet_id=cabinet.id, product_id=item.product_id,
+                        movement_type="demo_reconfigure", quantity_delta=-item.quantity,
+                        quantity_before=item.quantity, quantity_after=0,
+                        reference_code="seed_demo", reason="Removed from installed demo layout.",
+                    ))
+                # Existing movement rows retain their product/session/order
+                # references; SQLAlchemy nulls only their removed stock-row FK.
                 db.delete(item)
 
         for retired_product in (
@@ -157,7 +177,7 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
 
         seeded_items: list[CabinetInventory] = []
         seeded_products: dict[str, Product] = {}
-        for product in DEMO_PRODUCTS:
+        for product in cabinet_products:
             product_model = product_repository.get_by_sku(product["sku"])
             if product_model is None:
                 product_model = Product(
@@ -199,18 +219,18 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
             item.quantity = product["initial_quantity"]
             db.add(item)
             db.flush()
-            if is_new:
+            if is_new or item.quantity != quantity_before:
                 db.add(
                     InventoryMovement(
                         cabinet_id=cabinet.id,
                         cabinet_inventory_id=item.id,
                         product_id=product_model.id,
-                        movement_type="opening_balance",
+                        movement_type="opening_balance" if is_new else "demo_refill",
                         quantity_delta=item.quantity - quantity_before,
                         quantity_before=quantity_before,
                         quantity_after=item.quantity,
                         reference_code="seed_demo",
-                        reason="Initial demo inventory.",
+                        reason="Initial demo inventory." if is_new else "Explicit demo refill.",
                     )
                 )
             seeded_items.append(item)
@@ -232,14 +252,14 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
                     name=f"Shelf {sort_order}",
                 )
             shelf.sort_order = sort_order
-            shelf.is_active = True
+            shelf.is_active = any(product["expected_shelf"] == shelf_code for product in cabinet_products)
             db.add(shelf)
             db.flush()
             shelves[shelf_code] = shelf
 
-        configured_skus = {product["sku"] for product in DEMO_PRODUCTS}
+        configured_skus = {product["sku"] for product in cabinet_products}
         expected_shelf_by_sku = {
-            product["sku"]: product["expected_shelf"] for product in DEMO_PRODUCTS
+            product["sku"]: product["expected_shelf"] for product in cabinet_products
         }
         for shelf in shelves.values():
             for slot in list(shelf.slots):
@@ -249,7 +269,7 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
                 ):
                     db.delete(slot)
 
-        for product in DEMO_PRODUCTS:
+        for product in cabinet_products:
             shelf = shelves[product["expected_shelf"]]
             slot_code = f"slot_{product['sku']}"
             slot = (
@@ -277,6 +297,15 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description="Seed demo accounts or explicitly refill demo inventory.")
+    parser.add_argument("--inventory-only", metavar="CABINET_CODE",
+                        help="Refill/reconfigure only this cabinet; leave accounts and other stock unchanged")
+    args = parser.parse_args()
+    if args.inventory_only:
+        items = ensure_demo_inventory(args.inventory_only)
+        print(f"Demo inventory updated: {args.inventory_only} "
+              f"{ {item.sku: item.quantity for item in items} }")
+        return
     cabinets = [
         ensure_cabinet("cabinet_001", "Mock Test Cabinet"),
         ensure_cabinet("CAB-DEMO-001", "Demo Cabinet 1"),

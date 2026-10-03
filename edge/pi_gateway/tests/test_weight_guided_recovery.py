@@ -17,7 +17,9 @@ TH = "th_true_milk_110ml"
 
 def retry(h, delta, counts, *, shelf="shelf_2", confidences=None):
     weight = h.submit(delta, shelf=shelf)
-    assert h.complete(counts, confidences=confidences) == []
+    # Missing identity still requires visual retry; uniquely recoverable counts
+    # now complete on the first frame, before requesting additional inference.
+    assert h.complete(dict(h.vision.state.current[shelf].counts)) == []
     assert h.worker.jobs[-1][1:3] == ("interaction_retry", 2)
     candidates = h.complete(counts, confidences=confidences)
     assert len(h.worker.jobs) == h.event_index + 1  # Only this event requested retry.
@@ -224,7 +226,7 @@ def test_restart_reuses_recovery_evidence_and_ledger_replay_never_duplicates(tmp
         pickup_two(h)
     weight = h.submit(365 if returning else -366)
     counts = {MILO: 3, PEPSI: 2}
-    assert h.complete(counts) == []
+    assert h.complete(dict(h.vision.state.current["shelf_2"].counts)) == []
     if not during_retry:
         candidate, = h.complete(counts)  # Persisted before any ledger/cart commit.
         assert candidate.evidence["recovered_bundle_items"] == {MILO: 2}
@@ -259,13 +261,14 @@ def test_restart_reuses_recovery_evidence_and_ledger_replay_never_duplicates(tmp
     assert h.ledger.list_session("session-1")[-1].result == result
 
 
-def test_recovery_does_not_run_without_completed_adaptive_retry(tmp_path):
+def test_quantity_recovery_precedes_visual_retry_even_when_retry_disabled(tmp_path):
     h = Harness(tmp_path)
     h.vision._retry_enabled = False
     h.submit(-366)
     result, = h.commit(h.complete({MILO: 3, PEPSI: 2}))
-    assert result.status == FusionStatus.UNRESOLVED
-    assert "recovery_mode" not in result.evidence
+    assert result.status == FusionStatus.CONFIRMED
+    assert result.quantity == 2
+    assert result.evidence["recovery_mode"] == "weight_guided_quantity_completion"
     assert len(h.worker.jobs) == 1
 
 

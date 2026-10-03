@@ -324,6 +324,22 @@ class SessionProvider extends ChangeNotifier {
         current.sessionId != snapshot.sessionId ||
         !snapshot.updatedAt.isBefore(current.updatedAt)) {
       _liveTempCart = snapshot;
+      final trace = snapshot.latencyTrace;
+      if (trace.isNotEmpty) {
+        final appliedAt = DateTime.now().millisecondsSinceEpoch;
+        final broadcastAt = trace['websocket_broadcast_at_unix_ms'];
+        final triggerAt =
+            trace['physical_trigger_at_unix_ms'] ??
+            trace['weight_event_created_at_unix_ms'];
+        debugPrint(
+          'LATENCY_TRACE event=${trace['event_id']} '
+          'fusion_to_backend_ms=${trace['fusion_to_backend_ms']} '
+          'backend_ms=${trace['backend_ms']} '
+          'websocket_ms=${broadcastAt is num ? appliedAt - broadcastAt : 'unknown'} '
+          'total_ms=${triggerAt is num ? appliedAt - triggerAt : 'unknown'} '
+          'flutter_snapshot_applied_at_unix_ms=$appliedAt',
+        );
+      }
     }
   }
 

@@ -67,7 +67,11 @@ class ShelfConfiguration:
                 shelf_id=str(shelf_id),
                 expected_skus=tuple(str(sku) for sku in raw.get("expected_skus", [])),
                 initial_quantities=quantities,
-                expected_initial_weight_g=float(raw["expected_initial_weight_g"]),
+                expected_initial_weight_g=(
+                    float(raw["expected_initial_weight_g"])
+                    if "expected_initial_weight_g" in raw
+                    else expected_initial_weight(quantities)
+                ),
                 roi=_polygon(raw.get("roi", []), required=False),
                 product_zones=product_zones,
             )
@@ -86,25 +90,34 @@ def load_default_shelf_configuration() -> ShelfConfiguration:
         shelves={
             "shelf_1": ShelfDefinition(
                 shelf_id="shelf_1",
-                expected_skus=(
-                    "nabati_cheese_50g",
-                    "pocky_strawberry_38g",
-                    "th_true_milk_110ml",
+                expected_skus=("milo_180ml", "pepsi_can_330ml"),
+                initial_quantities={"milo_180ml": 2, "pepsi_can_330ml": 2},
+                expected_initial_weight_g=expected_initial_weight(
+                    {"milo_180ml": 2, "pepsi_can_330ml": 2}
                 ),
-                initial_quantities={
-                    "nabati_cheese_50g": 3,
-                    "pocky_strawberry_38g": 3,
-                    "th_true_milk_110ml": 3,
-                },
-                expected_initial_weight_g=639.0,
             ),
             "shelf_2": ShelfDefinition(
                 shelf_id="shelf_2",
-                expected_skus=("milo_180ml", "pepsi_can_330ml"),
-                initial_quantities={"milo_180ml": 4, "pepsi_can_330ml": 2},
-                expected_initial_weight_g=1450.0,
+                expected_skus=("nabati_cheese_50g", "pocky_strawberry_38g", "th_true_milk_110ml"),
+                initial_quantities={
+                    "nabati_cheese_50g": 3, "pocky_strawberry_38g": 3, "th_true_milk_110ml": 3,
+                },
+                expected_initial_weight_g=expected_initial_weight({
+                    "nabati_cheese_50g": 3, "pocky_strawberry_38g": 3, "th_true_milk_110ml": 3,
+                }),
             ),
         }
+    )
+
+
+def expected_initial_weight(quantities: dict[str, int]) -> float:
+    # Local import avoids the catalog/configuration import cycle. Seed weight is
+    # reference data only; unlock still validates vision against live backend stock.
+    from product_catalog import PRODUCT_CATALOG
+
+    return sum(
+        PRODUCT_CATALOG[sku]["unit_weight_grams"] * quantity
+        for sku, quantity in quantities.items()
     )
 
 

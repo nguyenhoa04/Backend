@@ -151,13 +151,13 @@ def test_live_confirmed_milo_movements_persist_and_broadcast_before_checkout(
     milo, pepsi = "milo_180ml", "pepsi_can_330ml"
     def inventory(count, sequence):
         return ShelfInventory(
-            shelf_id="shelf_2", counts={milo: count, pepsi: 2},
+            shelf_id="shelf_1", counts={milo: count, pepsi: 2},
             confidences={milo: .952, pepsi: .91}, captured_at_monotonic=time.monotonic(),
             frame_sequences=(sequence,), valid=True,
         )
     inventories = [inventory(4, 1), inventory(3, 2), inventory(4, 3)]
     def submit(shelf_id, *, purpose, frame_count):
-        assert shelf_id == "shelf_2" and frame_count == 3
+        assert shelf_id == "shelf_1" and frame_count == 3
         future = Future()
         future.set_result(inventories.pop(0))
         return future
@@ -165,8 +165,8 @@ def test_live_confirmed_milo_movements_persist_and_broadcast_before_checkout(
         backend = BackendClient(settings, client=http, queue=DurableQueue(tmp_path / "queue.db"))
         vision = ShelfVisionCoordinator(
             worker=SimpleNamespace(submit=submit), ledger=ledger, shelves=shelves,
-            burst_frames=3, baseline_frames=3, final_frames=3, active_shelves=("shelf_2",),
-            inventory_provider=lambda: backend.request_shelf_inventory({"shelf_2": (milo, pepsi)}),
+            burst_frames=3, baseline_frames=3, final_frames=3, active_shelves=("shelf_1",),
+            inventory_provider=lambda: backend.request_shelf_inventory({"shelf_1": (milo, pepsi)}),
         )
         processor = EdgeEventProcessor(
             fusion=SensorFusionEngine(catalog=catalog, shelves=shelves, config=SensorFusionConfig()),
@@ -181,13 +181,13 @@ def test_live_confirmed_milo_movements_persist_and_broadcast_before_checkout(
             vision._baseline_inventory_future.result(timeout=2)
             baseline = vision.poll_baseline()
         assert baseline is True
-        assert vision.state.baseline["shelf_2"].counts == {milo: 4, pepsi: 2}
+        assert vision.state.baseline["shelf_1"].counts == {milo: 4, pepsi: 2}
         with client.websocket_connect(f"/api/v1/ws/sessions/{session.id}/temp-cart") as websocket:
             websocket.send_json({"type": "authenticate", "access_token": create_access_token(str(user.id))})
             assert websocket.receive_json()["type"] == "temp_cart.connected"
             for index, delta in enumerate((-190, 190), start=1):
                 weight = WeightEvent(
-                    event_id=f"milo-live-{index}", shelf_id="shelf_2", before_weight_g=1500 if delta < 0 else 1310,
+                    event_id=f"milo-live-{index}", shelf_id="shelf_1", before_weight_g=1500 if delta < 0 else 1310,
                     after_weight_g=1310 if delta < 0 else 1500, delta_weight_g=delta,
                     timestamp_monotonic=time.monotonic(), sample_count=5,
                 )
@@ -203,14 +203,13 @@ def test_live_confirmed_milo_movements_persist_and_broadcast_before_checkout(
                 )
                 backend.send_temp_cart_snapshot(session_id=str(session.id), payload=snapshot)
                 assert backend.sync_pending_queue() == 2
-                # Both confirmed evidence and the forced snapshot broadcast the
-                # same updated cart while the session is still SHOPPING.
-                for _ in range(2):
-                    message = websocket.receive_json()
-                    assert message["type"] == "temp_cart.updated"
-                    assert message["cart"] == message["data"]
-                    assert message["data"]["total_quantity"] == quantity
-                    assert [item["sku"] for item in message["data"]["items"]] == ([milo] if quantity else [])
+                # Only confirmed product evidence broadcasts; the matching
+                # fallback snapshot no longer duplicates realtime delivery.
+                message = websocket.receive_json()
+                assert message["type"] == "temp_cart.updated"
+                assert message["cart"] == message["data"]
+                assert message["data"]["total_quantity"] == quantity
+                assert [item["sku"] for item in message["data"]["items"]] == ([milo] if quantity else [])
                 db_session.expire_all()
                 cart = db_session.query(SessionCart).filter_by(session_id=session.id).one()
                 assert cart.total_quantity == quantity

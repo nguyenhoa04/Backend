@@ -88,7 +88,7 @@ make seed
 The backend must be reachable from both the Raspberry Pi and the phone.
 Examples:
 
-- same Wi-Fi: `http://192.168.0.105:8000`
+- same Wi-Fi: `http://192.168.0.124:8000`
 - VPS: `http://your-server-ip:8000`
 - domain: `https://api.example.com`
 
@@ -107,7 +107,7 @@ cp edge/pi_gateway/.env.example edge/pi_gateway/.env
 Update `edge/pi_gateway/.env`:
 
 ```env
-BACKEND_BASE_URL=http://192.168.0.105:8000
+BACKEND_BASE_URL=http://192.168.0.124:8000
 CABINET_CODE=CAB-DEMO-001
 DEVICE_CODE=PI-CAB-DEMO-001
 DEVICE_KEY=demo-key-cab-demo-001
@@ -115,17 +115,37 @@ SERIAL_PORT=/dev/ttyUSB0
 BAUD_RATE=115200
 LOG_LEVEL=INFO
 AI_FUSION_ENABLED=true
+ACTIVE_SHELVES=shelf_1
 EIM_MODEL_PATH=/home/pi/models/products.eim
 SHELF_1_CAMERA_TYPE=picamera2
 SHELF_1_CAMERA_ID=0
 SHELF_2_CAMERA_TYPE=usb
 SHELF_2_CAMERA_SOURCE=/dev/video0
-VISION_BURST_FRAMES=3
+VISION_BURST_FRAMES=1
+VISION_BASELINE_FRAMES=3
+VISION_FINAL_FRAMES=3
 SENSOR_FUSION_ENABLED=true
 SHELF_CONFIG_PATH=/home/pi/Backend/edge/pi_gateway/shelf_config.json
 EVENT_LEDGER_DB_PATH=/home/pi/data/edge_event_ledger.db
 BACKGROUND_SYNC_ENABLED=true
 ```
+
+Current `CAB-DEMO-001` hardware demo: shelf 1 contains Milo x2 and Pepsi x2 only.
+Copy the current `edge/pi_gateway/shelf_config.example.json` to the configured
+`SHELF_CONFIG_PATH`; an old deployed JSON still maps the wrong products.
+Between sessions, explicitly refill/reconfigure just this backend cabinet:
+
+```bash
+cd backend
+../.venv313/bin/python ../scripts/seed_demo.py --inventory-only CAB-DEMO-001
+```
+
+This removes obsolete demo stock/slots while preserving products, movement history,
+orders and accounts. It refuses an active session. Do not reseed between customers
+unless physically refilling: successful purchases reduce authoritative backend stock,
+and the next session captures a new baseline against that stock.
+STATUS seeds quiet resampling at authorization; no product movement is needed to
+start baseline vision. See [single-shelf-demo.md](single-shelf-demo.md) for expected logs.
 
 Start the Pi process:
 
@@ -164,7 +184,7 @@ From the Flutter project:
 ```bash
 cd ~/Backend/mobile
 flutter pub get
-flutter run --dart-define=BASE_URL=http://192.168.0.105:8000
+flutter run --dart-define=BASE_URL=http://192.168.0.124:8000
 ```
 
 The app also has runtime backend URL configuration in the login flow, so the phone can be pointed at another backend later.

@@ -20,7 +20,7 @@ from models import EventAction, FusionStatus, HardwareStatus, SessionContext, Sh
 from product_catalog import load_default_catalog
 from sensor_fusion import SensorFusionConfig, SensorFusionEngine
 from session_controller import SessionController
-from shelf_config import load_default_shelf_configuration
+from edge.pi_gateway.tests.legacy_shelf_layout import legacy_shelf_configuration as load_default_shelf_configuration
 from shelf_vision import ShelfVisionCoordinator
 from shelf_vision import ShelfVisionState
 from session_context import SessionContextStore
@@ -114,7 +114,7 @@ def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_
         for offset in (0, .01):
             controller._handle_weight(1500, shelf_id=shelf, timestamp_monotonic=now + offset)
     controller.poll_once()
-    assert commands == ["UNLOCK"]
+    assert commands == ["STATUS", "UNLOCK"]
     assert all(job[2] == 3 for job in worker.jobs if job[1] == "baseline")
     assert vision.state.baseline["shelf_2"].counts == {MILO: 4, PEPSI: 2}
     controller._handle_door("open")
@@ -237,7 +237,7 @@ def test_backend_worker_wake_sends_durable_cart_without_poll_interval(tmp_path):
     requests = []
     sent = threading.Event()
     def handler(request):
-        assert threading.current_thread().name == "backend-event-sync"
+        assert threading.current_thread().name == "backend-telemetry-sync"
         requests.append(json.loads(request.content))
         sent.set()
         return httpx.Response(200, json={"ok": True})
@@ -246,8 +246,8 @@ def test_backend_worker_wake_sends_durable_cart_without_poll_interval(tmp_path):
         backend = BackendClient(settings, client=http, queue=queue)
         initial_drain = threading.Event()
         original_sync = backend.sync_pending_queue
-        def sync():
-            count = original_sync()
+        def sync(*, lane=None):
+            count = original_sync(lane=lane)
             initial_drain.set()
             return count
         backend.sync_pending_queue = sync

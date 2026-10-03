@@ -56,11 +56,15 @@ are model-boundary identifiers and are mapped there to stable business SKUs:
 
 | Edge Impulse class | Canonical SKU | Weight | Shelf |
 | --- | --- | ---: | --- |
-| `th_milk` | `th_true_milk_110ml` | 113 g | `shelf_1` |
-| `milo` | `milo_180ml` | 190 g | `shelf_2` |
-| `pepsi` | `pepsi_can_330ml` | 345 g | `shelf_2` |
-| `pocky` | `pocky_strawberry_38g` | 48 g | `shelf_1` |
-| `nabati` | `nabati_cheese_50g` | 52 g | `shelf_1` |
+| `th_milk` | `th_true_milk_110ml` | 113 g | `shelf_2` (inactive demo) |
+| `milo` | `milo_180ml` | 190 g | `shelf_1` |
+| `pepsi` | `pepsi_can_330ml` | 335 g | `shelf_1` |
+| `pocky` | `pocky_strawberry_38g` | 48 g | `shelf_2` (inactive demo) |
+| `nabati` | `nabati_cheese_50g` | 52 g | `shelf_2` (inactive demo) |
+
+The installed `CAB-DEMO-001` demo uses `ACTIVE_SHELVES=shelf_1`, stocked with
+Milo x2 and Pepsi x2 only. Calibration-derived seed weight is reference data;
+the unlock gate compares each session's vision baseline with current backend stock.
 
 `ProductCatalog.resolve_product()` is the single normalization path and accepts either
 an AI class (for example, `milo`) or a canonical SKU (`milo_180ml`). Fusion resolves
@@ -121,13 +125,13 @@ Only a confirmed result is queued to `POST /api/v1/device-events`. Its envelope 
     "status": "CONFIRMED",
     "sku_id": "pepsi_can_330ml",
     "track_id": 27,
-    "source_shelf": "shelf_2",
+    "source_shelf": "shelf_1",
     "destination_shelf": null,
-    "expected_shelf": "shelf_2",
+    "expected_shelf": "shelf_1",
     "placement_status": "CORRECT",
     "vision_confidence": 0.93,
-    "weight_delta_g": -346.0,
-    "expected_weight_g": 345.0,
+    "weight_delta_g": -335.0,
+    "expected_weight_g": 335.0,
     "weight_match_score": 0.93,
     "timestamp_monotonic": 123.4,
     "evidence": {}

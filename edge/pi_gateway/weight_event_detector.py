@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import statistics
+import math
 from collections import deque
 from dataclasses import dataclass, field
 from uuid import uuid4
@@ -53,6 +54,8 @@ class WeightEventDetector:
             self._states[shelf_id] = state
 
     def process(self, reading: WeightReading) -> WeightEvent | None:
+        if not math.isfinite(reading.weight_g):
+            return None
         state = self._states.setdefault(reading.shelf_id, self._new_state())
         state.samples.append((reading.timestamp_monotonic, reading.weight_g))
         stable_weight = self._stable_weight(state)
@@ -130,7 +133,13 @@ class WeightEventDetector:
             event.after_weight_g,
             event.delta_weight_g,
         )
+        logger.info("LATENCY_STAGE event=%s stage=weight_event_created at_ms=%.3f",
+                    event.event_id, event.created_at_unix_ms)
         return event
+
+    def reference_weight(self, shelf_id: str) -> float | None:
+        state = self._states.get(shelf_id)
+        return state.reference_weight_g if state else None
 
     def stable_weight(self, shelf_id: str) -> float | None:
         state = self._states.get(shelf_id)

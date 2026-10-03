@@ -15,14 +15,14 @@ from models import (
     WeightEvent,
     WeightReading,
 )
-from product_catalog import load_default_catalog
+from edge.pi_gateway.tests.legacy_shelf_layout import legacy_catalog as load_default_catalog
 from product_motion_tracker import (
     MotionDetection,
     MotionTrackerConfig,
     ProductMotionTracker,
 )
 from sensor_fusion import SensorFusionConfig, SensorFusionEngine
-from shelf_config import load_default_shelf_configuration
+from edge.pi_gateway.tests.legacy_shelf_layout import legacy_shelf_configuration as load_default_shelf_configuration
 from temp_cart import TempCartReducer
 from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 

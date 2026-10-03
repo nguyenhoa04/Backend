@@ -1,4 +1,6 @@
 from uuid import UUID
+import logging
+from sqlalchemy import select
 
 from fastapi import APIRouter, HTTPException, Query, status
 
@@ -27,9 +29,12 @@ from app.services.session_cart_realtime import session_cart_realtime
 from app.services.session_cart_service import SessionCartService
 from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
 from app.services.session_lifecycle_service import SessionLifecycleService
+from app.models.shopping_session import ShoppingSession
+from app.models.session_cart import SessionCart
 
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
 
 @router.post(
@@ -147,7 +152,21 @@ async def post_temp_cart(
         )
 
     try:
+        # The session lock is shared with product-event transactions. Once
+        # events own this cart, a delayed fallback snapshot cannot overwrite it.
+        db.scalar(select(ShoppingSession).where(ShoppingSession.id == payload.session_id).with_for_update())
         payload = CartInventoryService(db).normalize_temp_cart(device_cabinet.id, payload)
+        cart = db.scalar(select(SessionCart).where(SessionCart.session_id == payload.session_id))
+        if cart is not None and cart.source == "pi_event":
+            existing = {item.sku_snapshot: item.quantity for item in cart.items}
+            proposed = {item.sku: item.quantity for item in payload.items if item.quantity}
+            if existing != proposed:
+                raise ConflictError("Fallback temp-cart conflicts with authoritative product interactions.")
+            SessionCartSnapshotService(db).create_from_temp_cart(payload, source="pi_fallback")
+            db.commit()
+            temp_cart_telemetry_store.clear_session(payload.session_id)
+            logger.info("TEMP_CART_FALLBACK_ACCEPTED session=%s broadcast=false", payload.session_id)
+            return MessageResponse(message="Fallback cart snapshot accepted; product interactions remain authoritative.")
         SessionCartSnapshotService(db).create_from_temp_cart(payload, source="pi")
         SessionCartService(db).upsert_from_temp_cart(payload, source="pi")
         db.commit()
@@ -289,9 +308,9 @@ def get_latest_temp_cart_for_session(
         current_user=current_user,
         resource_name="shopping cart",
     )
-    snapshot = temp_cart_telemetry_store.get_latest(session_id)
+    snapshot = SessionCartService(db).get_response(session_id)
     if snapshot is None:
-        snapshot = SessionCartService(db).get_response(session_id)
+        snapshot = temp_cart_telemetry_store.get_latest(session_id)
     if snapshot is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

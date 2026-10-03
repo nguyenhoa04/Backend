@@ -40,11 +40,13 @@ turns rejected evidence into an immediate unresolved event.
    `tolerance = Σ(existing_calibrated_product_tolerance × quantity)`. The existing
    standard-deviation and calibration min/max rules are preserved. Confirm only
    when `abs(abs(delta) - expected) <= tolerance`.
-6. When the first frame is rejected, queue one adaptive retry on the same worker.
+6. A first-frame aggregate weight mismatch tries unique CPU-only quantity
+   completion before spending additional inference frames. If the first frame
+   remains rejected, queue one adaptive retry on the same worker.
    The default two fresh frames must agree on every SKU count. Compare the retry
    against the original previous inventory, not the rejected first-frame result.
    Successful interactions never request these additional frames.
-7. Only a retried `aggregate_weight_mismatch` can enter CPU-only quantity
+7. Only `aggregate_weight_mismatch` can enter CPU-only quantity
    completion. Changed SKUs remain mandatory visual identity evidence, and
    their observed quantities become lower bounds. Search the same-SKU quantities
    first, then rule out competing shelf-configured multi-SKU completions.
@@ -107,8 +109,13 @@ cart is shown. Existing correlation/idempotency checks prevent replay mutation.
 Pending backend groups are reconstructed from existing persisted DeviceEvents.
 
 A later product event, cart snapshot, or checkout request cannot overtake an
-earlier unacknowledged product child in the outbox, including retry-delayed
-and exhausted requests. Raw hardware/weight telemetry continues independently.
+earlier unacknowledged commerce event in the same session, including retry-delayed,
+quarantined, and exhausted requests. Other sessions remain independent. P0
+commerce uses a dedicated HTTP worker; P1 fallback snapshots and P2 telemetry
+use a separate worker and cannot delay a new P0 request behind slow HTTP.
+Matching snapshots do not rebroadcast an event-owned cart; conflicting snapshots
+are rejected rather than overwriting confirmed movements. See
+[Realtime latency](realtime-cart-latency.md) for priorities and retry behavior.
 Snapshots also wait until all confirmed children have durable outbox ownership.
 An exhausted child intentionally blocks automatic progression until delivery
 is repaired; it is not silently skipped.
@@ -215,8 +222,8 @@ Existing unrelated worktree changes are not part of this implementation.
 
 ## Validation
 
-- Complete Python suite: 419 passed (`.venv313/bin/python -m pytest -q`).
-- Complete Flutter suite: 16 passed (`flutter test` from `mobile/`).
+- Complete Python suite: 458 passed (`.venv313/bin/python -m pytest -q`).
+- Complete Flutter suite: 17 passed (`flutter test` from `mobile/`).
 - `git diff --check`: passed.
 - Tests cover quantity defaults/validation, multi-unit and multi-SKU pickup and
   return, aggregate tolerances, conservative confidence, mixed directions,

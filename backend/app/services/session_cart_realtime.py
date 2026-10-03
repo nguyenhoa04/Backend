@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from collections import defaultdict
 from uuid import UUID
 
@@ -52,6 +53,7 @@ class SessionCartRealtimeService:
         snapshot: TempCartTelemetryResponse,
         *,
         event_type: str = "temp_cart.updated",
+        trace: dict | None = None,
     ) -> None:
         event = {
             "type": event_type,
@@ -59,7 +61,18 @@ class SessionCartRealtimeService:
             "cart": snapshot.model_dump(mode="json"),
             "data": snapshot.model_dump(mode="json"),
         }
+        if trace:
+            trace = {**trace, "websocket_broadcast_at_unix_ms": time.time() * 1000}
+            event["trace"] = trace
+        started = time.perf_counter()
         await self._broadcast_event(snapshot.session_id, event)
+        if trace:
+            logger.info(
+                "LATENCY_TRACE event=%s fusion_to_backend_ms=%s backend_ms=%s websocket_ms=%.3f total_ms=%s",
+                trace.get("event_id"), trace.get("fusion_to_backend_ms"), trace.get("backend_ms"),
+                (time.perf_counter() - started) * 1000,
+                trace["websocket_broadcast_at_unix_ms"] - trace.get("physical_trigger_at_unix_ms", trace["websocket_broadcast_at_unix_ms"]),
+            )
 
     async def broadcast_lifecycle(self, snapshot: SessionLifecycleResponse) -> None:
         logger.info(
@@ -77,11 +90,12 @@ class SessionCartRealtimeService:
             registry = self._lifecycle_connections if lifecycle_only else self._connections
             subscribers = tuple(registry.get(session_id, ()))
         disconnected: list[WebSocket] = []
-        for websocket in subscribers:
+        async def deliver(websocket):
             try:
-                await websocket.send_json(event)
+                await asyncio.wait_for(websocket.send_json(event), timeout=0.25)
             except Exception:
                 disconnected.append(websocket)
+        await asyncio.gather(*(deliver(websocket) for websocket in subscribers))
 
         for websocket in disconnected:
             await self.unsubscribe(session_id, websocket)

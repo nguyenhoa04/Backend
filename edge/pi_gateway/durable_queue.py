@@ -9,6 +9,17 @@ from typing import Any
 from uuid import uuid4
 
 
+COMMERCE_TYPES = (
+    "device_event:product_interaction", "device_event:door_closed",
+    "device_event:cart_ready", "session:finalize_cart",
+    # These establish the session state required by product_interaction.
+    "device_event:unlock_sent", "device_event:unlock_failed", "device_event:door_opened",
+)
+COALESCIBLE_TYPES = ("telemetry:weight", "telemetry:hardware_status", "telemetry:temp_cart")
+_COMMERCE_SQL = ",".join(f"'{kind}'" for kind in COMMERCE_TYPES)
+_PRIORITY_SQL = f"CASE WHEN item_type IN ({_COMMERCE_SQL}) THEN 0 WHEN item_type = 'telemetry:temp_cart' THEN 1 ELSE 2 END"
+
+
 def utc_now() -> datetime:
     return datetime.now(timezone.utc)
 
@@ -49,6 +60,10 @@ class QueueItem:
     ack_status_code: int | None
     ack_response: dict[str, Any] | None
 
+    @property
+    def priority(self) -> int:
+        return 0 if self.item_type in COMMERCE_TYPES else 1 if self.item_type == "telemetry:temp_cart" else 2
+
 
 class DurableQueue:
     def __init__(self, db_path: str | Path) -> None:
@@ -86,6 +101,15 @@ class DurableQueue:
         now = utc_now()
         sequence_no = self.next_sequence_no()
         with self._connect() as conn:
+            # Keep immutable audit rows, and never replace an in-flight request
+            # or a product child. Coalescing is scoped to device/cabinet/session.
+            if item_type in COALESCIBLE_TYPES:
+                conn.execute(
+                    "UPDATE outbox_queue SET status = 'superseded', updated_at = ? "
+                    "WHERE status = 'pending' AND item_type = ? AND session_id IS ? "
+                    "AND device_id IS ? AND cabinet_id IS ?",
+                    (_format_dt(now), item_type, session_id, device_id, cabinet_id),
+                )
             cursor = conn.execute(
                 """
                 INSERT INTO outbox_queue (
@@ -152,18 +176,31 @@ class DurableQueue:
             ).fetchone()
         return self._row_to_item(row) if row else None
 
-    def list_due(self, *, limit: int = 50) -> list[QueueItem]:
+    def list_due(self, *, limit: int = 50, lane: str | None = None) -> list[QueueItem]:
         now = _format_dt(utc_now())
+        if lane not in {None, "commerce", "telemetry"}:
+            raise ValueError("Unknown outbox lane")
+        lane_filter = "" if lane is None else (
+            f"AND ({_PRIORITY_SQL}) {'= 0' if lane == 'commerce' else '>= 1'}"
+        )
         with self._connect() as conn:
             rows = conn.execute(
-                """
+                f"""
                 SELECT * FROM outbox_queue
                 WHERE status = 'pending'
                   AND (next_attempt_at IS NULL OR next_attempt_at <= ?)
-                ORDER BY sequence_no ASC, id ASC
+                  {lane_filter}
+                  AND (item_type NOT IN ({_COMMERCE_SQL}, 'telemetry:temp_cart') OR NOT EXISTS (
+                    SELECT 1 FROM outbox_queue AS prior
+                    WHERE prior.session_id = outbox_queue.session_id AND prior.id < outbox_queue.id
+                      AND prior.item_type IN ({_COMMERCE_SQL})
+                      AND (prior.status IN ('failed', 'dead_letter', 'inflight')
+                           OR (prior.status = 'pending' AND prior.next_attempt_at > ?))
+                  ))
+                ORDER BY ({_PRIORITY_SQL}) ASC, sequence_no ASC, id ASC
                 LIMIT ?
                 """,
-                (now, limit),
+                (now, now, limit),
             ).fetchall()
         return [self._row_to_item(row) for row in rows]
 
@@ -179,10 +216,33 @@ class DurableQueue:
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT 1 FROM outbox_queue WHERE session_id = ? AND id < ? "
-                "AND item_type = 'device_event:product_interaction' AND status != 'sent' LIMIT 1",
+                f"AND item_type IN ({_COMMERCE_SQL}) AND status NOT IN ('sent', 'superseded') LIMIT 1",
                 (item.session_id, item.id),
             ).fetchone()
         return row is not None
+
+    def claim(self, item_id: int) -> bool:
+        with self._connect() as conn:
+            cursor = conn.execute(
+                "UPDATE outbox_queue SET status = 'inflight' WHERE id = ? AND status = 'pending' "
+                "AND (next_attempt_at IS NULL OR next_attempt_at <= ?)",
+                (item_id, _format_dt(utc_now())),
+            )
+        return cursor.rowcount == 1
+
+    def recover_inflight(self) -> None:
+        """Called once at sync startup, before any HTTP worker is started."""
+        with self._connect() as conn:
+            conn.execute("UPDATE outbox_queue SET status = 'pending' WHERE status = 'inflight'")
+
+    def quarantine(self, item_id: int, *, status_code: int, error: str, response_json: dict) -> None:
+        with self._connect() as conn:
+            conn.execute(
+                "UPDATE outbox_queue SET status = 'dead_letter', attempt_count = attempt_count + 1, "
+                "last_error = ?, next_attempt_at = NULL, updated_at = ?, ack_status_code = ?, "
+                "ack_response_json = ? WHERE id = ?",
+                (error, _format_dt(utc_now()), status_code, self._dumps(response_json), item_id),
+            )
 
     def count_by_status(self, status: str) -> int:
         with self._connect() as conn:

@@ -236,7 +236,7 @@ class InferenceWorker:
                 job, future = self._jobs.get()
                 if job is None or future is None:
                     break
-                if future.cancelled():
+                if not future.set_running_or_notify_cancel():
                     continue
                 try:
                     future.set_result(self._execute(job))
@@ -275,6 +275,7 @@ class InferenceWorker:
         sequences: list[int] = []
         unknown_labels: set[str] = set()
         last_sequence = self._cameras.latest_sequence(job.shelf_id)
+        frame_captured_at = None
         for _ in range(job.frame_count):
             started = time.perf_counter()
             try:
@@ -288,6 +289,7 @@ class InferenceWorker:
             if frame is None:
                 break
             last_sequence = frame.frame_seq
+            frame_captured_at = frame.capture_timestamp_monotonic
             sequences.append(frame.frame_seq)
             started = time.perf_counter()
             try:
@@ -354,6 +356,7 @@ class InferenceWorker:
         return ShelfInventory(
             shelf_id=job.shelf_id,
             counts=voted,
+            frame_captured_at_monotonic=frame_captured_at,
             confidences={
                 sku: round(statistics.fmean(values), 4)
                 for sku, values in confidences.items()

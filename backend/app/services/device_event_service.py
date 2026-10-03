@@ -96,6 +96,7 @@ class DeviceEventService:
         return set(items) == {child.get("sku_id") for child in self._bundle_children(event.session_id, group)}
 
     def _apply_product_interaction(self, session: ShoppingSession, payload: dict) -> None:
+        self.db.scalar(select(ShoppingSession).where(ShoppingSession.id == session.id).with_for_update())
         service = SessionCartService(self.db)
         action, product, _, quantity = service.validate_product_event(cabinet_id=session.cabinet_id, payload=payload)
         group = payload.get("interaction_group_id")
