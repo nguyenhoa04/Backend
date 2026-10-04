@@ -9,8 +9,9 @@ from typing import Callable
 from uuid import NAMESPACE_URL, uuid5
 
 from event_ledger import EventLedger
+from final_reconciliation import FinalInventoryReconciler
 from inference_scheduler import InferenceWorker
-from models import EventAction, ShelfInventory, VisionCandidate, WeightEvent, WeightReading
+from models import EventAction, FusionResult, FusionStatus, ShelfInventory, VisionCandidate, WeightEvent, WeightReading
 from shelf_config import ShelfConfiguration
 from product_catalog import load_default_catalog
 from sensor_fusion import SensorFusionConfig, SensorFusionEngine
@@ -121,7 +122,7 @@ class ShelfVisionCoordinator:
 
     @property
     def has_pending_interactions(self) -> bool:
-        return bool(self._interaction_jobs)
+        return bool(self._interaction_jobs or self._awaiting_commit)
 
     def start_session(self, session_id: str) -> bool:
         self._discard_speculations()
@@ -150,6 +151,10 @@ class ShelfVisionCoordinator:
                 "ACTIVE_SHELVES differs from the persisted session baseline; "
                 "restore the session's shelf configuration before recovery"
             )
+        # Legacy code advanced `current` even for unresolved/occluded frames.
+        # Recover physical accounting from the durable baseline + confirmed
+        # movements, including the crash between ledger commit and vision ACK.
+        self._rebuild_confirmed_reference()
         if self._state.status == "final_pending":
             # Futures cannot survive a process restart. Requeue final capture
             # once the configured load cells are stable again.
@@ -163,8 +168,22 @@ class ShelfVisionCoordinator:
         for record in persisted.pending_interactions:
             event = WeightEvent(**record["event"])
             if event.event_id in self._submitted_weight_ids:
-                continue
+                # A crash can occur after the unresolved ledger commit but
+                # before realtime catch-up/ACK. Reuse its durable image once;
+                # fusion dedupes the old result, reconciliation may finish it.
+                if not record.get("inventory") or any(
+                    entry.result.status == FusionStatus.CONFIRMED
+                    and entry.result.evidence.get("weight_event_id") == event.event_id
+                    for entry in self._ledger.list_session(session_id)
+                ):
+                    continue
             previous = ShelfInventory.from_dict(record["previous"]) if record.get("previous") else None
+            reference = self._state.current.get(event.shelf_id)
+            if previous is not None and reference is not None and previous.counts != reference.counts:
+                # A legacy pending record may also carry the poisoned anchor.
+                # Read the confirmed reference when this job reaches its turn.
+                logger.info("VISION_REFERENCE_REBASED_PENDING event=%s shelf=%s", event.event_id, event.shelf_id)
+                previous = None
             if record.get("inventory"):
                 future = Future()
                 future.set_result(ShelfInventory.from_dict(record["inventory"]))
@@ -180,8 +199,7 @@ class ShelfVisionCoordinator:
             # Recover the independent weight evidence before delivering a
             # persisted candidate. This never mutates a cart by itself.
             self._fusion.ingest_weight(event)
-        if persisted.pending_interactions:
-            self._persist()
+        self._persist()
         return self._state.baseline_valid
 
     def end_session(self) -> None:
@@ -370,7 +388,7 @@ class ShelfVisionCoordinator:
         if not self._interaction_jobs:
             return []
         pending: list[_InteractionJob] = []
-        blocked_shelves: set[str] = set()
+        blocked_shelves = {record["event"]["shelf_id"] for record in self._awaiting_commit.values()}
         candidates: list[VisionCandidate] = []
         for interaction in self._interaction_jobs:
             event, job = interaction.event, interaction.future
@@ -464,16 +482,105 @@ class ShelfVisionCoordinator:
                 "physical_trigger_at_unix_ms": interaction.physical_trigger_at_unix_ms,
                 "latency_trace": interaction.latency_trace,
             }
-            if inventory.valid:
-                state.current[event.shelf_id] = inventory
+            # The next same-shelf candidate must use a ledger-committed
+            # reference, not this uncommitted or potentially unresolved image.
+            blocked_shelves.add(event.shelf_id)
         self._interaction_jobs = pending
         self._persist()
         return candidates
 
     def acknowledge_interaction(self, candidate: VisionCandidate) -> None:
         """Discard durable pending evidence only after the ledger owns the result."""
-        self._awaiting_commit.pop(candidate.evidence.get("weight_event_id"), None)
+        weight_id = candidate.evidence.get("weight_event_id")
+        record = self._awaiting_commit.get(weight_id)
+        if record is None:
+            return
+        owned = [entry.result for entry in self._ledger.list_session(self._require_state().session_id)
+                 if entry.result.evidence.get("weight_event_id") == weight_id]
+        if not owned:
+            logger.warning("VISION_REFERENCE_ACK_DEFERRED event=%s reason=ledger_not_committed", weight_id)
+            return
+        if any(result.status == FusionStatus.CONFIRMED for result in owned):
+            self._rebuild_confirmed_reference(ShelfInventory.from_dict(record["inventory"]))
+            logger.info("VISION_REFERENCE_UPDATED event=%s shelf=%s observed=%s accounted=%s",
+                        weight_id, record["event"]["shelf_id"], record["inventory"]["counts"],
+                        self._require_state().current[record["event"]["shelf_id"]].counts)
+        else:
+            logger.warning("VISION_REFERENCE_HELD event=%s shelf=%s reason=unresolved counts=%s",
+                           weight_id, record["event"]["shelf_id"],
+                           self._require_state().current[record["event"]["shelf_id"]].counts)
+        self._awaiting_commit.pop(weight_id, None)
         self._persist()
+
+    def _rebuild_confirmed_reference(self, observed: ShelfInventory | None = None) -> None:
+        state = self._require_state()
+        if not state.baseline_valid:
+            return
+        confirmed = self._ledger.list_session(state.session_id, status=FusionStatus.CONFIRMED)
+        for shelf, baseline in state.baseline.items():
+            counts = dict(baseline.counts)
+            for entry in confirmed:
+                result = entry.result
+                if (result.source_shelf or result.destination_shelf) != shelf or not result.sku_id or not result.action:
+                    continue
+                sign = -1 if result.action == EventAction.PICKUP else 1
+                counts[result.sku_id] = counts.get(result.sku_id, 0) + sign * result.quantity
+            if any(value < 0 for value in counts.values()):
+                # Never clamp contradictory accounting into fabricated stock.
+                raise RuntimeError(f"Confirmed ledger exceeds baseline stock for {shelf}; review required")
+            snapshot = observed if observed is not None and observed.shelf_id == shelf else state.current.get(shelf, baseline)
+            if snapshot.counts != counts:
+                logger.info("VISION_REFERENCE_RECOVERED session=%s shelf=%s observed=%s accounted=%s",
+                            state.session_id, shelf, snapshot.counts, counts)
+            state.current[shelf] = replace(snapshot, counts=counts,
+                confidences={**baseline.confidences, **snapshot.confidences}, valid=True, invalid_reason=None)
+
+    def reconcile_interaction(self, candidate: VisionCandidate) -> list[FusionResult]:
+        """Pure, bounded realtime catch-up; callers still commit through fusion/ledger.
+
+        Consecutive physical events can share a later camera snapshot. Reuse
+        the existing reconciliation validator only when *all* inventory deltas
+        are explained by recent real weight evidence. Never accept a partial
+        correction from a zero/occluded frame or turn an unmatched weight into
+        a confirmed interaction.
+        """
+        state = self._require_state()
+        record = self._awaiting_commit.get(candidate.evidence.get("weight_event_id"))
+        if record is None:
+            return []
+        shelf = record["event"]["shelf_id"]
+        if any(job.event.shelf_id == shelf for job in self._interaction_jobs):
+            return []
+        inventory = ShelfInventory.from_dict(record["inventory"])
+        if not inventory.valid or any(type(count) is not int or count < 0 for count in inventory.counts.values()):
+            return []
+        window = self._fusion.config.fusion_time_window_ms / 1000
+        ledger_results = [entry.result for entry in self._ledger.list_session(state.session_id)]
+        evidence = [result for result in ledger_results if result.status == FusionStatus.CONFIRMED
+                    or (result.status == FusionStatus.UNRESOLVED
+                        and 0 <= candidate.timestamp_monotonic - result.timestamp_monotonic <= window)]
+        if not any(result.status == FusionStatus.UNRESOLVED for result in evidence):
+            return []
+        reconciler = FinalInventoryReconciler(self._fusion.catalog, self._shelves,
+            max_bundle_items=self._fusion.config.max_interaction_bundle_items,
+            min_vision_confidence=self._fusion.config.min_vision_confidence)
+        corrections = reconciler.reconcile(session_id=state.session_id,
+            baseline={shelf: state.baseline[shelf]}, final={shelf: inventory}, ledger_results=evidence)
+        if not corrections or any(result.status != FusionStatus.CONFIRMED for result in corrections):
+            return []
+        logger.info("INTERACTION_RECONCILIATION_READY session=%s shelf=%s corrections=%d",
+                    state.session_id, shelf, len(corrections))
+        recovered = []
+        for result in corrections:
+            trace = dict(result.evidence.get("source_evidence", {}).get("latency_trace")
+                         or candidate.evidence.get("latency_trace", {}))
+            trace["vision_completed_at_unix_ms"] = candidate.evidence.get("latency_trace", {}).get(
+                "vision_completed_at_unix_ms", time.time() * 1000)
+            trace["fusion_confirmed_at_unix_ms"] = time.time() * 1000
+            recovered.append(replace(result, evidence={**result.evidence,
+                "reason": "realtime_inventory_reconciliation", "mode": "realtime_inventory_reconciliation",
+                "latency_trace": trace}))
+        return recovered
 
     def request_final_inventory(self) -> bool:
         state = self._require_state()

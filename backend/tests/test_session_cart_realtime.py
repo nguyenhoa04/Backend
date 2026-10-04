@@ -196,6 +196,7 @@ def test_live_confirmed_milo_movements_persist_and_broadcast_before_checkout(
                 candidate = vision.poll_interactions()[0]
                 result = processor.handle_vision(candidate)[0]
                 assert result.status == FusionStatus.CONFIRMED
+                vision.acknowledge_interaction(candidate)
                 quantity = 1 if delta < 0 else 0
                 assert processor.cart.quantity_of(milo) == quantity
                 snapshot = processor.cart.to_temp_cart_payload(
@@ -229,3 +230,57 @@ def test_live_confirmed_milo_movements_persist_and_broadcast_before_checkout(
                 assert websocket.receive_json()["data"]["total_quantity"] == 0
             db_session.expire_all()
             assert db_session.query(SessionCart).one().total_quantity == 0
+
+
+def test_sequential_catchup_and_pepsi_return_broadcast_correct_cart_before_checkout(
+    client, cabinet_factory, device_headers_for_cabinet, user_factory, db_session, tmp_path,
+):
+    from edge.pi_gateway.tests.test_confirmed_vision_reference import Shop, MILO, PEPSI
+
+    cabinet = cabinet_factory(cabinet_code="CAB-WS-SEQUENTIAL")
+    seed_demo_inventory(db_session, cabinet, quantity=2)
+    user = user_factory()
+    session = _create_session(db_session, cabinet, user)
+    headers = device_headers_for_cabinet(cabinet)
+    settings = replace(load_settings(str(tmp_path / "absent.env")), cabinet_id=str(cabinet.id),
+        device_code=headers["X-Device-Code"], device_key=headers["X-Device-Key"], background_sync_enabled=True)
+    def handler(request):
+        response = client.request(request.method, request.url.raw_path.decode(),
+            json=json.loads(request.content), headers=dict(request.headers))
+        return httpx.Response(response.status_code, json=response.json())
+
+    with httpx.Client(base_url="http://backend.test/api/v1", transport=httpx.MockTransport(handler)) as http:
+        backend = BackendClient(settings, client=http, queue=DurableQueue(tmp_path / "queue.db"))
+        shop = Shop(tmp_path / "ledger.db")
+        shop.processor._on_confirmed = lambda local_session, result: backend.send_product_event(
+            session_id=str(session.id), result=result)
+        with client.websocket_connect(f"/api/v1/ws/sessions/{session.id}/temp-cart") as websocket:
+            websocket.send_json({"type": "authenticate", "access_token": create_access_token(str(user.id))})
+            assert websocket.receive_json()["type"] == "temp_cart.connected"
+            for delta in (-190, -335):
+                shop.submit("shelf_1", delta)
+                assert shop.complete({MILO: 1, PEPSI: 1}) == []
+                shop.commit(shop.complete({MILO: 1, PEPSI: 1}))
+            assert shop.processor.cart.uncertain_events == 0
+            assert backend.sync_pending_queue() == 2  # Only two confirmed commerce corrections.
+            assert websocket.receive_json()["data"]["total_quantity"] == 1
+            picked = websocket.receive_json()
+            assert picked["type"] == "temp_cart.updated"
+            assert picked["data"]["total_quantity"] == 2
+            assert {item["sku"]: item["quantity"] for item in picked["data"]["items"]} == {MILO: 1, PEPSI: 1}
+            returned_weight = shop.submit("shelf_1", 335)
+            candidates = shop.complete({MILO: 1, PEPSI: 2})
+            returned, = shop.commit(candidates)
+            assert returned.status == FusionStatus.CONFIRMED
+            assert backend.sync_pending_queue() == 1
+            updated = websocket.receive_json()
+            assert updated["type"] == "temp_cart.updated"
+            assert updated["data"]["total_quantity"] == 1
+            assert {item["sku"]: item["quantity"] for item in updated["data"]["items"]} == {MILO: 1}
+            db_session.expire_all()
+            assert db_session.query(SessionCart).filter_by(session_id=session.id).one().total_quantity == 1
+            assert session.status == ShoppingSessionStatus.SHOPPING
+            assert shop.processor.handle_weight(returned_weight) == []
+            assert shop.processor.handle_vision(candidates[0]) == []
+            assert backend.send_product_event(session_id=str(session.id), result=returned)
+            assert backend.sync_pending_queue() == 0

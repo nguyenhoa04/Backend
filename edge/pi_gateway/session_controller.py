@@ -803,10 +803,18 @@ class SessionController:
 
         if self._edge_event_processor is not None:
             for candidate in vision.poll_interactions():
-                if self._edge_event_processor.handle_vision(candidate):
-                    acknowledge = getattr(vision, "acknowledge_interaction", None)
-                    if acknowledge is not None:
-                        acknowledge(candidate)
+                committed = self._edge_event_processor.handle_vision(candidate)
+                reconcile = getattr(vision, "reconcile_interaction", None)
+                corrections = reconcile(candidate) if reconcile is not None else []
+                if corrections:
+                    recovered = self._edge_event_processor.commit_reconciliation(corrections)
+                    committed.extend(recovered)
+                    logger.info("INTERACTION_RECONCILIATION_COMMITTED session=%s results=%d",
+                                vision.state.session_id, len(recovered))
+                acknowledge = getattr(vision, "acknowledge_interaction", None)
+                if acknowledge is not None:
+                    acknowledge(candidate)
+                if committed:
                     # Queue each committed cart state while shopping, even if
                     # several inference jobs finish in the same UART poll.
                     self._push_cart_after_fusion()
