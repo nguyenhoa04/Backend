@@ -90,18 +90,18 @@ pickup/return chưa được giải quyết thành quantity lớn hơn một.
 
 ## 4. Catalog, label và shelf hiện tại
 
-Pi catalog và backend giữ năm SKU/AI label. Demo `CAB-DEMO-001` hiện chỉ lắp
-`ACTIVE_SHELVES=shelf_1`, chứa Milo x2 và Pepsi x2; không có TH/Pocky/Nabati trong
-inventory hoặc slot của tủ này. Shelf 2 bên dưới là cấu hình tham chiếu cho tủ
-hai shelf (ví dụ `CAB-DEMO-002`), không được khởi tạo trong demo một shelf.
+Pi catalog và backend giữ năm SKU/AI label. Demo `CAB-DEMO-001` hiện bật
+`ACTIVE_SHELVES=shelf_1,shelf_2`: shelf_1 dùng C270 USB `/dev/video0`, chứa
+Milo x2/Pepsi x2; shelf_2 dùng IMX708 Wide Picamera2 camera 0, chứa Pocky x1/
+Nabati x1/TH milk x2. Chi tiết môi trường OS/venv: [Pi setup](pi-two-shelf-setup.md).
 
 | SKU và AI label | Tên | Unit | Weight | Tolerance | Shelf | Demo quantity |
 | --- | --- | --- | ---: | ---: | --- | ---: |
-| `th_true_milk_110ml` | TH true MILK 110ml | `box` | 113 g | 10 g | `shelf_2` | 3 |
+| `th_true_milk_110ml` | TH true MILK 110ml | `box` | 113 g | 10 g | `shelf_2` | 2 |
 | `milo_180ml` | Milo 180ml | `box` | 190 g | 12 g | `shelf_1` | 2 |
 | `pepsi_can_330ml` | Pepsi lon 330ml | `can` | 335 g | 20 g | `shelf_1` | 2 |
-| `pocky_strawberry_38g` | Pocky dâu 38g | `box` | 48 g | 7 g | `shelf_2` | 3 |
-| `nabati_cheese_50g` | Nabati Wafer phô mai 50g | `pack` | 52 g | 7 g | `shelf_2` | 3 |
+| `pocky_strawberry_38g` | Pocky dâu 38g | `box` | 48 g | 7 g | `shelf_2` | 1 |
+| `nabati_cheese_50g` | Nabati Wafer phô mai 50g | `pack` | 52 g | 7 g | `shelf_2` | 1 |
 
 Expected initial weight được tính từ quantity × calibration của SKU, không lưu
 total cũ: shelf 1 hiện là `2 × 190 + 2 × 335 = 1050 g` (reference, không phải

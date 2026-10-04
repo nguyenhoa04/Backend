@@ -2,8 +2,8 @@
 
 The Raspberry Pi gateway uses one camera and one load cell per shelf:
 
-- `shelf_1`: Raspberry Pi Camera V2 through Picamera2/CSI;
-- `shelf_2`: Logitech C270 through OpenCV/V4L2;
+- `shelf_1`: Logitech C270 through OpenCV/V4L2 `/dev/video0`, 320x240@30;
+- `shelf_2`: Raspberry Pi Camera v3 Wide (IMX708 Wide), Picamera2/CSI camera 0;
 - both shelves: independent HX711 readings received from ESP32 over UART;
 - one persistent Edge Impulse `ImageImpulseRunner` shared by both shelves.
 
@@ -142,19 +142,20 @@ cart in review-required state.
 
 ## Hardware setup
 
-The installed demo defaults to `ACTIVE_SHELVES=shelf_1`, containing
-`milo_180ml: 2` and `pepsi_can_330ml: 2` only. `CAB-DEMO-001` is seeded with exactly
-these two inventory rows and shelf-1 slots; the five model labels remain available.
-Either camera transport can be used with this shelf and its load cell.
+The installed demo defaults to `ACTIVE_SHELVES=shelf_1,shelf_2`. `CAB-DEMO-001`
+refill stock is Milo x2/Pepsi x2 on shelf_1, Pocky x1/Nabati x1/TH milk x2 on
+shelf_2, with corresponding shelf/slot mappings. The five model labels are unchanged.
+See [Pi two-shelf setup](pi-two-shelf-setup.md) for OS-package/venv migration and
+startup validation. Either camera transport can still be configured per shelf.
 Only active cameras are constructed; baseline and final jobs, load-cell stability
 gates, and inventory reconciliation cover only active shelves. Inactive weight
 readings are ignored. The full product calibration and expected-shelf mapping
 remain available to sensor fusion, including wrong-shelf detection.
 
 A valid baseline is still mandatory before unlock. Empty, duplicate, or unknown
-active shelf IDs fail configuration validation. Set `ACTIVE_SHELVES=shelf_1,shelf_2`
-and provision matching hardware/backend inventory to enable both shelves without
-code changes. Change this setting between sessions:
+active shelf IDs fail configuration validation. Explicit `ACTIVE_SHELVES=shelf_1`
+still allows single-shelf testing; inactive shelf_2 stock is not part of its baseline.
+Change this setting between sessions:
 recovery refuses a different active shelf set from a persisted valid baseline
 so existing session/cart evidence cannot be silently dropped.
 
@@ -170,7 +171,7 @@ quantities and the canonical product calibration, never used as an unlock condit
 
 Either shelf can use either camera type. Each shelf's `SHELF_N_CAMERA_TYPE`
 selects `picamera2` (using `SHELF_N_CAMERA_ID`) or `usb`/`v4l2` (using
-`SHELF_N_CAMERA_SOURCE`). Defaults remain Picamera2 for shelf_1 and USB for
+`SHELF_N_CAMERA_SOURCE`). Defaults are USB for shelf_1 and Picamera2 for
 shelf_2. For USB-only shelf_1 testing, use:
 
 ```ini

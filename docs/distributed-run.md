@@ -88,26 +88,29 @@ make seed
 The backend must be reachable from both the Raspberry Pi and the phone.
 Examples:
 
-- same Wi-Fi: `http://192.168.0.124:8000`
+- same Wi-Fi: `http://192.168.0.102:8000`
 - VPS: `http://your-server-ip:8000`
 - domain: `https://api.example.com`
 
 ## 3. Run Raspberry Pi gateway
 
-On the Pi:
+On a fresh Pi deployment (for an existing venv, use the explicit migration flow
+in [Pi two-shelf setup](pi-two-shelf-setup.md); preserve existing `.env` secrets):
 
 ```bash
-cd ~/Backend
-python3 -m venv .venv
+cd ~/smart-vending-v2
+sudo apt install python3-picamera2 python3-venv v4l-utils portaudio19-dev
+/usr/bin/python3 scripts/setup_pi_gateway.py
 source .venv/bin/activate
 pip install -r edge/pi_gateway/requirements.txt -r edge/pi_gateway/requirements-ai.txt
 cp edge/pi_gateway/.env.example edge/pi_gateway/.env
+cp edge/pi_gateway/shelf_config.example.json edge/pi_gateway/shelf_config.json
 ```
 
 Update `edge/pi_gateway/.env`:
 
 ```env
-BACKEND_BASE_URL=http://192.168.0.124:8000
+BACKEND_BASE_URL=http://192.168.0.102:8000
 CABINET_CODE=CAB-DEMO-001
 DEVICE_CODE=PI-CAB-DEMO-001
 DEVICE_KEY=demo-key-cab-demo-001
@@ -115,24 +118,31 @@ SERIAL_PORT=/dev/ttyUSB0
 BAUD_RATE=115200
 LOG_LEVEL=INFO
 AI_FUSION_ENABLED=true
-ACTIVE_SHELVES=shelf_1
+ACTIVE_SHELVES=shelf_1,shelf_2
 EIM_MODEL_PATH=/home/pi/models/products.eim
-SHELF_1_CAMERA_TYPE=picamera2
-SHELF_1_CAMERA_ID=0
-SHELF_2_CAMERA_TYPE=usb
-SHELF_2_CAMERA_SOURCE=/dev/video0
+SHELF_1_CAMERA_TYPE=usb
+SHELF_1_CAMERA_SOURCE=/dev/video0
+SHELF_1_CAMERA_WIDTH=320
+SHELF_1_CAMERA_HEIGHT=240
+SHELF_1_CAMERA_FPS=30
+SHELF_2_CAMERA_TYPE=picamera2
+SHELF_2_CAMERA_ID=0
 VISION_BURST_FRAMES=1
 VISION_BASELINE_FRAMES=3
 VISION_FINAL_FRAMES=3
 SENSOR_FUSION_ENABLED=true
-SHELF_CONFIG_PATH=/home/pi/Backend/edge/pi_gateway/shelf_config.json
+SHELF_CONFIG_PATH=shelf_config.json
 EVENT_LEDGER_DB_PATH=/home/pi/data/edge_event_ledger.db
 BACKGROUND_SYNC_ENABLED=true
 ```
 
-Current `CAB-DEMO-001` hardware demo: shelf 1 contains Milo x2 and Pepsi x2 only.
-Copy the current `edge/pi_gateway/shelf_config.example.json` to the configured
-`SHELF_CONFIG_PATH`; an old deployed JSON still maps the wrong products.
+Current `CAB-DEMO-001`: shelf 1 contains Milo x2 and Pepsi x2; shelf 2 contains
+Pocky x1, Nabati x1 and TH milk x2. Shelf 1 uses the C270 USB `/dev/video0`;
+shelf 2 uses IMX708 Wide CSI through Picamera2 camera 0, never `/dev/video2`.
+Merge the current `edge/pi_gateway/shelf_config.example.json` quantities into the
+configured JSON, preserving valid custom ROIs/zones. Do not overwrite deployed
+`.env` credentials. Existing isolated venvs need explicit migration, not pip
+Picamera2 installation; follow [Pi two-shelf setup](pi-two-shelf-setup.md).
 Between sessions, explicitly refill/reconfigure just this backend cabinet:
 
 ```bash
@@ -145,12 +155,14 @@ orders and accounts. It refuses an active session. Do not reseed between custome
 unless physically refilling: successful purchases reduce authoritative backend stock,
 and the next session captures a new baseline against that stock.
 STATUS seeds quiet resampling at authorization; no product movement is needed to
-start baseline vision. See [single-shelf-demo.md](single-shelf-demo.md) for expected logs.
+start baseline vision on the primary shelf. Shelf 2 also needs its own real UART
+weight data; both must be stable and baseline-valid before unlock. See
+[Pi two-shelf setup](pi-two-shelf-setup.md) for migration and expected logs.
 
 Start the Pi process:
 
 ```bash
-cd ~/Backend
+cd ~/smart-vending-v2
 bash scripts/run_pi_gateway.sh
 ```
 
@@ -184,7 +196,7 @@ From the Flutter project:
 ```bash
 cd ~/Backend/mobile
 flutter pub get
-flutter run --dart-define=BASE_URL=http://192.168.0.124:8000
+flutter run --dart-define=BASE_URL=http://192.168.0.102:8000
 ```
 
 The app also has runtime backend URL configuration in the login flow, so the phone can be pointed at another backend later.

@@ -1,5 +1,6 @@
 import importlib.util
 from pathlib import Path
+import sys
 
 import pytest
 from sqlalchemy.orm import Session
@@ -15,7 +16,10 @@ from product_catalog import PRODUCT_CATALOG
 from test_loadcell_flow import seed_demo_inventory
 
 
-STOCK = {"milo_180ml": 2, "pepsi_can_330ml": 2}
+STOCK = {"milo_180ml": 2, "pepsi_can_330ml": 2, "pocky_strawberry_38g": 1,
+         "nabati_cheese_50g": 1, "th_true_milk_110ml": 2}
+SHELF_ONE = {"milo_180ml", "pepsi_can_330ml"}
+EXPECTED_SHELVES = {sku: "shelf_1" if sku in SHELF_ONE else "shelf_2" for sku in STOCK}
 
 
 def seed_module(monkeypatch, db_session):
@@ -54,7 +58,7 @@ def test_demo_seed_removes_stale_stock_and_moves_drink_slots_to_shelf_one(
         db_session.add(movement)
         histories.append(movement)
     for number, skus in [(1, ["th_true_milk_110ml", "pocky_strawberry_38g", "nabati_cheese_50g"]),
-                         (2, list(STOCK))]:
+                         (2, list(SHELF_ONE))]:
         shelf = CabinetShelf(cabinet_id=cabinet.id, shelf_code=f"shelf_{number}", name=f"Shelf {number}")
         db_session.add(shelf)
         db_session.flush()
@@ -74,9 +78,11 @@ def test_demo_seed_removes_stale_stock_and_moves_drink_slots_to_shelf_one(
         sku: PRODUCT_CATALOG[sku]["unit_weight_grams"] for sku in STOCK
     }
     shelves = db_session.query(CabinetShelf).filter_by(cabinet_id=cabinet.id).all()
-    assert {shelf.shelf_code for shelf in shelves if shelf.is_active} == {"shelf_1"}
+    assert {shelf.shelf_code for shelf in shelves if shelf.is_active} == {"shelf_1", "shelf_2"}
     assert {slot.product.sku for shelf in shelves for slot in shelf.slots} == set(STOCK)
-    assert all(slot.sensor_channel == "shelf_1" and slot.capacity == 2
+    assert all(slot.sensor_channel == EXPECTED_SHELVES[slot.product.sku]
+               and shelf.shelf_code == EXPECTED_SHELVES[slot.product.sku]
+               and slot.capacity == STOCK[slot.product.sku]
                for shelf in shelves for slot in shelf.slots)
     assert db_session.query(InventoryMovement).filter(InventoryMovement.id.in_(history_ids)).count() == 5
     assert {item.quantity for item in db_session.query(CabinetInventory).filter_by(cabinet_id=other.id)} == {9}
@@ -88,15 +94,20 @@ def test_demo_seed_removes_stale_stock_and_moves_drink_slots_to_shelf_one(
     assert {item["sku"]: item["quantity"] for item in response.json()["items"]} == STOCK
 
 
+@pytest.mark.parametrize("status", [
+    ShoppingSessionStatus.ACTIVE, ShoppingSessionStatus.CREATED,
+    ShoppingSessionStatus.AUTHORIZED, ShoppingSessionStatus.UNLOCKED,
+    ShoppingSessionStatus.SHOPPING, ShoppingSessionStatus.PENDING_CHECKOUT,
+])
 def test_demo_refill_does_not_overwrite_active_customer_stock(
-    monkeypatch, db_session, cabinet_factory, user_factory,
+    monkeypatch, db_session, cabinet_factory, user_factory, status,
 ):
     cabinet = cabinet_factory("CAB-DEMO-001")
     user = user_factory()
     seed_demo_inventory(db_session, cabinet, quantity=1)
     db_session.add(ShoppingSession(
         session_code="active-demo", cabinet_id=cabinet.id, user_id=user.id,
-        status=ShoppingSessionStatus.SHOPPING,
+        status=status,
     ))
     db_session.commit()
     module = seed_module(monkeypatch, db_session)
@@ -105,11 +116,29 @@ def test_demo_refill_does_not_overwrite_active_customer_stock(
     assert {item.quantity for item in db_session.query(CabinetInventory).filter_by(cabinet_id=cabinet.id)} == {1}
 
 
-def test_backend_demo_keeps_labels_but_installed_stock_is_only_two_skus():
+def test_backend_demo_keeps_labels_and_installed_stock_has_all_five_skus():
     assert len(DEMO_PRODUCTS) == 5
     assert {item["sku"]: item["initial_quantity"]
             for item in demo_products_for_cabinet("CAB-DEMO-001")} == STOCK
-    assert {item["expected_shelf"] for item in demo_products_for_cabinet("CAB-DEMO-001")} == {"shelf_1"}
+    assert {item["sku"]: item["expected_shelf"] for item in demo_products_for_cabinet("CAB-DEMO-001")} == EXPECTED_SHELVES
     for item in DEMO_PRODUCTS:
         assert item["unit_weight_grams"] == PRODUCT_CATALOG[item["sku"]]["unit_weight_grams"]
         assert item["tolerance_grams"] == PRODUCT_CATALOG[item["sku"]]["tolerance_grams"]
+    assert {item["sku"]: item["ai_class"] for item in DEMO_PRODUCTS} == {
+        "milo_180ml": "milo", "pepsi_can_330ml": "pepsi",
+        "pocky_strawberry_38g": "pocky", "nabati_cheese_50g": "nabati",
+        "th_true_milk_110ml": "th_milk",
+    }
+
+
+def test_inventory_only_cli_prints_exact_cab_demo_stock(monkeypatch, db_session, cabinet_factory, capsys):
+    cabinet = cabinet_factory("CAB-DEMO-001")
+    module = seed_module(monkeypatch, db_session)
+    monkeypatch.setattr(sys, "argv", ["seed_demo.py", "--inventory-only", cabinet.cabinet_code])
+    module.main()
+    output = capsys.readouterr().out
+    assert "Demo inventory updated: CAB-DEMO-001" in output
+    for sku, quantity in STOCK.items():
+        assert f"'{sku}': {quantity}" in output
+    db_session.expire_all()
+    assert {item.sku: item.quantity for item in db_session.query(CabinetInventory).filter_by(cabinet_id=cabinet.id)} == STOCK

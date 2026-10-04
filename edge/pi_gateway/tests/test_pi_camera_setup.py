@@ -29,7 +29,7 @@ from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 ROOT = Path(__file__).resolve().parents[3]
 STOCK = {
     "shelf_1": {"milo_180ml": 2, "pepsi_can_330ml": 2},
-    "shelf_2": {"pocky_strawberry_38g": 2, "nabati_cheese_50g": 1, "th_true_milk_110ml": 2},
+    "shelf_2": {"pocky_strawberry_38g": 1, "nabati_cheese_50g": 1, "th_true_milk_110ml": 2},
 }
 
 
@@ -213,15 +213,17 @@ def test_demo_default_and_json_have_exact_stock_mapping_and_derived_weight():
         for shelf_id, quantities in STOCK.items():
             assert set(shelves.expected_skus(shelf_id)) == set(quantities)
             assert all(shelves.shelf_for_sku(sku) == shelf_id for sku in quantities)
-        assert shelves.shelves["shelf_1"].expected_initial_weight_g == 2 * 190 + 2 * 335
-        assert shelves.shelves["shelf_2"].expected_initial_weight_g == 2 * 48 + 52 + 2 * 113
+        assert shelves.shelves["shelf_1"].expected_initial_weight_g == 2 * 190 + 2 * 335 == 1050
+        assert shelves.shelves["shelf_2"].expected_initial_weight_g == 48 + 52 + 2 * 113 == 326
     example = json.loads((ROOT / "edge/pi_gateway/shelf_config.example.json").read_text())
+    assert all("expected_initial_weight_g" not in shelf for shelf in example["shelves"].values())
     assert example["transition_roi"] and example["gate_roi"]
     assert all(shelf["roi"] and shelf["product_zones"] for shelf in example["shelves"].values())
 
 
-@pytest.mark.parametrize("invalid_shelf", [None, "shelf_1", "shelf_2"])
-def test_unlock_requires_stability_and_backend_matching_baseline_on_both_shelves(tmp_path, monkeypatch, invalid_shelf):
+@pytest.mark.parametrize("invalid_shelf", [None, "shelf_1", "shelf_2", "shelf_2_old_stock"])
+def test_unlock_requires_stability_and_backend_matching_baseline_on_both_shelves(tmp_path, monkeypatch, caplog, invalid_shelf):
+    caplog.set_level("INFO")
     monkeypatch.setenv("ACTIVE_SHELVES", "shelf_1,shelf_2")
     settings = replace(load_settings(str(tmp_path / "absent.env")), background_sync_enabled=True)
     shelves = load_default_shelf_configuration()
@@ -237,6 +239,8 @@ def test_unlock_requires_stability_and_backend_matching_baseline_on_both_shelves
         counts = dict(STOCK[shelf])
         if shelf == invalid_shelf:
             counts[next(iter(counts))] = 0
+        if shelf == "shelf_2" and invalid_shelf == "shelf_2_old_stock":
+            counts["pocky_strawberry_38g"] = 2
         future = Future()
         future.set_result(ShelfInventory(shelf_id=shelf, counts=counts,
             confidences={sku: .95 for sku in counts}, captured_at_monotonic=time.monotonic(),
@@ -257,14 +261,22 @@ def test_unlock_requires_stability_and_backend_matching_baseline_on_both_shelves
     controller._start_session_from_pending(SessionContext("session-1", "S1", "cabinet-1", "CAB-DEMO-001", None, "authorized"))
     now = time.monotonic()
     for sample in range(2):
-        controller._handle_weight(1050, shelf_id="shelf_1", timestamp_monotonic=now + sample * .1)
+        controller._handle_weight(shelves.shelves["shelf_1"].expected_initial_weight_g,
+                                  shelf_id="shelf_1", timestamp_monotonic=now + sample * .1)
     controller._advance_vision_workflow()
     assert jobs == [] and commands == ["STATUS"]  # A stable shelf_1 alone is insufficient.
     for sample in range(2):
-        controller._handle_weight(374, shelf_id="shelf_2", timestamp_monotonic=now + sample * .1)
+        controller._handle_weight(shelves.shelves["shelf_2"].expected_initial_weight_g,
+                                  shelf_id="shelf_2", timestamp_monotonic=now + sample * .1)
     controller._advance_vision_workflow()
     assert jobs == [("shelf_1", "baseline", 3), ("shelf_2", "baseline", 3)]
     assert ("UNLOCK" in commands) == (invalid_shelf is None)
     assert vision.state.baseline_valid == (invalid_shelf is None)
     assert processor.cart.total_quantity == 0
     assert ledger.list_session("session-1") == []  # Baselines never fabricate commerce.
+    if invalid_shelf is None:
+        assert vision.state.baseline["shelf_2"].counts == STOCK["shelf_2"]
+        assert "BASELINE_INVENTORY_MATCH session=session-1 shelf=shelf_1" in caplog.text
+        assert "BASELINE_INVENTORY_MATCH session=session-1 shelf=shelf_2" in caplog.text
+    if invalid_shelf == "shelf_2_old_stock":
+        assert "BASELINE_INVENTORY_MISMATCH session=session-1 shelf=shelf_2" in caplog.text

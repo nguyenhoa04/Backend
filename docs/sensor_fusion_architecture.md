@@ -56,14 +56,15 @@ are model-boundary identifiers and are mapped there to stable business SKUs:
 
 | Edge Impulse class | Canonical SKU | Weight | Shelf |
 | --- | --- | ---: | --- |
-| `th_milk` | `th_true_milk_110ml` | 113 g | `shelf_2` (inactive demo) |
+| `th_milk` | `th_true_milk_110ml` | 113 g | `shelf_2` |
 | `milo` | `milo_180ml` | 190 g | `shelf_1` |
 | `pepsi` | `pepsi_can_330ml` | 335 g | `shelf_1` |
-| `pocky` | `pocky_strawberry_38g` | 48 g | `shelf_2` (inactive demo) |
-| `nabati` | `nabati_cheese_50g` | 52 g | `shelf_2` (inactive demo) |
+| `pocky` | `pocky_strawberry_38g` | 48 g | `shelf_2` |
+| `nabati` | `nabati_cheese_50g` | 52 g | `shelf_2` |
 
-The installed `CAB-DEMO-001` demo uses `ACTIVE_SHELVES=shelf_1`, stocked with
-Milo x2 and Pepsi x2 only. Calibration-derived seed weight is reference data;
+The installed `CAB-DEMO-001` demo uses `ACTIVE_SHELVES=shelf_1,shelf_2`, stocked with
+Milo x2/Pepsi x2 on shelf_1 and Pocky x1/Nabati x1/TH milk x2 on shelf_2.
+Calibration-derived seed weight is reference data;
 the unlock gate compares each session's vision baseline with current backend stock.
 
 `ProductCatalog.resolve_product()` is the single normalization path and accepts either

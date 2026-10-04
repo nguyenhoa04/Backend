@@ -8,7 +8,7 @@ photo diagnostic without EIM startup, see [camera color contract](camera-color-c
 | Shelf | Camera | Selection | Refill/reference quantities |
 | --- | --- | --- | --- |
 | shelf_1 | Logitech C270, OpenCV/V4L2 | `/dev/video0`, 320x240, 30 FPS, buffer 1 | Milo 2, Pepsi 2 |
-| shelf_2 | Raspberry Pi Camera v3 Wide, IMX708 Wide | Picamera2 public `camera_id=0` | Pocky 2, Nabati 1, TH milk 2 |
+| shelf_2 | Raspberry Pi Camera v3 Wide, IMX708 Wide | Picamera2 public `camera_id=0` | Pocky 1, Nabati 1, TH milk 2 |
 
 `/dev/video1` is not the configured C270 image source. The CSI camera's
 `/dev/video2` and `/dev/video3` nodes must not be treated as USB cameras.
@@ -104,6 +104,10 @@ backend credentials, serial port, model path, queue/ledger paths and valid ROI/
 product-zone polygons. Do not switch `ACTIVE_SHELVES` during an active session;
 recovery deliberately rejects a changed shelf set for a persisted baseline.
 
+For the quantity-only Pocky x2 -> x1 deployment, follow
+[shelf_2 inventory update](shelf-2-inventory-update.md). Merge only quantities
+into the existing runtime JSON; do not copy the example over custom geometry.
+
 ```ini
 ACTIVE_SHELVES=shelf_1,shelf_2
 SHELF_1_CAMERA_TYPE=usb
@@ -181,7 +185,7 @@ After a matched physical/backend refill, expect a baseline match for each shelf:
 BASELINE_AUTO_TRIGGERED session=... shelf=shelf_1
 BASELINE_AUTO_TRIGGERED session=... shelf=shelf_2
 BASELINE_INVENTORY_MATCH session=... shelf=shelf_1 detected={'milo_180ml': 2, 'pepsi_can_330ml': 2} ...
-BASELINE_INVENTORY_MATCH session=... shelf=shelf_2 detected={'nabati_cheese_50g': 1, 'pocky_strawberry_38g': 2, 'th_true_milk_110ml': 2} ...
+BASELINE_INVENTORY_MATCH session=... shelf=shelf_2 detected={'nabati_cheese_50g': 1, 'pocky_strawberry_38g': 1, 'th_true_milk_110ml': 2} ...
 UART -> ESP32 | UNLOCK
 ```
 
