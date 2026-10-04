@@ -1,5 +1,8 @@
 # Raspberry Pi 4: C270 + Camera v3 Wide deployment
 
+For the native Picamera2 RGB888/BGR memory convention and a production-path RGB
+photo diagnostic without EIM startup, see [camera color contract](camera-color-contract.md).
+
 ## Hardware and stock
 
 | Shelf | Camera | Selection | Refill/reference quantities |

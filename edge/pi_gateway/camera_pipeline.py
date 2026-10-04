@@ -16,6 +16,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class CapturedFrame:
+    """Production shelf image: uint8 HxWx3 RGB, immutable after publication."""
+
     frame_seq: int
     capture_timestamp_monotonic: float
     image: Any
@@ -78,7 +80,11 @@ class LatestFrameBuffer:
 
 
 class FrameSource(ABC):
-    """Background camera capture contract backed by a latest-frame buffer."""
+    """Background capture of uint8 HxWx3 RGB for production shelf inference.
+
+    Contiguity is guaranteed before the Edge Impulse SDK consumes the image.
+    The legacy FrameGrabber adapter explicitly opts into its older BGR contract.
+    """
 
     def __init__(self, shelf_id: str, buffer: LatestFrameBuffer | None = None) -> None:
         self.shelf_id = shelf_id
@@ -211,6 +217,23 @@ class UsbCameraFrameSource(FrameSource):
             )
 
 
+def _normalize_picamera2_rgb(image: Any) -> Any:
+    """Convert *native RGB888* capture_array bytes (B,G,R) to owned RGB.
+
+    Picamera2/libcamera pixel-format names are not NumPy channel order:
+    RGB888 is BGR in memory; BGR888 would already be RGB. Only call this
+    helper for our explicitly configured RGB888 stream, never downstream.
+    See the Picamera2 manual, Image Formats / Appendix A.
+    """
+    import numpy as np
+
+    if (not isinstance(image, np.ndarray) or image.dtype != np.uint8
+            or image.ndim != 3 or image.shape[2] != 3
+            or image.shape[0] == 0 or image.shape[1] == 0):
+        raise ValueError("Picamera2 RGB888 must deliver a nonempty uint8 HxWx3 array")
+    return np.ascontiguousarray(image[:, :, ::-1])
+
+
 class Picamera2FrameSource(FrameSource):
     """Captures CSI cameras (including IMX708 Wide) through the OS Picamera2 stack."""
 
@@ -246,7 +269,8 @@ class Picamera2FrameSource(FrameSource):
                 daemon=True,
             )
             self._thread.start()
-            logger.info("CAMERA_CONFIG shelf=%s type=picamera2 camera_id=%s model=%s",
+            logger.info("CAMERA_CONFIG shelf=%s type=picamera2 camera_id=%s model=%s "
+                        "format=RGB888 native_order=BGR published_order=RGB",
                         self.shelf_id, self._camera_id, info.get("Model", "unknown"))
         except Exception:
             try:
@@ -279,6 +303,8 @@ class Picamera2FrameSource(FrameSource):
                 return
             try:
                 image = camera.capture_array("main")
+                captured_at = time.monotonic()
+                image = _normalize_picamera2_rgb(image)
             except Exception:
                 if not self._stop_event.is_set():
                     logger.exception("Picamera2 capture failed | shelf=%s", self.shelf_id)
@@ -288,7 +314,7 @@ class Picamera2FrameSource(FrameSource):
             self.buffer.publish(
                 CapturedFrame(
                     frame_seq=self._sequence,
-                    capture_timestamp_monotonic=time.monotonic(),
+                    capture_timestamp_monotonic=captured_at,
                     image=image,
                 )
             )

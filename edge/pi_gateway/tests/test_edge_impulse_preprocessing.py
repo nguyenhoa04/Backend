@@ -108,6 +108,45 @@ def test_rgb_channel_view_is_contiguous_before_sdk(engine_factory, np, mode):
     np.testing.assert_array_equal(actual, rgb)
 
 
+@pytest.mark.parametrize("camera_type", ["usb", "picamera2"])
+@pytest.mark.parametrize("mode", ["fit-longest", "fit-shortest"])
+def test_production_camera_rgb_reaches_sdk_without_double_swap(engine_factory, np, camera_type, mode):
+    from types import SimpleNamespace
+    from camera_pipeline import Picamera2FrameSource, UsbCameraFrameSource
+
+    native_bgr = np.full((240, 320, 3), [10, 20, 200], dtype=np.uint8)
+    if camera_type == "usb":
+        source = UsbCameraFrameSource("/dev/video0", shelf_id="shelf_1")
+        def read():
+            source._stop_event.set()
+            return True, native_bgr
+        source._capture = SimpleNamespace(read=read)
+    else:
+        source = Picamera2FrameSource(0, shelf_id="shelf_2")
+        def capture_array(stream):
+            assert stream == "main"
+            source._stop_event.set()
+            return native_bgr
+        source._camera = SimpleNamespace(capture_array=capture_array)
+    source._capture_loop()
+    frame = source.buffer.latest_after(0, timeout_seconds=0)
+    engine, runner, _ = engine_factory({
+        "image_resize_mode": mode, "image_input_width": 320, "image_input_height": 320,
+    })
+    engine.infer(frame.image)
+    actual = runner.get_features_from_image.call_args.args[0]
+    assert actual.dtype == np.uint8
+    assert actual.flags.c_contiguous
+    if mode == "fit-longest":
+        assert actual.shape == (320, 320, 3)
+        assert np.all(actual[:40] == 0) and np.all(actual[280:] == 0)
+        actual = actual[40:280]
+    else:
+        assert actual.shape == (240, 320, 3)
+    np.testing.assert_array_equal(actual, np.broadcast_to([200, 20, 10], actual.shape))
+    np.testing.assert_array_equal(native_bgr[0, 0], [10, 20, 200])
+
+
 def test_engine_timing_separates_feature_preprocessing_from_classification(engine_factory, monkeypatch):
     import inference_scheduler
     engine, runner, _ = engine_factory({"image_resize_mode": "fit-shortest"})

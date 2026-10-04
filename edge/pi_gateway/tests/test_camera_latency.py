@@ -96,7 +96,7 @@ def test_latest_frame_shared_read_only_and_survives_slot_replacement():
 
 def test_usb_capture_keeps_bgr_to_rgb_conversion_without_frame_copy():
     np = pytest.importorskip("numpy")
-    bgr = np.full((240, 320, 3), [10, 20, 30], dtype=np.uint8)
+    bgr = np.full((240, 320, 3), [10, 20, 200], dtype=np.uint8)
     source = UsbCameraFrameSource("/dev/video0", shelf_id="shelf_1")
     def read():
         source._stop_event.set()  # Capture one owned array, then stop.
@@ -106,8 +106,9 @@ def test_usb_capture_keeps_bgr_to_rgb_conversion_without_frame_copy():
     frame = source.buffer.latest_after(0, timeout_seconds=0)
     assert np.shares_memory(frame.image, bgr)
     assert frame.image.shape == (240, 320, 3)
+    assert frame.image.dtype == np.uint8
     assert not frame.image.flags.writeable
-    np.testing.assert_array_equal(frame.image[0, 0], [30, 20, 10])
+    np.testing.assert_array_equal(frame.image[0, 0], [200, 20, 10])
 
 
 @pytest.mark.parametrize("available", [True, False])

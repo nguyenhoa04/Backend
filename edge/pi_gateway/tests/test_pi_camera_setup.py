@@ -94,7 +94,7 @@ def fake_pi(monkeypatch, *, cameras=None, fail=None):
         def capture_array(self, stream):
             assert stream == "main"
             self.stopped.wait(.005)
-            return np.full((240, 320, 3), 9, dtype=np.uint8)
+            return np.full((240, 320, 3), [10, 20, 200], dtype=np.uint8)
 
         def stop(self):
             self.started = False
@@ -165,12 +165,20 @@ def test_both_sources_capture_concurrently_select_public_camera_zero_and_stop(mo
         assert all(source._thread.is_alive() for source in sources.values())
         for shelf_id in sources:
             assert manager.latest_after(shelf_id, 0, timeout_seconds=1) is not None
+        import numpy as np
+        pi_frame = manager.latest_after("shelf_2", 0, timeout_seconds=1)
+        assert pi_frame.image.dtype == np.uint8
+        assert pi_frame.image.shape == (240, 320, 3)
+        assert pi_frame.image.flags.c_contiguous
+        assert not pi_frame.image.flags.writeable
+        np.testing.assert_array_equal(pi_frame.image[0, 0], [200, 20, 10])
         assert instances[0].camera_id == 0  # Public index, not the internal libcamera Num=3.
         assert instances[0].configuration == {"main": {"format": "RGB888"}}
         cv2.VideoCapture.assert_called_once_with("/dev/video0", cv2.CAP_V4L2)
         assert "PICAMERA2_AVAILABLE shelf=shelf_2 camera_id=0 model=imx708_wide" in caplog.text
         assert "CAMERA_CONFIG shelf=shelf_1 type=usb source=/dev/video0" in caplog.text
         assert "CAMERA_CONFIG shelf=shelf_2 type=picamera2 camera_id=0 model=imx708_wide" in caplog.text
+        assert "format=RGB888 native_order=BGR published_order=RGB" in caplog.text
     finally:
         manager.stop()
         manager.stop()  # Safe even if app finally runs after startup rollback.
