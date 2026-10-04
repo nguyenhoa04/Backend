@@ -21,7 +21,7 @@ DEMO_PRODUCTS: Final[tuple[DemoProductDefinition, ...]] = (
         "sku": "th_true_milk_110ml", "ai_class": "th_milk",
         "name": "TH true MILK 110ml", "unit_price": Decimal("12000.00"),
         "unit_weight_grams": 113.0, "tolerance_grams": 10.0,
-        "expected_shelf": "shelf_2", "initial_quantity": 3, "unit": "box",
+        "expected_shelf": "shelf_2", "initial_quantity": 2, "unit": "box",
     },
     {
         "sku": "milo_180ml", "ai_class": "milo",
@@ -39,20 +39,18 @@ DEMO_PRODUCTS: Final[tuple[DemoProductDefinition, ...]] = (
         "sku": "pocky_strawberry_38g", "ai_class": "pocky",
         "name": "Pocky dâu 38g", "unit_price": Decimal("12000.00"),
         "unit_weight_grams": 48.0, "tolerance_grams": 7.0,
-        "expected_shelf": "shelf_2", "initial_quantity": 3, "unit": "box",
+        "expected_shelf": "shelf_2", "initial_quantity": 2, "unit": "box",
     },
     {
         "sku": "nabati_cheese_50g", "ai_class": "nabati",
         "name": "Nabati Wafer phô mai 50g", "unit_price": Decimal("12000.00"),
         "unit_weight_grams": 52.0, "tolerance_grams": 7.0,
-        "expected_shelf": "shelf_2", "initial_quantity": 3, "unit": "pack",
+        "expected_shelf": "shelf_2", "initial_quantity": 1, "unit": "pack",
     },
 )
 
 def demo_products_for_cabinet(cabinet_code: str) -> tuple[DemoProductDefinition, ...]:
-    """Keep the five-label catalog, but stock only the installed demo shelf."""
-    if cabinet_code == "CAB-DEMO-001":
-        return tuple(product for product in DEMO_PRODUCTS if product["expected_shelf"] == "shelf_1")
+    """All demo cabinets use the installed five-SKU, two-shelf layout."""
     return DEMO_PRODUCTS
 
 AI_CLASS_TO_SKU: Final[dict[str, str]] = {

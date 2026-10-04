@@ -129,6 +129,7 @@ def ensure_admin_user(email: str, phone_number: str, password: str):
 
 
 def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
+    """Explicitly refill the canonical two-shelf stock, only between sessions."""
     db = SessionLocal()
     try:
         cabinet_repository = CabinetRepository(db)

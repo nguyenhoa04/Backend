@@ -25,7 +25,7 @@ STOCK = {"milo_180ml": 2, "pepsi_can_330ml": 2}
 
 
 def build_controller(tmp_path, monkeypatch, *, counts=None, valid=True, primary=1):
-    monkeypatch.delenv("ACTIVE_SHELVES", raising=False)
+    monkeypatch.setenv("ACTIVE_SHELVES", "shelf_1")  # Explicit single-shelf compatibility mode.
     clock = [100.0]
     monkeypatch.setattr(controller_module.time, "monotonic", lambda: clock[0])
     settings = replace(

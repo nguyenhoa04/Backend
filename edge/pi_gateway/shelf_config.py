@@ -100,10 +100,10 @@ def load_default_shelf_configuration() -> ShelfConfiguration:
                 shelf_id="shelf_2",
                 expected_skus=("nabati_cheese_50g", "pocky_strawberry_38g", "th_true_milk_110ml"),
                 initial_quantities={
-                    "nabati_cheese_50g": 3, "pocky_strawberry_38g": 3, "th_true_milk_110ml": 3,
+                    "nabati_cheese_50g": 1, "pocky_strawberry_38g": 2, "th_true_milk_110ml": 2,
                 },
                 expected_initial_weight_g=expected_initial_weight({
-                    "nabati_cheese_50g": 3, "pocky_strawberry_38g": 3, "th_true_milk_110ml": 3,
+                    "nabati_cheese_50g": 1, "pocky_strawberry_38g": 2, "th_true_milk_110ml": 2,
                 }),
             ),
         }

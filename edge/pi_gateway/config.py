@@ -70,16 +70,16 @@ class Settings:
     sensor_fusion_enabled: bool = True
     background_sync_enabled: bool = False
     fusion_max_pending_evidence: int = 128
-    shelf_1_camera_type: str = "picamera2"
+    shelf_1_camera_type: str = "usb"
     shelf_1_camera_id: int = 0
-    shelf_2_camera_type: str = "usb"
+    shelf_2_camera_type: str = "picamera2"
     shelf_2_camera_source: str = "/dev/video0"
     vision_burst_frames: int = 1
     vision_baseline_frames: int = 3
     vision_final_frames: int = 3
     vision_frame_timeout_seconds: float = 1.0
     vision_shelf_ids: tuple[str, ...] = ("shelf_1", "shelf_2")
-    active_shelves: tuple[str, ...] = ("shelf_1",)
+    active_shelves: tuple[str, ...] = ("shelf_1", "shelf_2")
     shelf_1_camera_source: str = "/dev/video0"
     shelf_2_camera_id: int = 0
     shelf_1_camera_width: int = 320
@@ -159,10 +159,10 @@ def load_settings(env_path: str | None = None) -> Settings:
         weight_settling_time_ms=_get_int("WEIGHT_SETTLING_TIME_MS", 500),
         sensor_fusion_enabled=_get_bool("SENSOR_FUSION_ENABLED", True),
         background_sync_enabled=_get_bool("BACKGROUND_SYNC_ENABLED", True),
-        shelf_1_camera_type=_get_str("SHELF_1_CAMERA_TYPE", "picamera2"),
+        shelf_1_camera_type=_get_str("SHELF_1_CAMERA_TYPE", "usb"),
         shelf_1_camera_id=_get_int("SHELF_1_CAMERA_ID", 0),
         shelf_1_camera_source=_get_str("SHELF_1_CAMERA_SOURCE", "/dev/video0"),
-        shelf_2_camera_type=_get_str("SHELF_2_CAMERA_TYPE", "usb"),
+        shelf_2_camera_type=_get_str("SHELF_2_CAMERA_TYPE", "picamera2"),
         shelf_2_camera_id=_get_int("SHELF_2_CAMERA_ID", 0),
         shelf_2_camera_source=_get_str("SHELF_2_CAMERA_SOURCE", "/dev/video0"),
         shelf_1_camera_width=_get_int("SHELF_1_CAMERA_WIDTH", 320),
@@ -187,7 +187,7 @@ def load_settings(env_path: str | None = None) -> Settings:
 def _get_active_shelves() -> tuple[str, ...]:
     shelves = tuple(
         part.strip().lower()
-        for part in os.getenv("ACTIVE_SHELVES", "shelf_1").split(",")
+        for part in os.getenv("ACTIVE_SHELVES", "shelf_1,shelf_2").split(",")
     )
     if (
         not shelves

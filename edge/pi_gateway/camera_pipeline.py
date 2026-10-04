@@ -8,6 +8,8 @@ from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any
 
+from picamera2_support import preflight_picamera2
+
 
 logger = logging.getLogger(__name__)
 
@@ -130,6 +132,9 @@ class UsbCameraFrameSource(FrameSource):
         if not capture.isOpened():
             capture.release()
             raise RuntimeError(f"Cannot open camera index {self._camera_device}")
+        self._capture = capture  # Allow manager rollback if driver configuration fails.
+        logger.info("CAMERA_CONFIG shelf=%s type=usb source=%s backend=V4L2",
+                    self.shelf_id, self._camera_device)
         requested = (
             (cv2.CAP_PROP_FRAME_WIDTH, self._width),
             (cv2.CAP_PROP_FRAME_HEIGHT, self._height),
@@ -159,7 +164,7 @@ class UsbCameraFrameSource(FrameSource):
         self._started_at = time.monotonic()
         self._thread = threading.Thread(
             target=self._capture_loop,
-            name="camera-frame-grabber",
+            name=f"{self.shelf_id}-usb-capture",
             daemon=True,
         )
         self._thread.start()
@@ -167,19 +172,27 @@ class UsbCameraFrameSource(FrameSource):
     def stop(self) -> None:
         self._stop_event.set()
         capture = self._capture
-        if capture is not None:
-            capture.release()
-        self.buffer.close()
-        if self._thread:
-            self._thread.join(timeout=2.0)
-        self._capture = None
+        try:
+            if capture is not None:
+                capture.release()
+        finally:
+            self.buffer.close()
+            if self._thread and self._thread.ident is not None:
+                self._thread.join(timeout=2.0)
+            self._capture = None
 
     def _capture_loop(self) -> None:
         while not self._stop_event.is_set():
             capture = self._capture
             if capture is None:
                 return
-            ok, image = capture.read()
+            try:
+                ok, image = capture.read()
+            except Exception:
+                if not self._stop_event.is_set():
+                    logger.exception("USB capture failed | shelf=%s", self.shelf_id)
+                    self.buffer.close()
+                return
             captured_at = time.monotonic()
             if not ok:
                 if self._stop_event.wait(0.05):
@@ -199,7 +212,7 @@ class UsbCameraFrameSource(FrameSource):
 
 
 class Picamera2FrameSource(FrameSource):
-    """Continuously captures Raspberry Pi Camera V2 frames via Picamera2."""
+    """Captures CSI cameras (including IMX708 Wide) through the OS Picamera2 stack."""
 
     def __init__(
         self,
@@ -213,44 +226,64 @@ class Picamera2FrameSource(FrameSource):
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._camera: Any = None
+        self._camera_started = False
         self._sequence = 0
 
     def start(self) -> None:
         if self._thread and self._thread.is_alive():
             return
-        try:
-            from picamera2 import Picamera2
-        except ImportError as exc:
-            raise RuntimeError("Picamera2 is required for the shelf_1 CSI camera") from exc
+        Picamera2, info = preflight_picamera2(self.shelf_id, self._camera_id)
         camera = Picamera2(self._camera_id)
-        camera.configure(camera.create_video_configuration(main={"format": "RGB888"}))
-        camera.start()
         self._camera = camera
-        self._stop_event.clear()
-        self._thread = threading.Thread(
-            target=self._capture_loop,
-            name=f"{self.shelf_id}-picamera2-capture",
-            daemon=True,
-        )
-        self._thread.start()
+        try:
+            camera.configure(camera.create_video_configuration(main={"format": "RGB888"}))
+            camera.start()
+            self._camera_started = True
+            self._stop_event.clear()
+            self._thread = threading.Thread(
+                target=self._capture_loop,
+                name=f"{self.shelf_id}-picamera2-capture",
+                daemon=True,
+            )
+            self._thread.start()
+            logger.info("CAMERA_CONFIG shelf=%s type=picamera2 camera_id=%s model=%s",
+                        self.shelf_id, self._camera_id, info.get("Model", "unknown"))
+        except Exception:
+            try:
+                self.stop()
+            except Exception:
+                logger.exception("Picamera2 startup cleanup failed | shelf=%s", self.shelf_id)
+            raise
 
     def stop(self) -> None:
         self._stop_event.set()
-        if self._thread:
-            self._thread.join(timeout=2.0)
         camera = self._camera
-        if camera is not None:
-            camera.stop()
-            camera.close()
-        self._camera = None
-        self.buffer.close()
+        try:
+            if camera is not None and self._camera_started:
+                camera.stop()  # Unblock capture_array before joining the worker.
+        finally:
+            self._camera_started = False
+            if self._thread and self._thread.ident is not None:
+                self._thread.join(timeout=2.0)
+            try:
+                if camera is not None:
+                    camera.close()
+            finally:
+                self._camera = None
+                self.buffer.close()
 
     def _capture_loop(self) -> None:
         while not self._stop_event.is_set():
             camera = self._camera
             if camera is None:
                 return
-            image = camera.capture_array("main")
+            try:
+                image = camera.capture_array("main")
+            except Exception:
+                if not self._stop_event.is_set():
+                    logger.exception("Picamera2 capture failed | shelf=%s", self.shelf_id)
+                    self.buffer.close()
+                return
             self._sequence += 1
             self.buffer.publish(
                 CapturedFrame(
@@ -273,16 +306,22 @@ class ShelfCameraManager:
         started: list[FrameSource] = []
         try:
             for source in self._sources.values():
-                source.start()
                 started.append(source)
+                source.start()
         except Exception:
             for source in reversed(started):
-                source.stop()
+                try:
+                    source.stop()
+                except Exception:
+                    logger.exception("Camera startup rollback failed | shelf=%s", source.shelf_id)
             raise
 
     def stop(self) -> None:
-        for source in self._sources.values():
-            source.stop()
+        for source in reversed(tuple(self._sources.values())):
+            try:
+                source.stop()
+            except Exception:
+                logger.exception("Camera shutdown failed | shelf=%s", source.shelf_id)
 
     def latest_after(
         self,

@@ -776,7 +776,7 @@ def time_to_datetime():
 
 @pytest.mark.parametrize(
     "configured,expected",
-    [(None, ("shelf_1",)), ("shelf_1", ("shelf_1",)),
+    [(None, ("shelf_1", "shelf_2")), ("shelf_1", ("shelf_1",)),
      (" shelf_1 , shelf_2 ", ("shelf_1", "shelf_2")), ("shelf_2", ("shelf_2",))],
 )
 def test_active_shelves_configuration(monkeypatch, tmp_path, configured, expected):
@@ -802,6 +802,7 @@ def test_single_shelf_does_not_construct_inactive_camera(monkeypatch, tmp_path):
     gateway_app = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(gateway_app)
     monkeypatch.setenv("ACTIVE_SHELVES", "shelf_1")
+    monkeypatch.setenv("SHELF_1_CAMERA_TYPE", "picamera2")
     settings = load_settings(str(tmp_path / "absent.env"))
     created = []
     monkeypatch.setattr(
