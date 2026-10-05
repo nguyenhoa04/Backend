@@ -276,7 +276,8 @@ class InferenceWorker:
         unknown_labels: set[str] = set()
         last_sequence = self._cameras.latest_sequence(job.shelf_id)
         frame_captured_at = None
-        for _ in range(job.frame_count):
+        required_frames = job.frame_count
+        while len(frame_counts) < required_frames:
             started = time.perf_counter()
             try:
                 frame = self._cameras.latest_after(
@@ -315,7 +316,21 @@ class InferenceWorker:
                 confidences[product.sku].append(detection.confidence)
             frame_counts.append(counts)
 
-        if len(frame_counts) < job.frame_count:
+            # A two-frame adaptive retry has no majority if an unrelated SKU
+            # flickers. Take ONE fresh tie-breaker on the same persistent worker,
+            # only for this event, instead of rejecting otherwise stable evidence.
+            # Baseline/final voting and the ordinary one-frame fast path retain
+            # their configured frame counts. Never loop until a desired SKU wins.
+            if (job.purpose == "interaction_retry" and job.frame_count == 2
+                    and len(frame_counts) == 2 and not unknown_labels):
+                tied = sorted(sku for sku in set(frame_counts[0]) | set(frame_counts[1])
+                              if frame_counts[0].get(sku, 0) != frame_counts[1].get(sku, 0))
+                if tied:
+                    required_frames = 3
+                    logger.info("INTERACTION_VOTE_TIEBREAK shelf=%s unstable_skus=%s frames=2->3 counts=%s",
+                                job.shelf_id, tied, [dict(counts) for counts in frame_counts])
+
+        if len(frame_counts) < required_frames:
             return ShelfInventory(
                 shelf_id=job.shelf_id,
                 counts={},
@@ -340,7 +355,7 @@ class InferenceWorker:
         skus.update(sku for counts in frame_counts for sku in counts)
         voted: dict[str, int] = {}
         unstable: list[str] = []
-        required_votes = job.frame_count // 2 + 1
+        required_votes = len(frame_counts) // 2 + 1
         for sku in sorted(skus):
             values = [counts.get(sku, 0) for counts in frame_counts]
             count_votes = Counter(values)
@@ -352,6 +367,10 @@ class InferenceWorker:
             voted[sku] = selected_count
 
         valid = not unstable
+        logger.info("INVENTORY_VOTE_RESULT shelf=%s purpose=%s frames=%s "
+                    "counts=%s voted=%s valid=%s unstable_skus=%s",
+                    job.shelf_id, job.purpose, sequences,
+                    [dict(counts) for counts in frame_counts], voted, valid, unstable)
         self.processed_shelves.append(job.shelf_id)
         return ShelfInventory(
             shelf_id=job.shelf_id,
