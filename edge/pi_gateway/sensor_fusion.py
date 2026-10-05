@@ -159,7 +159,8 @@ class SensorFusionEngine:
         if confidence < self.config.min_vision_confidence:
             return BundleAssessment(items, expected, tolerance, confidence, "vision_confidence_below_threshold")
         logger.info(
-            "BUNDLE_WEIGHT_CHECK actual_g=%.2f expected_g=%.2f tolerance_g=%.2f matched=%s",
+            "BUNDLE_WEIGHT_CHECK event=%s shelf=%s action=%s items=%s actual_g=%.2f expected_g=%.2f tolerance_g=%.2f matched=%s",
+            weight.event_id, weight.shelf_id, vision.action.value, items,
             abs(weight.delta_weight_g), expected, tolerance, str(matched).lower(),
         )
         return BundleAssessment(items, expected, tolerance, confidence, None if matched else "aggregate_weight_mismatch")
@@ -169,7 +170,7 @@ class SensorFusionEngine:
         *, cart_quantity: Callable[[str], int] | None = None,
         allow_before_retry: bool = False,
     ) -> VisionCandidate:
-        """Complete visual lower bounds, never select a nearest mass.
+        """Recover uniquely supported quantities, never select a nearest mass.
 
         The same-SKU search runs first, but a solution is not accepted until
         competing shelf bundles have also been ruled out. No camera/model work
@@ -184,6 +185,8 @@ class SensorFusionEngine:
         if not observed or not set(observed).issubset(allowed):
             return vision
         previous = vision.evidence.get("previous_counts") or {}
+        correct_overcount = self._can_correct_visual_overcount(vision, weight, assessment)
+        lower_bounds = {sku: 1 if correct_overcount else quantity for sku, quantity in observed.items()}
         limits: dict[str, int] = {}
         weights: dict[str, tuple[float, float]] = {}
         maximum = self.config.max_interaction_bundle_items
@@ -205,6 +208,8 @@ class SensorFusionEngine:
             if not math.isfinite(expected) or expected <= 0 or not math.isfinite(tolerance) or tolerance < 0:
                 return vision
             limits[sku] = min(available, maximum)
+            if correct_overcount and sku in observed:
+                limits[sku] = min(limits[sku], observed[sku])
             weights[sku] = (expected, tolerance)
 
         solutions: list[tuple[dict[str, int], float, float]] = []
@@ -215,7 +220,7 @@ class SensorFusionEngine:
             ):
                 solutions.append((dict(items), expected, tolerance))
 
-        feasible = all(limits.get(sku, 0) >= qty for sku, qty in observed.items())
+        feasible = all(limits.get(sku, 0) >= qty for sku, qty in lower_bounds.items())
         if feasible and len(observed) == 1:
             sku, lower = next(iter(observed.items()))
             expected, tolerance = weights[sku]
@@ -229,7 +234,7 @@ class SensorFusionEngine:
         nodes = 0
         exhausted = False
         skus = sorted(limits, key=lambda sku: (sku not in observed, sku))
-        lower_remaining = [sum(observed.get(sku, 0) for sku in skus[index:]) for index in range(len(skus) + 1)]
+        lower_remaining = [sum(lower_bounds.get(sku, 0) for sku in skus[index:]) for index in range(len(skus) + 1)]
 
         def search(index: int, remaining: int, items: dict[str, int], expected: float, tolerance: float) -> None:
             nonlocal nodes, exhausted
@@ -244,7 +249,7 @@ class SensorFusionEngine:
                 return
             sku = skus[index]
             unit_weight, unit_tolerance = weights[sku]
-            for quantity in range(observed.get(sku, 0), min(limits[sku], remaining) + 1):
+            for quantity in range(lower_bounds.get(sku, 0), min(limits[sku], remaining) + 1):
                 if quantity:
                     items[sku] = quantity
                 else:
@@ -258,9 +263,16 @@ class SensorFusionEngine:
         if feasible and len(solutions) < 2:
             search(0, maximum, {}, 0.0, 0.0)
         recovered, expected, tolerance = solutions[0] if len(solutions) == 1 and not exhausted else ({}, 0.0, 0.0)
+        if set(recovered).intersection(vision.evidence.get("historical_count_changes") or {}):
+            # A previously isolated discrepancy is not a new visual lower
+            # bound. Do not borrow its cart quantity to explain this weight.
+            logger.warning("WEIGHT_GUIDED_BUNDLE_RECOVERY_BLOCKED event=%s reason=historical_unresolved_sku", weight.event_id)
+            recovered, expected, tolerance = {}, 0.0, 0.0
         evidence = {
             **vision.evidence,
-            "recovery_mode": "weight_guided_quantity_completion",
+            "recovery_mode": "weight_guided_visual_overcount_correction" if correct_overcount else "weight_guided_quantity_completion",
+            "recovery_quantity_lower_bounds": lower_bounds,
+            "recovery_quantity_upper_bounds": limits,
             "observed_bundle_items": dict(observed),
             "recovered_bundle_items": recovered,
             "actual_aggregate_delta_g": weight.delta_weight_g,
@@ -278,10 +290,54 @@ class SensorFusionEngine:
             weight.delta_weight_g, expected, tolerance, len(solutions), exhausted,
         )
         if recovered:
+            if correct_overcount:
+                logger.info("VISION_QUANTITY_CORRECTED event=%s shelf=%s observed=%s recovered=%s "
+                            "actual_g=%.2f expected_g=%.2f tolerance_g=%.2f solutions=1",
+                            weight.event_id, weight.shelf_id, observed, recovered,
+                            weight.delta_weight_g, expected, tolerance)
             evidence["count_changes"] = recovered
             return replace(vision, evidence=evidence,
                            sku_id=next(iter(recovered)) if len(recovered) == 1 else None)
         return replace(vision, evidence=evidence)
+
+    def _can_correct_visual_overcount(
+        self, vision: VisionCandidate, weight: WeightEvent, assessment: BundleAssessment,
+    ) -> bool:
+        """Permit quantity uncertainty, NEVER discard a visual SKU identity.
+
+        A partially visible, valid frame may hide a second unit. Every observed
+        SKU still has a mandatory >=1 movement; all competing shelf quantities
+        are searched using unchanged calibration/stock/cart limits. All-zero
+        frames, single-SKU guesses and historical unresolved SKUs are excluded.
+        """
+        observed = assessment.items
+        if (len(observed) < 2 or not any(quantity > 1 for quantity in observed.values())
+                or vision.evidence.get("valid") is not True
+                or vision.evidence.get("historical_count_changes")
+                or assessment.expected_weight_g - assessment.tolerance_g <= abs(weight.delta_weight_g)):
+            return False
+        previous = vision.evidence.get("previous_counts")
+        current = vision.evidence.get("current_counts")
+        previous_confidences = vision.evidence.get("previous_confidences")
+        if not all(isinstance(value, dict) for value in (previous, current, previous_confidences)):
+            return False
+        visible = False
+        for sku, quantity in observed.items():
+            before, after = previous.get(sku), current.get(sku, 0)
+            if type(before) is not int or type(after) is not int or min(before, after) < 0:
+                return False
+            change = before - after if vision.action == EventAction.PICKUP else after - before
+            confidence = previous_confidences.get(sku)
+            if (change != quantity or type(confidence) not in {int, float}
+                    or not math.isfinite(confidence) or confidence < self.config.min_vision_confidence):
+                return False
+            if after > 0:
+                confidence = vision.label_scores.get(sku)
+                if (type(confidence) not in {int, float} or not math.isfinite(confidence)
+                        or confidence < self.config.min_vision_confidence):
+                    return False
+                visible = True
+        return visible
 
     def fuse_bundle(self, vision: VisionCandidate, weight: WeightEvent) -> list[FusionResult]:
         assessment = self.assess_bundle(vision, weight)

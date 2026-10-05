@@ -46,6 +46,7 @@ class _InteractionJob:
     speculative_started_at: float | None = None
     physical_trigger_at_unix_ms: float | None = None
     latency_trace: dict | None = None
+    retry_not_before: float = 0.0
 
 
 @dataclass
@@ -77,6 +78,8 @@ class ShelfVisionCoordinator:
         fusion: SensorFusionEngine | None = None,
         retry_enabled: bool = True,
         retry_frames: int = 2,
+        retry_delay_seconds: float = 0.0,
+        weight_noise_tolerance_g: float = 0.0,
         cart_quantity_provider: Callable[[str], int] | None = None,
     ) -> None:
         self._worker = worker
@@ -98,6 +101,10 @@ class ShelfVisionCoordinator:
             raise ValueError("VISION_INTERACTION_RETRY_FRAMES must be between 2 and 8")
         self._retry_enabled = retry_enabled
         self._retry_frames = retry_frames
+        if not math.isfinite(retry_delay_seconds) or not 0 <= retry_delay_seconds <= 5:
+            raise ValueError("Interaction retry delay must be between 0 and 5 seconds")
+        self._retry_delay_seconds = retry_delay_seconds
+        self._weight_noise_tolerance_g = weight_noise_tolerance_g
         self._cart_quantity_provider = cart_quantity_provider
         self._fusion = fusion or SensorFusionEngine(
             catalog=load_default_catalog(shelves), shelves=shelves, config=SensorFusionConfig(),
@@ -151,6 +158,13 @@ class ShelfVisionCoordinator:
                 "ACTIVE_SHELVES differs from the persisted session baseline; "
                 "restore the session's shelf configuration before recovery"
             )
+        # Use the calibration frozen before unlock, not a fresh backend edit
+        # halfway through recovery of a customer's physical evidence.
+        saved_calibration = {sku: values for inventory in self._state.baseline.values()
+                             for sku, values in inventory.weight_calibration.items()}
+        if saved_calibration:
+            self._fusion.catalog.apply_weight_calibration(saved_calibration)
+            logger.info("PRODUCT_CALIBRATION_RESTORED session=%s skus=%s", session_id, sorted(saved_calibration))
         # Legacy code advanced `current` even for unresolved/occluded frames.
         # Recover physical accounting from the durable baseline + confirmed
         # movements, including the crash between ledger commit and vision ACK.
@@ -187,6 +201,10 @@ class ShelfVisionCoordinator:
             if record.get("inventory"):
                 future = Future()
                 future.set_result(ShelfInventory.from_dict(record["inventory"]))
+            elif record.get("retry_deferred") and self._retry_delay_seconds > 0:
+                # Monotonic deadlines do not survive reboot. Start a bounded
+                # fresh-frame grace period rather than restoring a stale clock.
+                future = Future()
             else:
                 future = self._worker.submit(
                     event.shelf_id, purpose="interaction_retry" if record.get("retried") else "interaction",
@@ -194,7 +212,9 @@ class ShelfVisionCoordinator:
                 )
             self._interaction_jobs.append(_InteractionJob(event, future, previous, record.get("retried", False),
                                                          physical_trigger_at_unix_ms=record.get("physical_trigger_at_unix_ms"),
-                                                         latency_trace=record.get("latency_trace")))
+                                                         latency_trace=record.get("latency_trace"),
+                                                         retry_not_before=time.monotonic() + self._retry_delay_seconds
+                                                         if record.get("retry_deferred") and self._retry_delay_seconds > 0 else 0.0))
             self._submitted_weight_ids.add(event.event_id)
             # Recover the independent weight evidence before delivering a
             # persisted candidate. This never mutates a cart by itself.
@@ -247,6 +267,28 @@ class ShelfVisionCoordinator:
         self._baseline_jobs = {}
         self._validate_baseline_inventory(inventories, backend_inventory)
         valid = self._valid_inventory_set(inventories)
+        calibration = getattr(backend_inventory, "weight_calibration", {})
+        if valid and calibration:
+            allowed = {sku for shelf in self._active_shelves for sku in self._shelves.expected_skus(shelf)}
+            calibration = {sku: values for sku, values in calibration.items() if sku in allowed}
+            try:
+                self._fusion.catalog.apply_weight_calibration(calibration)
+            except ValueError:
+                logger.exception("BASELINE_CALIBRATION_INVALID session=%s", state.session_id)
+                inventories = {shelf: replace(inventory, valid=False, invalid_reason="backend_calibration_invalid")
+                               for shelf, inventory in inventories.items()}
+                valid = False
+            else:
+                for shelf, inventory in inventories.items():
+                    shelf_calibration = {sku: calibration[sku] for sku in self._shelves.expected_skus(shelf) if sku in calibration}
+                    inventories[shelf] = replace(inventory, weight_calibration=shelf_calibration)
+                    for sku in shelf_calibration:
+                        product = self._fusion.catalog.get_by_sku(sku)
+                        logger.info("PRODUCT_CALIBRATION_APPLIED session=%s shelf=%s sku=%s expected_g=%.2f tolerance_g=%.2f samples=%d",
+                                    state.session_id, shelf, sku, product.calibration_mean_g or product.unit_weight_grams,
+                                    self._fusion._weight_tolerance(product), product.calibration_sample_count)
+        elif valid:
+            logger.warning("PRODUCT_CALIBRATION_UNAVAILABLE session=%s source=gateway_catalog", state.session_id)
         state.baseline = inventories
         state.current = dict(inventories)
         state.status = "active" if valid else "baseline_invalid"
@@ -392,6 +434,20 @@ class ShelfVisionCoordinator:
         candidates: list[VisionCandidate] = []
         for interaction in self._interaction_jobs:
             event, job = interaction.event, interaction.future
+            if interaction.retry_not_before and event.shelf_id not in blocked_shelves:
+                if time.monotonic() < interaction.retry_not_before:
+                    pending.append(interaction)
+                    blocked_shelves.add(event.shelf_id)
+                    continue
+                try:
+                    interaction.future = job = self._worker.submit(
+                        event.shelf_id, purpose="interaction_retry", frame_count=self._retry_frames)
+                    logger.info("INTERACTION_RETRY_CAPTURE_STARTED event=%s shelf=%s frames=%d",
+                                event.event_id, event.shelf_id, self._retry_frames)
+                except Exception as exc:
+                    job = interaction.future = Future()
+                    job.set_exception(exc)
+                interaction.retry_not_before = 0.0
             if event.shelf_id in blocked_shelves or not job.done():
                 pending.append(interaction)
                 blocked_shelves.add(event.shelf_id)
@@ -427,6 +483,7 @@ class ShelfVisionCoordinator:
                 inventory.frame_sequences,
             )
             candidate = self._candidate_from_inventory(event, previous, inventory)
+            candidate = self._isolate_prior_unresolved_delta(candidate, event)
             if interaction.latency_trace is None:
                 interaction.latency_trace = {
                     "weight_event_created_at_unix_ms": event.created_at_unix_ms,
@@ -461,9 +518,18 @@ class ShelfVisionCoordinator:
                     state.session_id, event.event_id, event.shelf_id, assessment.reason, self._retry_frames,
                 )
                 try:
-                    interaction.future = self._worker.submit(
-                        event.shelf_id, purpose="interaction_retry", frame_count=self._retry_frames,
-                    )
+                    if self._retry_delay_seconds > 0:
+                        # Do not sleep on UART or the persistent EIM worker.
+                        # Leave model capacity available to the other shelf;
+                        # only this failed interaction needs a fresh retry.
+                        interaction.future = Future()
+                        interaction.retry_not_before = time.monotonic() + self._retry_delay_seconds
+                        logger.info("INTERACTION_RETRY_DEFERRED event=%s shelf=%s delay_ms=%.0f reason=%s",
+                                    event.event_id, event.shelf_id, self._retry_delay_seconds * 1000, assessment.reason)
+                    else:
+                        interaction.future = self._worker.submit(
+                            event.shelf_id, purpose="interaction_retry", frame_count=self._retry_frames,
+                        )
                     interaction.retried = True
                     interaction.latency_trace = None
                     pending.append(interaction)
@@ -489,6 +555,96 @@ class ShelfVisionCoordinator:
         self._persist()
         return candidates
 
+    def _isolate_prior_unresolved_delta(self, candidate: VisionCandidate, event: WeightEvent) -> VisionCandidate:
+        """Do not mistake an unchanged, durable prior discrepancy for a new move.
+
+        Never advance the confirmed reference or resolve the earlier mismatch.
+        Only disjoint SKUs with continuous independent weight evidence qualify;
+        genuine mixed movements in this transition still fail fusion as before.
+        """
+        ledger_entries = self._ledger.list_session(self._require_state().session_id)
+        owned = [entry.result for entry in ledger_entries
+                 if entry.result.evidence.get("weight_event_id") == event.event_id
+                 and entry.result.evidence.get("vision")]
+        if owned:
+            # A crash after ledger commit but before ACK must replay the same
+            # normalized/invalid evidence, not turn its raw image into a new
+            # permission to reconcile an already rejected physical conflict.
+            return replace(candidate, evidence={**candidate.evidence, **owned[-1].evidence["vision"]})
+        opposite = dict(candidate.evidence.get("opposite_count_changes") or {})
+        changes = dict(candidate.evidence.get("count_changes") or {})
+        if not changes or candidate.evidence.get("valid") is not True:
+            return candidate
+        entries = [entry for entry in ledger_entries
+                   if (entry.result.source_shelf or entry.result.destination_shelf) == event.shelf_id
+                   and entry.result.evidence.get("vision") and entry.result.evidence.get("weight")]
+        if not entries:
+            return candidate
+        latest = entries[-1].result
+        latest_vision, weight = latest.evidence["vision"], latest.evidence["weight"]
+        if (latest_vision.get("valid") is not True
+                or event.timestamp_monotonic <= latest.timestamp_monotonic
+                or weight.get("after_weight_g") is None
+                or abs(event.before_weight_g - weight["after_weight_g"]) > 1e-6):
+            return candidate
+        prior_counts = latest_vision.get("current_counts") or {}
+        previous = candidate.evidence.get("previous_counts") or {}
+        current = candidate.evidence.get("current_counts") or {}
+        isolated = {}
+        sources = []
+        def confident(scores, sku):
+            value = (scores or {}).get(sku, 0)
+            return type(value) in {int, float} and math.isfinite(value) and value >= self._fusion.config.min_vision_confidence
+        for entry in self._ledger.list_session(self._require_state().session_id, status=FusionStatus.UNRESOLVED):
+            prior = entry.result
+            vision = prior.evidence.get("vision") or {}
+            if ((prior.source_shelf or prior.destination_shelf) != event.shelf_id
+                    or prior.evidence.get("reason") != "aggregate_weight_mismatch"
+                    or vision.get("valid") is not True or vision.get("opposite_count_changes")):
+                continue
+            target = changes if prior.action == candidate.action else opposite
+            historical = vision.get("count_changes") or {}
+            if not historical or any(not confident(prior.evidence.get("label_scores"), sku) for sku in historical):
+                # In particular, never use an occluded all-zero image to
+                # overrule a later clean baseline-relative observation.
+                continue
+            if any(previous.get(sku) != prior_counts.get(sku) and current.get(sku) != prior_counts.get(sku)
+                   for sku in historical):
+                # An uncertain SKU moved again. Its net ledger count cannot be
+                # used to hide that fresh change behind another product's mass.
+                return replace(candidate, evidence={**candidate.evidence, "valid": False,
+                    "invalid_reason": "unresolved_inventory_reference_conflict"})
+            if any(
+                target.get(sku) != quantity
+                or (vision.get("previous_counts") or {}).get(sku) != previous.get(sku)
+                or (vision.get("current_counts") or {}).get(sku) != current.get(sku)
+                or prior_counts.get(sku) != current.get(sku)
+                or not confident(prior.evidence.get("label_scores"), sku)
+                or not confident(latest.evidence.get("label_scores"), sku)
+                or not confident(candidate.label_scores, sku)
+                for sku, quantity in historical.items()
+            ):
+                continue
+            isolated.update(historical)
+            sources.append(prior.event_id)
+            for sku in historical:
+                target.pop(sku)
+        # No partial mixed-bundle acceptance, no interaction on an already
+        # uncertain SKU, and no cart change if only the old discrepancy remains.
+        if not isolated or opposite or not changes:
+            return candidate
+        if any(prior_counts.get(sku) != previous.get(sku) for sku in changes):
+            return candidate
+        confidences = candidate.evidence.get("bundle_confidences") or {}
+        confidence = min(confidences.get(sku, 0.0) for sku in changes)
+        logger.info("INTERACTION_PRIOR_UNRESOLVED_ISOLATED event=%s prior_events=%s shelf=%s historical_changes=%s new_changes=%s",
+                    event.event_id, sources, event.shelf_id, isolated, changes)
+        return replace(candidate, evidence={**candidate.evidence,
+            "count_changes": changes, "opposite_count_changes": {}, "historical_count_changes": isolated,
+            "historical_unresolved_event_ids": sources},
+            sku_id=next(iter(changes)) if len(changes) == 1 else None,
+            stable_label_confidence=confidence)
+
     def acknowledge_interaction(self, candidate: VisionCandidate) -> None:
         """Discard durable pending evidence only after the ledger owns the result."""
         weight_id = candidate.evidence.get("weight_event_id")
@@ -505,6 +661,11 @@ class ShelfVisionCoordinator:
             logger.info("VISION_REFERENCE_UPDATED event=%s shelf=%s observed=%s accounted=%s",
                         weight_id, record["event"]["shelf_id"], record["inventory"]["counts"],
                         self._require_state().current[record["event"]["shelf_id"]].counts)
+        elif not {result.event_id for result in owned}.intersection(
+            entry.result.event_id for entry in self._ledger.list_session(self._require_state().session_id, status=FusionStatus.UNRESOLVED)
+        ):
+            logger.info("VISION_REFERENCE_UNCHANGED event=%s shelf=%s reason=resolved_no_net_change",
+                        weight_id, record["event"]["shelf_id"])
         else:
             logger.warning("VISION_REFERENCE_HELD event=%s shelf=%s reason=unresolved counts=%s",
                            weight_id, record["event"]["shelf_id"],
@@ -545,6 +706,8 @@ class ShelfVisionCoordinator:
         a confirmed interaction.
         """
         state = self._require_state()
+        if candidate.evidence.get("valid") is False:
+            return []
         record = self._awaiting_commit.get(candidate.evidence.get("weight_event_id"))
         if record is None:
             return []
@@ -556,17 +719,19 @@ class ShelfVisionCoordinator:
             return []
         window = self._fusion.config.fusion_time_window_ms / 1000
         ledger_results = [entry.result for entry in self._ledger.list_session(state.session_id)]
-        evidence = [result for result in ledger_results if result.status == FusionStatus.CONFIRMED
+        evidence = [result for result in ledger_results if result.status in {FusionStatus.CONFIRMED, FusionStatus.NO_CHANGE}
                     or (result.status == FusionStatus.UNRESOLVED
                         and 0 <= candidate.timestamp_monotonic - result.timestamp_monotonic <= window)]
         if not any(result.status == FusionStatus.UNRESOLVED for result in evidence):
             return []
         reconciler = FinalInventoryReconciler(self._fusion.catalog, self._shelves,
             max_bundle_items=self._fusion.config.max_interaction_bundle_items,
-            min_vision_confidence=self._fusion.config.min_vision_confidence)
+            min_vision_confidence=self._fusion.config.min_vision_confidence,
+            fusion_time_window_ms=self._fusion.config.fusion_time_window_ms,
+            weight_noise_tolerance_g=self._weight_noise_tolerance_g)
         corrections = reconciler.reconcile(session_id=state.session_id,
             baseline={shelf: state.baseline[shelf]}, final={shelf: inventory}, ledger_results=evidence)
-        if not corrections or any(result.status != FusionStatus.CONFIRMED for result in corrections):
+        if not corrections or any(result.status not in {FusionStatus.CONFIRMED, FusionStatus.NO_CHANGE} for result in corrections):
             return []
         logger.info("INTERACTION_RECONCILIATION_READY session=%s shelf=%s corrections=%d",
                     state.session_id, shelf, len(corrections))
@@ -676,6 +841,7 @@ class ShelfVisionCoordinator:
                 "weight_event_id": event.event_id,
                 "direction": action.value,
                 "previous_counts": previous.counts if previous else None,
+                "previous_confidences": previous.confidences if previous else None,
                 "current_counts": current.counts,
                 "count_changes": changes,
                 "opposite_count_changes": opposite_changes,
@@ -738,6 +904,7 @@ class ShelfVisionCoordinator:
                 "retried": job.retried,
                 "physical_trigger_at_unix_ms": job.physical_trigger_at_unix_ms,
                 "latency_trace": job.latency_trace,
+                "retry_deferred": bool(job.retry_not_before),
             } for job in self._interaction_jobs] + list(self._awaiting_commit.values()),
         )
 
