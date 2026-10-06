@@ -18,14 +18,16 @@ docs/                      Architecture and operating documentation
 scripts/                   Repository-level development and demo utilities
 ```
 
-The structural refactor intentionally does not introduce the planned
-two-camera architecture. Existing SensorFusion, EventLedger, durable queue and
-recovery, `product_interaction`, TempCart, WebSocket updates, payment/session
-logic, and firmware protocols remain the current implementation.
+The gateway uses concurrent shelf-camera capture and one persistent, serialized
+Edge Impulse worker. SensorFusion, EventLedger, durable recovery,
+`product_interaction`, TempCart, WebSocket and payment/session logic remain in place.
+The current two-shelf hardware mapping and Raspberry Pi OS environment setup are
+documented in [Pi two-shelf setup](docs/pi-two-shelf-setup.md).
 
 ## Prerequisites
 
-- Python 3.13
+- Python 3.13 for the backend/local test environment; Raspberry Pi OS system
+  Python with `--system-site-packages` for the Pi/Picamera2 deployment
 - Flutter/Dart compatible with `mobile/pubspec.yaml`
 - Docker with Compose (optional)
 - ESP-IDF for firmware builds (optional)

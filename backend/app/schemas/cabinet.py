@@ -38,9 +38,20 @@ class CabinetDeviceCredentialsResponse(BaseModel):
     device_api_key: str
 
 
+class DeviceWeightCalibration(BaseModel):
+    unit_weight_grams: float
+    weight_tolerance_grams: float
+    weight_mean_grams: float | None = None
+    weight_std_dev_grams: float | None = None
+    weight_min_grams: float | None = None
+    weight_max_grams: float | None = None
+    weight_sample_count: int = 0
+
+
 class DeviceInventoryItem(BaseModel):
     sku: str
     quantity: int = Field(ge=0)
+    weight_calibration: DeviceWeightCalibration | None = None
 
 
 class DeviceInventoryResponse(BaseModel):

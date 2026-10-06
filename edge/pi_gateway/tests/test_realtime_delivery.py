@@ -270,8 +270,10 @@ def test_raw_only_speculation_is_discarded_on_restart_without_commerce(tmp_path)
     assert h.processor.cart.is_empty()
 
 
-def test_controller_starts_inference_before_weight_settles_then_reuses_it(tmp_path):
+@pytest.mark.parametrize("burst_frames", [1, 3])
+def test_controller_starts_inference_before_weight_settles_then_reuses_it(tmp_path, burst_frames):
     h = Harness(tmp_path)
+    h.vision._burst_frames = burst_frames
     controller = SessionController.__new__(SessionController)
     controller._settings = replace(load_settings(str(tmp_path / "absent.env")), active_shelves=("shelf_2",))
     controller._hardware = HardwareStatus(cabinet_code="CAB-1", device_code="PI-1")
@@ -285,6 +287,9 @@ def test_controller_starts_inference_before_weight_settles_then_reuses_it(tmp_pa
     started = time.monotonic()
     controller._handle_weight(1810, shelf_id="shelf_2", timestamp_monotonic=started)
     assert len(h.worker.jobs) == 1
+    assert h.worker.jobs[0][2] == burst_frames
+    onset = detector._states["shelf_2"].onset
+    assert onset is not None
     assert h.processor._fusion._weights == []  # No stable event yet.
     h.worker.jobs[-1][3].set_result(inventory("shelf_2", {MILO: 3, PEPSI: 2}))
     controller._handle_weight(1810, shelf_id="shelf_2", timestamp_monotonic=started + .01)
@@ -292,6 +297,7 @@ def test_controller_starts_inference_before_weight_settles_then_reuses_it(tmp_pa
     controller._handle_weight(1810, shelf_id="shelf_2", timestamp_monotonic=started + .52)
     assert len(h.worker.jobs) == 1
     result, = h.commit(h.vision.poll_interactions())
+    assert result.onset_id == onset.onset_id
     assert result.status == FusionStatus.CONFIRMED
     assert h.processor.cart.quantity_of(MILO) == 1
 

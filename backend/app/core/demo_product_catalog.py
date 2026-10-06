@@ -21,7 +21,7 @@ DEMO_PRODUCTS: Final[tuple[DemoProductDefinition, ...]] = (
         "sku": "th_true_milk_110ml", "ai_class": "th_milk",
         "name": "TH true MILK 110ml", "unit_price": Decimal("12000.00"),
         "unit_weight_grams": 113.0, "tolerance_grams": 10.0,
-        "expected_shelf": "shelf_2", "initial_quantity": 2, "unit": "box",
+        "expected_shelf": "shelf_2", "initial_quantity": 1, "unit": "box",
     },
     {
         "sku": "milo_180ml", "ai_class": "milo",
@@ -50,8 +50,13 @@ DEMO_PRODUCTS: Final[tuple[DemoProductDefinition, ...]] = (
 )
 
 def demo_products_for_cabinet(cabinet_code: str) -> tuple[DemoProductDefinition, ...]:
-    """All demo cabinets use the installed five-SKU, two-shelf layout."""
-    return DEMO_PRODUCTS
+    """Installed four-SKU layout; keep TH's catalog/AI label for history only.
+
+    The shared product catalog is not the cabinet's current stock. Excluding TH
+    here lets the explicit seed remove its inventory/slot without deleting
+    product, order or movement history or changing the trained model's labels.
+    """
+    return tuple(product for product in DEMO_PRODUCTS if product["sku"] != "th_true_milk_110ml")
 
 AI_CLASS_TO_SKU: Final[dict[str, str]] = {
     product["ai_class"]: product["sku"] for product in DEMO_PRODUCTS

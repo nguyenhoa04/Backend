@@ -1,7 +1,7 @@
 import enum
 from typing import Optional
 
-from sqlalchemy import Enum, ForeignKey, Index, JSON, String
+from sqlalchemy import Enum, ForeignKey, Index, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -21,6 +21,7 @@ class DeviceEventType(str, enum.Enum):
 class DeviceEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "device_events"
     __table_args__ = (
+        UniqueConstraint("event_id", name="uq_device_events_event_id"),
         Index(
             "uq_device_events_cabinet_correlation",
             "cabinet_id",
@@ -42,6 +43,7 @@ class DeviceEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         nullable=False,
     )
     correlation_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
+    event_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     payload_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     cabinet = relationship("Cabinet")

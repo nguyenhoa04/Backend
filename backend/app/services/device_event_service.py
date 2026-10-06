@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import time
 from uuid import UUID
 
 from sqlalchemy.exc import IntegrityError
@@ -25,6 +26,9 @@ class DeviceEventService:
         self.device_event_repository = DeviceEventRepository(db)
         self.session_repository = SessionRepository(db)
         self.product_cart_ready = True
+        self.duplicate = False
+        self.cart_committed_at_unix_ms = None
+        self.cart_committed_at_monotonic_ms = None
 
     def create_device_event(self, payload: DeviceEventCreate) -> DeviceEvent:
         cabinet = self.cabinet_repository.get_by_id(payload.cabinet_id)
@@ -33,21 +37,37 @@ class DeviceEventService:
         if cabinet.status != CabinetStatus.ACTIVE:
             raise ConflictError("Cabinet is not active.")
 
+        commerce_id = None
+        if payload.event_type == DeviceEventType.PRODUCT_INTERACTION:
+            commerce_id = (payload.payload_json or {}).get("event_id")
+            if not isinstance(commerce_id, str) or not commerce_id.strip() or len(commerce_id) > 255:
+                raise BusinessValidationError("Product interaction requires a bounded stable event_id.")
+            existing = self.db.scalar(select(DeviceEvent).where(DeviceEvent.event_id == commerce_id))
+            if existing is not None:
+                return self._duplicate_ack(existing, payload)
         if payload.correlation_id:
-            existing_event = self.device_event_repository.get_by_correlation_id(
-                payload.cabinet_id,
-                payload.correlation_id,
-            )
-            if existing_event:
-                if (
-                    existing_event.session_id != payload.session_id
-                    or existing_event.event_type != payload.event_type
-                    or existing_event.device_type != payload.device_type
-                    or existing_event.device_code != payload.device_code
-                ):
-                    raise ConflictError("Correlation ID is already used for a different device event.")
-                self.product_cart_ready = self._bundle_complete(existing_event)
-                return existing_event
+            existing = self.device_event_repository.get_by_correlation_id(payload.cabinet_id, payload.correlation_id)
+            if existing is not None:
+                return self._duplicate_ack(existing, payload)
+
+        event = DeviceEvent(
+            cabinet_id=payload.cabinet_id, session_id=payload.session_id,
+            device_type=payload.device_type, device_code=payload.device_code,
+            event_type=payload.event_type, correlation_id=payload.correlation_id,
+            event_id=commerce_id, payload_json=payload.payload_json,
+        )
+        try:
+            # Reserve the unique event before reading/mutating cart quantities.
+            # On SQLite this also serializes writers; row locks protect other DBs.
+            self.device_event_repository.create(event)
+        except IntegrityError as exc:
+            self.db.rollback()
+            existing = self.db.scalar(select(DeviceEvent).where(DeviceEvent.event_id == commerce_id)) if commerce_id else None
+            if existing is None and payload.correlation_id:
+                existing = self.device_event_repository.get_by_correlation_id(payload.cabinet_id, payload.correlation_id)
+            if existing is not None:
+                return self._duplicate_ack(existing, payload)
+            raise ConflictError("Failed to reserve device event due to a database conflict.") from exc
 
         session = None
         if payload.session_id:
@@ -60,25 +80,36 @@ class DeviceEventService:
             if payload.event_type == DeviceEventType.PRODUCT_INTERACTION:
                 self._apply_product_interaction(session, payload.payload_json or {})
 
-        event = DeviceEvent(
-            cabinet_id=payload.cabinet_id,
-            session_id=payload.session_id,
-            device_type=payload.device_type,
-            device_code=payload.device_code,
-            event_type=payload.event_type,
-            correlation_id=payload.correlation_id,
-            payload_json=payload.payload_json,
-        )
-
         try:
-            self.device_event_repository.create(event)
             if session:
                 self.session_repository.update(session)
             self.db.commit()
+            self.cart_committed_at_unix_ms = time.time() * 1000
+            self.cart_committed_at_monotonic_ms = time.monotonic() * 1000
             self.db.refresh(event)
         except IntegrityError as exc:
             self.db.rollback()
             raise ConflictError("Failed to persist device event due to a database conflict.") from exc
+        return event
+
+    @staticmethod
+    def _commerce_body(body: dict | None) -> dict:
+        body = dict(body or {})
+        body.pop("correlation_id", None)
+        evidence = dict(body.get("evidence") or {})
+        evidence.pop("latency_trace", None)  # Delivery timestamps may differ on replay.
+        body["evidence"] = evidence
+        return body
+
+    def _duplicate_ack(self, event: DeviceEvent, payload: DeviceEventCreate) -> DeviceEvent:
+        if (event.cabinet_id != payload.cabinet_id or event.session_id != payload.session_id
+                or event.event_type != payload.event_type or event.device_type != payload.device_type
+                or event.device_code != payload.device_code
+                or (payload.event_type == DeviceEventType.PRODUCT_INTERACTION
+                    and self._commerce_body(event.payload_json) != self._commerce_body(payload.payload_json))):
+            raise ConflictError("Event ID or correlation ID is already used for different evidence.")
+        self.duplicate = True
+        self.product_cart_ready = self._bundle_complete(event)
         return event
 
     def _bundle_children(self, session_id, group: str) -> list[dict]:
@@ -119,7 +150,7 @@ class DeviceEventService:
         # Pi's background HTTP worker is also serialized; this protects other
         # authenticated concurrent deliveries to the same session.
         self.db.scalar(select(ShoppingSession).where(ShoppingSession.id == session.id).with_for_update())
-        children = self._bundle_children(session.id, group)
+        children = [child for child in self._bundle_children(session.id, group) if child.get("event_id") != payload.get("event_id")]
         if any(child.get("sku_id") == product.sku for child in children):
             raise ConflictError("Interaction group already has an event for this SKU.")
         for child in children:
@@ -137,7 +168,9 @@ class DeviceEventService:
             # Prior children are durable device events. The last child's
             # transaction applies the complete bundle, once, before broadcasting.
             for child in sorted(children, key=lambda value: value["sku_id"]):
-                service.apply_confirmed_product_event(session_id=session.id, cabinet_id=session.cabinet_id, payload=child)
+                cart = service.apply_confirmed_product_event(session_id=session.id, cabinet_id=session.cabinet_id, payload=child, increment_version=False)
+            cart.cart_version += 1
+            self.db.flush()
 
     def list_device_events(self, *, offset: int = 0, limit: int = 100) -> tuple[list[DeviceEvent], int]:
         if offset < 0:

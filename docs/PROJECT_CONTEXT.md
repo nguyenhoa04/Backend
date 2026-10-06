@@ -93,11 +93,11 @@ pickup/return chưa được giải quyết thành quantity lớn hơn một.
 Pi catalog và backend giữ năm SKU/AI label. Demo `CAB-DEMO-001` hiện bật
 `ACTIVE_SHELVES=shelf_1,shelf_2`: shelf_1 dùng C270 USB `/dev/video0`, chứa
 Milo x2/Pepsi x2; shelf_2 dùng IMX708 Wide Picamera2 camera 0, chứa Pocky x1/
-Nabati x1/TH milk x2. Chi tiết môi trường OS/venv: [Pi setup](pi-two-shelf-setup.md).
+Nabati x1, không còn TH Milk. Chi tiết cập nhật: [Shelf 2 inventory](shelf-2-inventory-update.md).
 
 | SKU và AI label | Tên | Unit | Weight | Tolerance | Shelf | Demo quantity |
 | --- | --- | --- | ---: | ---: | --- | ---: |
-| `th_true_milk_110ml` | TH true MILK 110ml | `box` | 113 g | 10 g | `shelf_2` | 2 |
+| `th_true_milk_110ml` | TH true MILK 110ml (label/catalog lịch sử) | `box` | 113 g | 10 g | Không lắp | 0 |
 | `milo_180ml` | Milo 180ml | `box` | 190 g | 12 g | `shelf_1` | 2 |
 | `pepsi_can_330ml` | Pepsi lon 330ml | `can` | 335 g | 20 g | `shelf_1` | 2 |
 | `pocky_strawberry_38g` | Pocky dâu 38g | `box` | 48 g | 7 g | `shelf_2` | 1 |

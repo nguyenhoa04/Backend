@@ -11,13 +11,12 @@
       ]
     },
     "shelf_2": {
-      "expected_skus": ["nabati_cheese_50g", "pocky_strawberry_38g", "th_true_milk_110ml"],
-      "initial_quantities": {"nabati_cheese_50g": 1, "pocky_strawberry_38g": 1, "th_true_milk_110ml": 2},
+      "expected_skus": ["nabati_cheese_50g", "pocky_strawberry_38g"],
+      "initial_quantities": {"nabati_cheese_50g": 1, "pocky_strawberry_38g": 1},
       "roi": [[0.05, 0.32], [0.95, 0.32], [0.95, 0.58], [0.05, 0.58]],
       "product_zones": [
         {"zone_id": "zone_c", "sku_id": "nabati_cheese_50g", "polygon": [[0.05, 0.32], [0.34, 0.32], [0.34, 0.58], [0.05, 0.58]]},
-        {"zone_id": "zone_d", "sku_id": "pocky_strawberry_38g", "polygon": [[0.34, 0.32], [0.66, 0.32], [0.66, 0.58], [0.34, 0.58]]},
-        {"zone_id": "zone_e", "sku_id": "th_true_milk_110ml", "polygon": [[0.66, 0.32], [0.95, 0.32], [0.95, 0.58], [0.66, 0.58]]}
+        {"zone_id": "zone_d", "sku_id": "pocky_strawberry_38g", "polygon": [[0.34, 0.32], [0.66, 0.32], [0.66, 0.58], [0.34, 0.58]]}
       ]
     }
   },

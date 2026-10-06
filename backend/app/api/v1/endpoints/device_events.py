@@ -41,7 +41,7 @@ async def create_device_event(
     request: Request,
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> DeviceEventResponse:
-    started = time.perf_counter()
+    started = time.monotonic()
     received_at = time.time() * 1000
     if device_cabinet and payload.cabinet_id != device_cabinet.id:
         raise HTTPException(
@@ -77,7 +77,7 @@ async def create_device_event(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    committed_at = time.time() * 1000
+    committed_at = service.cart_committed_at_unix_ms or time.time() * 1000
     if payload.event_type.value == "product_interaction" and payload.session_id and service.product_cart_ready:
         from app.services.session_cart_service import SessionCartService
         from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
@@ -89,16 +89,21 @@ async def create_device_event(
             temp_cart_telemetry_store.clear_session(payload.session_id)
             raw_trace = ((payload.payload_json or {}).get("evidence") or {}).get("latency_trace")
             trace = {key: value for key, value in raw_trace.items()
-                     if key.endswith("_at_unix_ms") and type(value) in {int, float} and math.isfinite(value)} if isinstance(raw_trace, dict) else {}
+                     if type(value) in {int, float} and math.isfinite(value)} if isinstance(raw_trace, dict) else {}
             trace.update(event_id=(payload.payload_json or {}).get("event_id") or payload.correlation_id,
+                         duplicate=service.duplicate,
+                         onset_id=(payload.payload_json or {}).get("onset_id"),
                          weight_event_id=((payload.payload_json or {}).get("evidence") or {}).get("weight_event_id"),
                          interaction_group_id=(payload.payload_json or {}).get("interaction_group_id"),
                          backend_received_at_unix_ms=received_at, backend_cart_committed_at_unix_ms=committed_at,
-                         backend_ms=(time.perf_counter() - started) * 1000)
+                         backend_received_at_monotonic_ms=started * 1000,
+                         backend_cart_committed_at_monotonic_ms=service.cart_committed_at_monotonic_ms or time.monotonic() * 1000,
+                         backend_ms=(time.monotonic() - started) * 1000)
             fusion_at = trace.get("fusion_confirmed_at_unix_ms")
             if isinstance(fusion_at, (int, float)):
                 trace["fusion_to_backend_ms"] = committed_at - fusion_at
             for name, header in (("http_send_started_at_unix_ms", "X-Pi-HTTP-Send-Started-Ms"),
+                                 ("ledger_committed_at_unix_ms", "X-Pi-Ledger-Committed-Ms"),
                                  ("outbox_queued_at_unix_ms", "X-Pi-Outbox-Queued-Ms")):
                 try:
                     value = float(request.headers[header])

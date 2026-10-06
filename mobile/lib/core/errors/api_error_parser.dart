@@ -14,7 +14,13 @@ class ApiErrorParser {
         return const TimeoutException();
 
       case DioExceptionType.connectionError:
-        return const NetworkException();
+        return NetworkException(
+          message:
+              'Cannot connect to ${error.requestOptions.uri.origin}. '
+              'Check that the backend is running and your device is on the same '
+              'Wi-Fi network. On iPhone, allow Local Network access for '
+              'Smart Vending in Settings.',
+        );
 
       case DioExceptionType.badResponse:
         return _parseResponse(error.response);

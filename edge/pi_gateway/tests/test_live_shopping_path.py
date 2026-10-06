@@ -129,7 +129,8 @@ def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_
         controller.poll_once()
         assert processor.cart.total_quantity == before
         weight_event = processor._fusion._weights[-1]
-        pending.set_result(inventory("shelf_2", milo, sequence=sequence))
+        pending.set_result(replace(inventory("shelf_2", milo, sequence=sequence),
+                                   frame_captured_at_monotonic=now + .05, captured_at_monotonic=now + .05))
         controller.poll_once()
         expected = 1 if action == "PICKUP" else 0
         assert processor.cart.quantity_of(MILO) == expected

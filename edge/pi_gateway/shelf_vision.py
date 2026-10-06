@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import json
 import math
 import time
 from concurrent.futures import Future
@@ -11,7 +12,7 @@ from uuid import NAMESPACE_URL, uuid5
 from event_ledger import EventLedger
 from final_reconciliation import FinalInventoryReconciler
 from inference_scheduler import InferenceWorker
-from models import EventAction, FusionResult, FusionStatus, ShelfInventory, VisionCandidate, WeightEvent, WeightReading
+from models import EventAction, FusionResult, FusionStatus, ShelfInventory, VisionCandidate, WeightEvent, WeightOnset, WeightReading
 from shelf_config import ShelfConfiguration
 from product_catalog import load_default_catalog
 from sensor_fusion import SensorFusionConfig, SensorFusionEngine
@@ -59,6 +60,7 @@ class _SpeculativeJob:
     trigger_at_unix_ms: float
     spread_g: float
     compatible: bool = True
+    onset_id: str | None = None
 
 
 class ShelfVisionCoordinator:
@@ -206,8 +208,8 @@ class ShelfVisionCoordinator:
                 # fresh-frame grace period rather than restoring a stale clock.
                 future = Future()
             else:
-                future = self._worker.submit(
-                    event.shelf_id, purpose="interaction_retry" if record.get("retried") else "interaction",
+                future = self._submit_interaction(
+                    event.shelf_id, onset_id=event.onset_id, purpose="interaction_retry" if record.get("retried") else "interaction",
                     frame_count=self._retry_frames if record.get("retried") else self._burst_frames,
                 )
             self._interaction_jobs.append(_InteractionJob(event, future, previous, record.get("retried", False),
@@ -340,22 +342,33 @@ class ShelfVisionCoordinator:
     def observe_weight_change(
         self, reading: WeightReading, *, reference_weight_g: float | None,
         minimum_delta_g: float, maximum_delta_g: float, spread_g: float,
+        onset: WeightOnset | None = None,
     ) -> None:
         """At most one speculative frame per raw transition, never a cart event."""
         state = self._state
         if (state is None or not state.baseline_valid or state.status not in {"active", "door_open"}
-                or reading.shelf_id not in self._active_shelves or self._burst_frames != 1
+                or reading.shelf_id not in self._active_shelves
                 or reference_weight_g is None or not math.isfinite(reading.weight_g)):
             return
         delta = reading.weight_g - reference_weight_g
         existing = self._speculative_jobs.get(reading.shelf_id)
+        if existing and onset is not None and existing.onset_id != onset.onset_id:
+            existing.future.cancel()
+            self._speculative_jobs.pop(reading.shelf_id, None)
+            existing = None
         if abs(delta) < minimum_delta_g or abs(delta) > maximum_delta_g:
             if existing:
                 existing.future.cancel()
-                self._speculative_jobs.pop(reading.shelf_id, None)
+                if onset is not None:
+                    # Retain the attempt's tombstone until detector disposal or
+                    # settling. Threshold chatter must not re-submit AI forever.
+                    existing.compatible = False
+                else:
+                    self._speculative_jobs.pop(reading.shelf_id, None)
             return
         if existing:
-            if delta * existing.delta_g <= 0 or abs(reference_weight_g - existing.reference_weight_g) > spread_g:
+            if (delta * existing.delta_g <= 0 or abs(reference_weight_g - existing.reference_weight_g) > spread_g
+                    ):
                 existing.compatible = False
                 existing.future.cancel()
             existing.delta_g = delta
@@ -366,10 +379,26 @@ class ShelfVisionCoordinator:
         if previous is None:
             return
         self._speculative_jobs[reading.shelf_id] = _SpeculativeJob(
-            self._worker.submit(reading.shelf_id, purpose="interaction", frame_count=1),
-            previous, reference_weight_g, delta, time.monotonic(), time.time() * 1000, spread_g,
+            self._submit_interaction(reading.shelf_id, purpose="interaction", frame_count=self._burst_frames,
+                                     onset_id=onset.onset_id if onset else None),
+            previous, reference_weight_g, delta,
+            onset.started_at_monotonic if onset else time.monotonic(),
+            onset.created_at_unix_ms if onset else time.time() * 1000, spread_g,
+            onset_id=onset.onset_id if onset else None,
         )
         logger.info("SPECULATIVE_INFERENCE_SUBMITTED session=%s shelf=%s delta_g=%.2f", state.session_id, reading.shelf_id, delta)
+
+    def discard_onset(self, onset_id: str) -> None:
+        for shelf, job in list(self._speculative_jobs.items()):
+            if job.onset_id == onset_id:
+                job.future.cancel()
+                del self._speculative_jobs[shelf]
+
+    def _submit_interaction(self, shelf_id: str, *, purpose: str, frame_count: int,
+                            onset_id: str | None = None) -> Future[ShelfInventory]:
+        # Existing alternate workers keep their three-argument protocol.
+        kwargs = {"onset_id": onset_id} if isinstance(self._worker, InferenceWorker) else {}
+        return self._worker.submit(shelf_id, purpose=purpose, frame_count=frame_count, **kwargs)
 
     def submit_weight_event(self, event: WeightEvent) -> None:
         state = self._require_state()
@@ -380,7 +409,8 @@ class ShelfVisionCoordinator:
         speculative = self._speculative_jobs.pop(event.shelf_id, None)
         fresh_seconds = self._fusion.config.fusion_time_window_ms / 1000
         reusable = speculative is not None and speculative.compatible and not speculative.future.cancelled() and (
-            0 <= event.timestamp_monotonic - speculative.started_at <= fresh_seconds
+            (event.onset_id == speculative.onset_id)
+            and 0 <= event.timestamp_monotonic - speculative.started_at <= fresh_seconds
             and abs(event.before_weight_g - speculative.reference_weight_g) <= speculative.spread_g
             and abs(event.delta_weight_g - speculative.delta_g) <= speculative.spread_g
             and event.delta_weight_g * speculative.delta_g > 0
@@ -392,14 +422,14 @@ class ShelfVisionCoordinator:
         self._interaction_jobs.append(
             _InteractionJob(
                 event=event,
-                future=speculative.future if reusable else self._worker.submit(
-                    event.shelf_id,
+                future=speculative.future if reusable else self._submit_interaction(
+                    event.shelf_id, onset_id=event.onset_id,
                     purpose="interaction",
                     frame_count=self._burst_frames,
                 ),
                 previous=speculative.previous if reusable else None,
                 speculative_started_at=speculative.started_at if reusable else None,
-                physical_trigger_at_unix_ms=speculative.trigger_at_unix_ms if speculative else event.created_at_unix_ms,
+                physical_trigger_at_unix_ms=event.onset_created_at_unix_ms or (speculative.trigger_at_unix_ms if speculative else event.created_at_unix_ms),
             )
         )
         self._submitted_weight_ids.add(event.event_id)
@@ -440,14 +470,22 @@ class ShelfVisionCoordinator:
                     blocked_shelves.add(event.shelf_id)
                     continue
                 try:
-                    interaction.future = job = self._worker.submit(
-                        event.shelf_id, purpose="interaction_retry", frame_count=self._retry_frames)
+                    interaction.future = job = self._submit_interaction(
+                        event.shelf_id, onset_id=event.onset_id, purpose="interaction_retry", frame_count=self._retry_frames)
                     logger.info("INTERACTION_RETRY_CAPTURE_STARTED event=%s shelf=%s frames=%d",
                                 event.event_id, event.shelf_id, self._retry_frames)
                 except Exception as exc:
                     job = interaction.future = Future()
                     job.set_exception(exc)
                 interaction.retry_not_before = 0.0
+            if (not job.done() and not interaction.retry_not_before
+                    and time.monotonic() - event.timestamp_monotonic > self._fusion.config.fusion_time_window_ms / 1000):
+                job.cancel()
+                job = interaction.future = Future()
+                job.set_result(ShelfInventory(event.shelf_id, {}, {}, time.monotonic(),
+                                             valid=False, invalid_reason="AI_TIMEOUT", onset_id=event.onset_id))
+                interaction.retried = True
+                interaction.speculative_started_at = None
             if event.shelf_id in blocked_shelves or not job.done():
                 pending.append(interaction)
                 blocked_shelves.add(event.shelf_id)
@@ -464,6 +502,8 @@ class ShelfVisionCoordinator:
                     valid=False,
                     invalid_reason="inference_job_failed",
                 )
+            if inventory.shelf_id != event.shelf_id or (inventory.onset_id is not None and inventory.onset_id != event.onset_id):
+                inventory = replace(inventory, valid=False, invalid_reason="onset_or_shelf_identity_conflict")
             previous = interaction.previous or state.current.get(event.shelf_id)
             interaction.previous = previous
             if interaction.speculative_started_at is not None:
@@ -471,7 +511,7 @@ class ShelfVisionCoordinator:
                 if (not inventory.valid or captured < interaction.speculative_started_at
                         or time.monotonic() - captured > self._fusion.config.fusion_time_window_ms / 1000):
                     logger.info("SPECULATIVE_INFERENCE_DISCARDED event=%s shelf=%s reason=stale_or_invalid_frame", event.event_id, event.shelf_id)
-                    interaction.future = self._worker.submit(event.shelf_id, purpose="interaction", frame_count=self._burst_frames)
+                    interaction.future = self._submit_interaction(event.shelf_id, onset_id=event.onset_id, purpose="interaction", frame_count=self._burst_frames)
                     interaction.speculative_started_at = None
                     pending.append(interaction)
                     blocked_shelves.add(event.shelf_id)
@@ -486,7 +526,13 @@ class ShelfVisionCoordinator:
             candidate = self._isolate_prior_unresolved_delta(candidate, event)
             if interaction.latency_trace is None:
                 interaction.latency_trace = {
+                    **inventory.latency_trace,
                     "weight_event_created_at_unix_ms": event.created_at_unix_ms,
+                    "weight_settled_at_unix_ms": event.created_at_unix_ms,
+                    "weight_settled_at_monotonic_ms": event.timestamp_monotonic * 1000,
+                    **({"weight_onset_at_unix_ms": event.onset_created_at_unix_ms,
+                        "weight_onset_at_monotonic_ms": event.onset_started_at_monotonic * 1000}
+                       if event.onset_started_at_monotonic is not None else {}),
                     "physical_trigger_at_unix_ms": interaction.physical_trigger_at_unix_ms or event.created_at_unix_ms,
                     "vision_completed_at_unix_ms": (time.time() + inventory.captured_at_monotonic - time.monotonic()) * 1000,
                 }
@@ -501,7 +547,7 @@ class ShelfVisionCoordinator:
                 # quantity completion and retry remain available after it.
                 logger.info("SPECULATIVE_INFERENCE_DISCARDED event=%s shelf=%s reason=%s",
                             event.event_id, event.shelf_id, assessment.reason)
-                interaction.future = self._worker.submit(event.shelf_id, purpose="interaction", frame_count=self._burst_frames)
+                interaction.future = self._submit_interaction(event.shelf_id, onset_id=event.onset_id, purpose="interaction", frame_count=self._burst_frames)
                 interaction.speculative_started_at = None
                 interaction.latency_trace = None
                 pending.append(interaction)
@@ -527,8 +573,8 @@ class ShelfVisionCoordinator:
                         logger.info("INTERACTION_RETRY_DEFERRED event=%s shelf=%s delay_ms=%.0f reason=%s",
                                     event.event_id, event.shelf_id, self._retry_delay_seconds * 1000, assessment.reason)
                     else:
-                        interaction.future = self._worker.submit(
-                            event.shelf_id, purpose="interaction_retry", frame_count=self._retry_frames,
+                        interaction.future = self._submit_interaction(
+                            event.shelf_id, onset_id=event.onset_id, purpose="interaction_retry", frame_count=self._retry_frames,
                         )
                     interaction.retried = True
                     interaction.latency_trace = None
@@ -739,6 +785,7 @@ class ShelfVisionCoordinator:
         for result in corrections:
             trace = dict(result.evidence.get("source_evidence", {}).get("latency_trace")
                          or candidate.evidence.get("latency_trace", {}))
+            trace.update(candidate.evidence.get("latency_trace", {}))
             trace["vision_completed_at_unix_ms"] = candidate.evidence.get("latency_trace", {}).get(
                 "vision_completed_at_unix_ms", time.time() * 1000)
             trace["fusion_confirmed_at_unix_ms"] = time.time() * 1000
@@ -827,6 +874,7 @@ class ShelfVisionCoordinator:
                 )
             ),
             action=action,
+            onset_id=event.onset_id,
             track_id=0,
             sku_id=sku,
             stable_label_confidence=confidence,
@@ -839,6 +887,9 @@ class ShelfVisionCoordinator:
             evidence={
                 "mode": "count_voted_burst",
                 "weight_event_id": event.event_id,
+                "onset_id": event.onset_id,
+                "vision_captured_at_monotonic": current.frame_captured_at_monotonic or current.captured_at_monotonic,
+                "vision_captured_at_unix_ms": current.latency_trace.get("first_frame_at_unix_ms"),
                 "direction": action.value,
                 "previous_counts": previous.counts if previous else None,
                 "previous_confidences": previous.confidences if previous else None,
@@ -893,8 +944,7 @@ class ShelfVisionCoordinator:
 
     def _persist(self) -> None:
         state = self._require_state()
-        self._ledger.save_vision_state(
-            state.session_id,
+        payload = dict(
             status=state.status,
             baseline=self._encode_inventory_map(state.baseline),
             current=self._encode_inventory_map(state.current),
@@ -907,6 +957,11 @@ class ShelfVisionCoordinator:
                 "retry_deferred": bool(job.retry_not_before),
             } for job in self._interaction_jobs] + list(self._awaiting_commit.values()),
         )
+        encoded = (state.session_id, json.dumps(payload, sort_keys=True, separators=(",", ":")))
+        if encoded == getattr(self, "_last_persisted_state", None):
+            return  # Pending futures do not change already-durable evidence.
+        self._ledger.save_vision_state(state.session_id, **payload)
+        self._last_persisted_state = encoded  # Update only after a successful write.
 
     def _require_state(self) -> ShelfVisionState:
         if self._state is None:

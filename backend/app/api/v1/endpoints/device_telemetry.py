@@ -177,7 +177,7 @@ async def post_temp_cart(
     except ConflictError as exc:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
-    latest = temp_cart_telemetry_store.upsert(payload)
+    latest = SessionCartService(db).get_response(payload.session_id) or temp_cart_telemetry_store.upsert(payload)
     LiveCacheService().set_latest_temp_cart(payload.session_id, latest)
     await session_cart_realtime.broadcast(latest)
     return MessageResponse(message="Temporary cart accepted.")

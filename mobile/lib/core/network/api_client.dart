@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 
@@ -59,14 +61,15 @@ class ApiClient {
 
           debugPrint(
             '[API] ${options.method} ${options.uri} '
-            'headers=${_redactedHeaders(options.headers)} data=${options.data}',
+            'headers=${_redactedHeaders(options.headers)} '
+            'data=${_redactedData(options.data)}',
           );
           handler.next(options);
         },
         onResponse: (response, handler) {
           debugPrint(
             '[API] ${response.requestOptions.method} ${response.requestOptions.uri} '
-            '-> ${response.statusCode} data=${response.data}',
+            '-> ${response.statusCode} data=${_redactedData(response.data)}',
           );
           handler.next(response);
         },
@@ -74,8 +77,18 @@ class ApiClient {
           debugPrint(
             '[API][ERROR] ${error.requestOptions.method} ${error.requestOptions.uri} '
             'type=${error.type} message=${error.message} '
-            'status=${error.response?.statusCode} data=${error.response?.data}',
+            'status=${error.response?.statusCode} '
+            'data=${_redactedData(error.response?.data)}',
           );
+          final cause = error.error;
+          if (cause is SocketException) {
+            debugPrint(
+              '[API][SOCKET] message=${cause.message} '
+              'osError=${cause.osError?.message} '
+              'errno=${cause.osError?.errorCode} '
+              'address=${cause.address?.address} port=${cause.port}',
+            );
+          }
 
           final shouldRefresh =
               error.response?.statusCode == 401 &&
@@ -239,6 +252,24 @@ class ApiClient {
       copy['Authorization'] = 'Bearer ***';
     }
     return copy;
+  }
+
+  Object? _redactedData(Object? data) {
+    if (data is Map) {
+      return data.map((key, value) {
+        final sensitive = {
+          'password',
+          'access_token',
+          'refresh_token',
+          'device_api_key',
+        }.contains(key.toString().toLowerCase());
+        return MapEntry(key, sensitive ? '***' : _redactedData(value));
+      });
+    }
+    if (data is List) {
+      return data.map(_redactedData).toList();
+    }
+    return data;
   }
 
   bool _isAuthEndpointWithoutBearer(String path) {

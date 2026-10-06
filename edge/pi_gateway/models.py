@@ -60,6 +60,8 @@ class EventAction(str, Enum):
 class FusionStatus(str, Enum):
     CONFIRMED = "CONFIRMED"
     UNRESOLVED = "UNRESOLVED"
+    # Local reconciliation audit only: never a product_interaction/cart mutation.
+    NO_CHANGE = "NO_CHANGE"
 
 
 class PlacementStatus(str, Enum):
@@ -82,6 +84,7 @@ class VisionCandidate:
     frame_seq: int
     label_scores: dict[str, float] = field(default_factory=dict)
     evidence: dict[str, Any] = field(default_factory=dict)
+    onset_id: str | None = None
 
 
 @dataclass(frozen=True)
@@ -89,6 +92,18 @@ class WeightReading:
     shelf_id: str
     weight_g: float
     timestamp_monotonic: float
+
+
+@dataclass(frozen=True)
+class WeightOnset:
+    """A physical attempt, independent of SKU identification and cart mutation."""
+    onset_id: str
+    shelf_id: str
+    direction: EventAction
+    reference_weight_g: float
+    observed_delta_g: float
+    started_at_monotonic: float
+    created_at_unix_ms: float = field(default_factory=lambda: time.time() * 1000)
 
 
 @dataclass(frozen=True)
@@ -101,10 +116,25 @@ class WeightEvent:
     timestamp_monotonic: float
     sample_count: int
     created_at_unix_ms: float = field(default_factory=lambda: time.time() * 1000)
+    onset_id: str | None = None
+    onset_started_at_monotonic: float | None = None
+    onset_created_at_unix_ms: float | None = None
+
+    @property
+    def weight_event_id(self) -> str:
+        return self.event_id
+
+    @property
+    def settled_at(self) -> float:
+        return self.timestamp_monotonic
 
     @property
     def direction(self) -> EventAction:
         return EventAction.PICKUP if self.delta_weight_g < 0 else EventAction.RETURN
+
+
+# Keep the existing public detector API while naming its settled evidence.
+WeightSettled = WeightEvent
 
 
 @dataclass(frozen=True)
@@ -117,6 +147,11 @@ class ShelfInventory:
     valid: bool = True
     invalid_reason: str | None = None
     frame_captured_at_monotonic: float | None = None
+    # Frozen with the session baseline in the existing ledger JSON, not learned
+    # from a shopping interaction. Older persisted sessions omit this field.
+    weight_calibration: dict[str, dict[str, Any]] = field(default_factory=dict)
+    onset_id: str | None = None
+    latency_trace: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
@@ -135,6 +170,9 @@ class ShelfInventory:
             valid=bool(payload.get("valid", True)),
             invalid_reason=payload.get("invalid_reason"),
             frame_captured_at_monotonic=payload.get("frame_captured_at_monotonic"),
+            weight_calibration=payload.get("weight_calibration", {}),
+            onset_id=payload.get("onset_id"),
+            latency_trace=payload.get("latency_trace", {}),
         )
 
 
@@ -157,6 +195,7 @@ class FusionResult:
     evidence: dict[str, Any] = field(default_factory=dict)
     quantity: int = 1
     interaction_group_id: str | None = None
+    onset_id: str | None = None
 
     def to_dict(self) -> dict[str, Any]:
         payload = asdict(self)

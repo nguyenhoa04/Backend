@@ -68,9 +68,10 @@ Admin không có bảng tài khoản riêng. Admin là một bản ghi trong `us
 | `cabinet_refill_logs` | Một lần admin nhập hàng vào tủ. |
 | `cabinet_refill_log_items` | Chi tiết sản phẩm và số lượng của lần nhập hàng. |
 
-Năm sản phẩm demo active là `th_true_milk_110ml`, `milo_180ml`,
-`pepsi_can_330ml`, `pocky_strawberry_38g` và `nabati_cheese_50g`. Trường
-`ai_class` dùng cùng giá trị với SKU. Chúng được seed vào hai shelf với unit
+Bốn SKU được lắp trong tủ demo là `milo_180ml`, `pepsi_can_330ml`,
+`pocky_strawberry_38g` và `nabati_cheese_50g`; kệ 2 chỉ còn Nabati/Pocky.
+TH Milk giữ bản ghi product/lịch sử và label AI nhưng không còn stock/slot demo.
+Trường `ai_class` dùng label model (`milo`, `pepsi`, `pocky`, `nabati`). Chúng được seed vào hai shelf với unit
 `box`, `can` hoặc `pack`; catalog cũ được giữ inactive để bảo toàn lịch sử.
 
 ### Mua hàng, giỏ hàng và thanh toán

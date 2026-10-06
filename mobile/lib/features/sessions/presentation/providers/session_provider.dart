@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/material.dart';
 
@@ -40,6 +41,7 @@ class SessionProvider extends ChangeNotifier {
   SessionModel? get currentSession => _currentSession;
   CabinetLiveTelemetryModel? get liveTelemetry => _liveTelemetry;
   LiveTempCartModel? get liveTempCart => _liveTempCart;
+  int? get localCartVersion => _liveTempCart?.cartVersion;
   SessionLifecycleModel? get lifecycle => _lifecycle;
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
@@ -291,7 +293,7 @@ class SessionProvider extends ChangeNotifier {
       sessionId: sessionId,
       onSnapshot: (snapshot) {
         if (realtimeService.sessionId != snapshot.sessionId) return;
-        _setLiveTempCartIfNewer(snapshot);
+        _setLiveTempCartIfNewer(snapshot, fromWebSocket: true);
         _error = null;
         notifyListeners();
       },
@@ -318,28 +320,80 @@ class SessionProvider extends ChangeNotifier {
     }
   }
 
-  void _setLiveTempCartIfNewer(LiveTempCartModel snapshot) {
+  void _setLiveTempCartIfNewer(
+    LiveTempCartModel snapshot, {
+    bool fromWebSocket = false,
+  }) {
+    final watchedSessionId = _watchedLifecycleSessionId;
+    if (watchedSessionId != null && snapshot.sessionId != watchedSessionId) {
+      debugPrint(
+        'WS_CART_IGNORED reason=wrong_session '
+        'current=$watchedSessionId incoming=${snapshot.sessionId}',
+      );
+      return;
+    }
     final current = _liveTempCart;
-    if (current == null ||
-        current.sessionId != snapshot.sessionId ||
-        !snapshot.updatedAt.isBefore(current.updatedAt)) {
-      _liveTempCart = snapshot;
-      final trace = snapshot.latencyTrace;
-      if (trace.isNotEmpty) {
-        final appliedAt = DateTime.now().millisecondsSinceEpoch;
-        final broadcastAt = trace['websocket_broadcast_at_unix_ms'];
-        final triggerAt =
-            trace['physical_trigger_at_unix_ms'] ??
-            trace['weight_event_created_at_unix_ms'];
-        debugPrint(
-          'LATENCY_TRACE event=${trace['event_id']} '
-          'fusion_to_backend_ms=${trace['fusion_to_backend_ms']} '
-          'backend_ms=${trace['backend_ms']} '
-          'websocket_ms=${broadcastAt is num ? appliedAt - broadcastAt : 'unknown'} '
-          'total_ms=${triggerAt is num ? appliedAt - triggerAt : 'unknown'} '
-          'flutter_snapshot_applied_at_unix_ms=$appliedAt',
-        );
+    final applyTimer = Stopwatch()..start();
+    final incomingTime = snapshot.updatedAt.toUtc();
+    final currentTime = current?.updatedAt.toUtc();
+    if (current != null && current.sessionId == snapshot.sessionId) {
+      if (current.cartVersion != null) {
+        if (snapshot.cartVersion == null ||
+            snapshot.cartVersion! <= current.cartVersion!) {
+          debugPrint('WS_CART_IGNORED reason=stale_version '
+              'current=${current.cartVersion} incoming=${snapshot.cartVersion}');
+          return;
+        }
       }
+      // Once product_interaction owns the cart, telemetry cannot replace it.
+      // Its receive-time can be later (or more precise) than SQLite's event
+      // timestamp without representing a newer commerce state.
+      if (current.isAuthoritative && !snapshot.isAuthoritative) {
+        debugPrint(
+          'WS_CART_IGNORED reason=non_authoritative_snapshot '
+          'current=${currentTime!.toIso8601String()} incoming=${incomingTime.toIso8601String()}',
+        );
+        return;
+      }
+      final becomesAuthoritative =
+          snapshot.isAuthoritative && !current.isAuthoritative;
+      if (snapshot.cartVersion == null && !becomesAuthoritative && incomingTime.isBefore(currentTime!)) {
+        debugPrint(
+          'WS_CART_IGNORED reason=older_snapshot '
+          'current=${currentTime.toIso8601String()} incoming=${incomingTime.toIso8601String()} '
+          'source=${fromWebSocket ? 'websocket' : 'rest'}',
+        );
+        return;
+      }
+    }
+    _liveTempCart = snapshot;
+    if (fromWebSocket) {
+      debugPrint(
+        'WS_CART_APPLIED session=${snapshot.sessionId} '
+        'quantity=${snapshot.totalQuantity} updated_at=${incomingTime.toIso8601String()}',
+      );
+    }
+    final trace = snapshot.latencyTrace;
+    if (trace.isNotEmpty) {
+      final appliedAt = DateTime.now().millisecondsSinceEpoch;
+      debugPrint('LATENCY_RECORD ${jsonEncode({
+        ...trace,
+        'cart_version': snapshot.cartVersion,
+        'flutter_applied_at_unix_ms': appliedAt,
+        'flutter_apply_ms': applyTimer.elapsedMicroseconds / 1000,
+      })}');
+      final broadcastAt = trace['websocket_broadcast_at_unix_ms'];
+      final triggerAt =
+          trace['physical_trigger_at_unix_ms'] ??
+          trace['weight_event_created_at_unix_ms'];
+      debugPrint(
+        'LATENCY_TRACE event=${trace['event_id']} '
+        'fusion_to_backend_ms=${trace['fusion_to_backend_ms']} '
+        'backend_ms=${trace['backend_ms']} '
+        'websocket_ms=${broadcastAt is num ? appliedAt - broadcastAt : 'unknown'} '
+        'total_ms=${triggerAt is num ? appliedAt - triggerAt : 'unknown'} '
+        'flutter_snapshot_applied_at_unix_ms=$appliedAt',
+      );
     }
   }
 

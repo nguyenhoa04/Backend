@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, replace
 from uuid import NAMESPACE_URL, uuid5
@@ -115,6 +116,10 @@ class SensorFusionEngine:
         items: dict[str, int] = {}
         def rejected(reason: str) -> BundleAssessment:
             return BundleAssessment(items, reason=reason)
+        if not self._same_onset(vision, weight):
+            return rejected("onset_identity_conflict")
+        if not self._capture_time_compatible(vision, weight):
+            return rejected("outside_fusion_time_window")
         if vision.evidence.get("opposite_count_changes"):
             return rejected("mixed_direction_bundle")
         if vision.evidence.get("valid") is False:
@@ -376,6 +381,7 @@ class SensorFusionEngine:
                 expected_weight_g=(product.calibration_mean_g or product.unit_weight_grams) * quantity,
                 weight_match_score=round(score, 4),
                 timestamp_monotonic=max(vision.timestamp_monotonic, weight.timestamp_monotonic),
+                onset_id=weight.onset_id,
                 evidence=evidence, quantity=quantity, interaction_group_id=group,
             ))
         logger.info("FUSION_BUNDLE_CONFIRMED group=%s items=%s", group, assessment.items)
@@ -404,6 +410,10 @@ class SensorFusionEngine:
         return results
 
     def fuse(self, vision: VisionCandidate, weight: WeightEvent) -> FusionResult:
+        if not self._same_onset(vision, weight):
+            return self._unresolved(vision, weight, "onset_identity_conflict")
+        if not self._capture_time_compatible(vision, weight):
+            return self._unresolved(vision, weight, "outside_fusion_time_window")
         expected_sign = -1 if vision.action == EventAction.PICKUP else 1
         actual_shelf = (
             vision.source_shelf
@@ -418,11 +428,11 @@ class SensorFusionEngine:
             return self._unresolved(vision, weight, "outside_fusion_time_window")
         if actual_shelf is None or actual_shelf != weight.shelf_id:
             return self._unresolved(vision, weight, "shelf_evidence_conflict")
-        if weight.delta_weight_g * expected_sign <= 0:
+        if not math.isfinite(weight.delta_weight_g) or weight.delta_weight_g * expected_sign <= 0:
             return self._unresolved(vision, weight, "weight_direction_conflict")
         if vision.sku_id is None:
             return self._unresolved(vision, weight, "ambiguous_or_missing_vision_identity")
-        if vision.stable_label_confidence < self.config.min_vision_confidence:
+        if not math.isfinite(vision.stable_label_confidence) or vision.stable_label_confidence < self.config.min_vision_confidence:
             return self._unresolved(vision, weight, "vision_confidence_below_threshold")
 
         product = self.catalog.resolve_product(vision.sku_id)
@@ -463,6 +473,7 @@ class SensorFusionEngine:
                 vision.timestamp_monotonic, weight.timestamp_monotonic
             ),
             evidence=self._evidence(vision, weight, reason="confirmed"),
+            onset_id=weight.onset_id,
         )
         logger.info(
             "FUSION status=CONFIRMED event_id=%s action=%s sku=%s shelf=%s "
@@ -489,6 +500,7 @@ class SensorFusionEngine:
             event
             for event in self._weights
             if event.shelf_id == expected_shelf
+            and self._same_onset(vision, event)
             and vision.evidence.get("weight_event_id", event.event_id) == event.event_id
             and event.delta_weight_g * expected_sign > 0
             and self._within_window(vision.timestamp_monotonic, event.timestamp_monotonic)
@@ -510,6 +522,7 @@ class SensorFusionEngine:
             expected_sign = -1 if vision.action == EventAction.PICKUP else 1
             if (
                 shelf_id == event.shelf_id
+                and self._same_onset(vision, event)
                 and vision.evidence.get("weight_event_id", event.event_id) == event.event_id
                 and event.delta_weight_g * expected_sign > 0
                 and self._within_window(vision.timestamp_monotonic, event.timestamp_monotonic)
@@ -523,6 +536,39 @@ class SensorFusionEngine:
 
     def _within_window(self, left: float, right: float) -> bool:
         return abs(left - right) * 1000.0 <= self.config.fusion_time_window_ms
+
+    @staticmethod
+    def _same_onset(vision: VisionCandidate, weight: WeightEvent) -> bool:
+        # Legacy motion evidence has neither ID. Once either source carries
+        # one, both must match; timing/shelf/weight checks still apply.
+        return vision.onset_id == weight.onset_id
+
+    def _capture_time_compatible(self, vision: VisionCandidate, weight: WeightEvent) -> bool:
+        # Onset frames carry Unix capture time in addition to local monotonic
+        # time. Fresh recapture after a reboot cannot masquerade as a frame
+        # contemporaneous with old settled evidence. Reconciliation remains
+        # the separate, durable path for older physical interactions.
+        captured = vision.evidence.get("vision_captured_at_unix_ms")
+        if weight.onset_id is None or captured is None:
+            return True  # Legacy tracker evidence has its existing time checks.
+        return (type(captured) in {int, float} and math.isfinite(captured)
+                and abs(captured - weight.created_at_unix_ms) <= self.config.fusion_time_window_ms
+                and (weight.onset_created_at_unix_ms is None or captured >= weight.onset_created_at_unix_ms))
+
+    def weight_timeout(self, onset) -> FusionResult:
+        return FusionResult(
+            event_id=str(uuid5(NAMESPACE_URL, f"weight-timeout|{onset.onset_id}")),
+            onset_id=onset.onset_id, action=onset.direction, status=FusionStatus.UNRESOLVED,
+            sku_id=None, track_id=None,
+            source_shelf=onset.shelf_id if onset.direction == EventAction.PICKUP else None,
+            destination_shelf=onset.shelf_id if onset.direction == EventAction.RETURN else None,
+            expected_shelf=None, placement_status=PlacementStatus.UNKNOWN,
+            vision_confidence=None, weight_delta_g=None, expected_weight_g=None, weight_match_score=None,
+            timestamp_monotonic=time.monotonic(),
+            evidence={"reason": "WEIGHT_TIMEOUT", "onset_id": onset.onset_id,
+                      "observed_delta_g": onset.observed_delta_g,
+                      "latency_trace": {"weight_onset_at_unix_ms": onset.created_at_unix_ms}},
+        )
 
     @staticmethod
     def _weight_tolerance(product) -> float:
@@ -545,7 +591,7 @@ class SensorFusionEngine:
         event_id = (
             self._event_id(vision, weight)
             if vision is not None and weight is not None
-            else str(uuid5(NAMESPACE_URL, f"{vision or ''}|{weight or ''}|{reason}"))
+            else str(uuid5(NAMESPACE_URL, f"unresolved|{vision.candidate_id if vision else ''}|{weight.event_id if weight else ''}|{reason}"))
         )
         action = vision.action if vision else (
             EventAction.PICKUP
@@ -577,6 +623,7 @@ class SensorFusionEngine:
                 weight.timestamp_monotonic if weight else 0.0,
             ),
             evidence=self._evidence(vision, weight, reason=reason),
+            onset_id=weight.onset_id if weight else vision.onset_id if vision else None,
         )
         logger.warning(
             "FUSION status=UNRESOLVED event_id=%s reason=%s track=%s shelf=%s delta_g=%s",
@@ -601,6 +648,18 @@ class SensorFusionEngine:
     ) -> dict:
         return {
             "reason": reason,
+            "unresolved_reason": {
+                "vision_evidence_missing": "AI_TIMEOUT", "weight_evidence_missing": "WEIGHT_TIMEOUT",
+                "aggregate_weight_mismatch": "VISION_WEIGHT_MISMATCH",
+                "weight_not_compatible_with_vision_sku": "VISION_WEIGHT_MISMATCH",
+                "vision_confidence_below_threshold": "LOW_CONFIDENCE",
+                "ambiguous_quantity": "AMBIGUOUS_QUANTITY",
+                "invalid_vision_inventory": "VISION_INVALID",
+                "no_usable_count_changes": "VISION_INVALID",
+                "ambiguous_or_missing_vision_identity": "VISION_INVALID",
+            }.get(reason, "VISION_INVALID" if reason.startswith(("unknown_labels:", "unstable_counts:")) else reason),
+            "onset_id": weight.onset_id if weight else vision.onset_id if vision else None,
+            "latency_trace": vision.evidence.get("latency_trace", {}) if vision else {},
             "vision_candidate_id": vision.candidate_id if vision else None,
             "weight_event_id": weight.event_id if weight else None,
             "trajectory": list(vision.trajectory) if vision else None,

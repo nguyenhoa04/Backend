@@ -35,11 +35,15 @@ class EdgeEventProcessor:
         ledger: EventLedger,
         reducer: TempCartReducer,
         on_confirmed: Callable[[str, FusionResult], bool] | None = None,
+        atomic_outbox_writer=None,
+        wake_outbox: Callable[[], None] | None = None,
     ) -> None:
         self._fusion = fusion
         self._ledger = ledger
         self._reducer = reducer
         self._on_confirmed = on_confirmed
+        self._atomic_outbox_writer = atomic_outbox_writer
+        self._wake_outbox = wake_outbox
         self._session_id: str | None = None
         self._cart = TempCart()
         self.metrics = EdgeMetrics()
@@ -100,6 +104,9 @@ class EdgeEventProcessor:
         self.metrics.weight_events += 1
         return self._commit(self._fusion.ingest_weight(event))
 
+    def handle_weight_timeout(self, onset) -> list[FusionResult]:
+        return self._commit([self._fusion.weight_timeout(onset)])
+
     def expire(self, now_monotonic: float | None = None) -> list[FusionResult]:
         return self._commit(self._fusion.expire(now_monotonic or time.monotonic()))
 
@@ -157,15 +164,27 @@ class EdgeEventProcessor:
             trace = dict(result.evidence.get("latency_trace") or {})
             if result.status == FusionStatus.CONFIRMED:
                 trace.setdefault("fusion_confirmed_at_unix_ms", time.time() * 1000)
-                logger.info("LATENCY_STAGE event=%s stage=fusion_confirmed at_ms=%.3f",
-                            result.event_id, trace["fusion_confirmed_at_unix_ms"])
+                if result.onset_id is not None:
+                    trace.setdefault("fusion_confirmed_at_monotonic_ms", time.monotonic() * 1000)
+                logger.info("LATENCY_STAGE onset=%s event=%s stage=fusion_confirmed at_ms=%.3f monotonic_ms=%.3f",
+                            result.onset_id, result.event_id, trace["fusion_confirmed_at_unix_ms"], trace.get("fusion_confirmed_at_monotonic_ms", time.monotonic() * 1000))
                 result = replace(result, evidence={**result.evidence, "latency_trace": trace})
             stamped.append(result)
-        committed = self._ledger.append_many(session_id, stamped)
+        committed = self._ledger.append_many(session_id, stamped, outbox_writer=self._atomic_outbox_writer)
+        if committed and self._atomic_outbox_writer is not None and self._wake_outbox:
+            self._wake_outbox()
         resolved = set()
         # All children are durable before the first local mutation or HTTP
         # enqueue. The controller forces one snapshot after this whole call.
         for result in committed:
+            if result.status == FusionStatus.NO_CHANGE:
+                for event_id in result.evidence.get("resolves_unresolved_event_ids", []):
+                    if event_id in unresolved_before and event_id not in resolved:
+                        resolved.add(event_id)
+                        self._cart.decrement_uncertain()
+                logger.info("INTERACTION_NO_NET_CHANGE_RESOLVED event=%s sources=%s quantity=%d",
+                            result.event_id, result.evidence.get("resolves_unresolved_event_ids"), self._cart.total_quantity)
+                continue  # No reducer call, product event, price, or payment.
             if result.status == FusionStatus.UNRESOLVED:
                 self.metrics.unresolved_events += 1
                 self._cart.increment_uncertain()
@@ -188,8 +207,8 @@ class EdgeEventProcessor:
                 applied,
                 self._cart.quantity_of(result.sku_id or ""),
             )
-            if self._on_confirmed is not None:
-                if self._on_confirmed(session_id, result):
+            if self._on_confirmed is not None and self._atomic_outbox_writer is None:
+                if self._on_confirmed(session_id, self._delivery_result(result)):
                     # The durable HTTP queue now owns retries; the ledger remains
                     # the local business-event source of truth.
                     self._ledger.mark_queued(result.event_id)
@@ -205,11 +224,25 @@ class EdgeEventProcessor:
                 )
         return committed
 
+    def _delivery_result(self, result: FusionResult) -> FusionResult:
+        return replace(result, evidence={**result.evidence, "latency_trace": {
+            **(result.evidence.get("latency_trace") or {}), **self._ledger.commit_trace(result.event_id),
+        }})
+
+    def recover_pending_delivery(self) -> None:
+        # Replay all sessions in ledger order, including power loss before the
+        # active-session pointer was saved. Outbox IDs deduplicate transfers.
+        if self._on_confirmed is not None:
+            for entry in self._ledger.list_pending_confirmed(limit=1000000):
+                if not self._on_confirmed(entry.session_id, self._delivery_result(entry.result)):
+                    break
+                self._ledger.mark_queued(entry.result.event_id)
+
     def _enqueue_pending(self, session_id: str) -> None:
         if self._on_confirmed is None:
             return
         for entry in self._ledger.list_pending_confirmed_for_session(session_id):
-            if self._on_confirmed(session_id, entry.result):
+            if self._on_confirmed(session_id, self._delivery_result(entry.result)):
                 self._ledger.mark_queued(entry.result.event_id)
                 logger.info(
                     "BACKEND_SYNC recovered event_id=%s session=%s",

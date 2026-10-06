@@ -145,3 +145,44 @@ def test_inference_job_timing_separates_wait_preprocessing_and_model(monkeypatch
         assert result.invalid_reason == "insufficient_fresh_frames"
         assert "preprocess_ms=0.00 inference_ms=0.00" in caplog.text
         assert "frames=0 " in caplog.text
+
+
+def test_job_uses_post_submission_frame_already_captured_while_queued():
+    from inference_scheduler import InferenceJob
+    shelves = load_default_shelf_configuration()
+    source = UsbCameraFrameSource('/dev/video0', shelf_id='shelf_1')
+    manager = ShelfCameraManager({'shelf_1': source})
+    source.buffer.publish(CapturedFrame(1, 10, 'before'))
+    engine = SimpleNamespace(infer=lambda image: [ModelDetection('pocky', .95)], close=lambda: None)
+    worker = InferenceWorker(cameras=manager, catalog=load_default_catalog(shelves), shelves=shelves,
+                             engine_factory=lambda: engine, frame_timeout_seconds=.01)
+    worker._engine = engine
+    requested = 10.1
+    source.buffer.publish(CapturedFrame(2, 10.2, 'while-queued'))
+    result = worker._execute(InferenceJob('shelf_1', 'interaction', 1, requested, onset_id='o', after_frame_sequence=1))
+    assert result.valid and result.frame_sequences == (2,) and result.onset_id == 'o'
+    assert result.latency_trace['capture_wait_ms'] < 10
+
+
+@pytest.mark.parametrize('case,frames', [('agree', 2), ('low_confidence', 3), ('unknown', 3), ('wrong_shelf', 3), ('disagree', 3)])
+def test_multiframe_early_exit_keeps_confidence_and_shelf_safety(case, frames):
+    shelves = load_default_shelf_configuration()
+    index = 0
+    def latest(*args, **kwargs):
+        nonlocal index
+        index += 1
+        return CapturedFrame(index, 10.1 + index * .01, index)
+    def infer(image):
+        label = 'milo' if case == 'wrong_shelf' else 'unknown-label' if case == 'unknown' else 'pocky'
+        if case == 'disagree' and image == 1:
+            return []
+        return [ModelDetection(label, .5 if case == 'low_confidence' else .95)]
+    cameras = SimpleNamespace(latest_sequence=lambda shelf: 0, latest_after=latest)
+    engine = SimpleNamespace(infer=infer, close=lambda: None)
+    worker = InferenceWorker(cameras=cameras, catalog=load_default_catalog(shelves), shelves=shelves,
+                             engine_factory=lambda: engine, min_vision_confidence=.8)
+    worker._engine = engine
+    result = worker._execute(InferenceJob('shelf_1', 'interaction', 3, 10))
+    assert len(result.frame_sequences) == frames
+    if case == 'unknown':
+        assert not result.valid

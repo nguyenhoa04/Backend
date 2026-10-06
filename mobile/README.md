@@ -74,11 +74,23 @@ For a physical device, start the FastAPI backend on all interfaces:
 make run
 ```
 
-On this machine, the current LAN IP is `192.168.0.105`, so the matching command is:
+On this machine, the current LAN IP is `192.168.0.102`, so the matching command is:
 
 ```bash
-flutter run --dart-define=BASE_URL=http://192.168.0.105:8000
+flutter run --dart-define=BASE_URL=http://192.168.0.102:8000
 ```
+
+For iPhone, allow the **Local Network** permission when prompted. If you denied
+it, enable Smart Vending under **Settings > Privacy & Security > Local Network**.
+After changing `ios/Runner/Info.plist`, stop the app and run `flutter run` again;
+hot reload does not update iOS permissions.
+
+If login reports a connection error with no HTTP status, open
+`http://<your-lan-ip>:8000/health` in the phone's browser. It should return
+`{"status":"healthy"}`. Keep the phone and backend on the same Wi-Fi network,
+check the Mac's current LAN IP, and check firewall or Wi-Fi client isolation if
+the browser cannot reach it. A successful browser check confirms reachability;
+the app still needs its own Local Network permission.
 
 ## Install and Run
 

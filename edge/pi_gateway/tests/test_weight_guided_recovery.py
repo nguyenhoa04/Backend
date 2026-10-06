@@ -45,7 +45,8 @@ def test_occluded_milo_return_recovers_two_atomically_before_door_close(tmp_path
     assert result.quantity == 2
     assert h.processor.cart.quantity_of(MILO) == 0
     assert h.vision.state.status == "door_open"
-    assert delivered[-1] == result
+    assert delivered[-1].evidence["latency_trace"]["ledger_committed_at_unix_ms"] > 0
+    assert replace(delivered[-1], evidence=result.evidence) == result
     assert result.evidence["recovery_mode"] == "weight_guided_quantity_completion"
     assert result.evidence["observed_bundle_items"] == {MILO: 1}
     assert result.evidence["recovered_bundle_items"] == {MILO: 2}

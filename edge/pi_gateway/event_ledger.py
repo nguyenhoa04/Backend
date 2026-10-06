@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import time
+import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,11 +47,12 @@ class EventLedger:
     def append(self, session_id: str, result: FusionResult) -> bool:
         return bool(self.append_many(session_id, [result]))
 
-    def append_many(self, session_id: str, results: list[FusionResult]) -> list[FusionResult]:
+    def append_many(self, session_id: str, results: list[FusionResult], *, outbox_writer=None) -> list[FusionResult]:
         """Durably commit all bundle children and resolution links in one transaction."""
         now = _utc_now_iso()
         inserted = []
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             for result in results:
                 cursor = connection.execute(
                     """
@@ -81,6 +84,7 @@ class EventLedger:
                         json.dumps({**result.evidence, "_fusion_result": {
                             "quantity": result.quantity,
                             "interaction_group_id": result.interaction_group_id,
+                            "onset_id": result.onset_id,
                         }}, sort_keys=True, separators=(",", ":")),
                         "pending" if result.status == FusionStatus.CONFIRMED else "not_applicable",
                         now,
@@ -89,6 +93,9 @@ class EventLedger:
                 )
                 if cursor.rowcount == 1:
                     inserted.append(result)
+                    if result.status == FusionStatus.CONFIRMED and outbox_writer is not None:
+                        outbox_writer(connection, session_id, result)
+                        connection.execute("UPDATE fusion_event_ledger SET sync_status = 'queued' WHERE event_id = ?", (result.event_id,))
                 resolves = result.evidence.get("resolves_unresolved_event_id")
                 if cursor.rowcount == 1 and result.status == FusionStatus.CONFIRMED and resolves:
                     connection.execute(
@@ -96,8 +103,34 @@ class EventLedger:
                         "WHERE event_id = ? AND status = 'UNRESOLVED' AND resolved_by_event_id IS NULL",
                         (result.event_id, now, resolves),
                     )
+                if cursor.rowcount == 1 and result.status == FusionStatus.NO_CHANGE:
+                    for resolved_id in result.evidence.get("resolves_unresolved_event_ids", []):
+                        connection.execute(
+                            "UPDATE fusion_event_ledger SET resolved_by_event_id = ?, updated_at = ? "
+                            "WHERE session_id = ? AND event_id = ? AND status = 'UNRESOLVED' "
+                            "AND resolved_by_event_id IS NULL",
+                            (result.event_id, now, session_id, resolved_id),
+                        )
             connection.commit()
+        committed_at = time.time() * 1000
+        monotonic_ms = time.monotonic() * 1000
+        for result in inserted:
+            logging.getLogger(__name__).info(
+                "LATENCY_STAGE onset=%s event=%s stage=ledger_committed at_ms=%.3f monotonic_ms=%.3f",
+                result.onset_id, result.event_id, committed_at, monotonic_ms,
+            )
+        with self._connect() as connection:
+            connection.executemany(
+                "INSERT OR IGNORE INTO delivery_commit_receipts(event_id, committed_at_unix_ms, committed_at_monotonic_ms) VALUES (?, ?, ?)",
+                [(result.event_id, committed_at, monotonic_ms) for result in inserted],
+            )
         return inserted
+
+    def commit_trace(self, event_id: str) -> dict:
+        with self._connect() as connection:
+            row = connection.execute("SELECT * FROM delivery_commit_receipts WHERE event_id = ?", (event_id,)).fetchone()
+        return ({"ledger_committed_at_unix_ms": row["committed_at_unix_ms"],
+                 "ledger_committed_at_monotonic_ms": row["committed_at_monotonic_ms"]} if row else {})
 
     def list_session(
         self,
@@ -242,6 +275,7 @@ class EventLedger:
 
     def _init_db(self) -> None:
         with self._connect() as connection:
+            connection.execute("CREATE TABLE IF NOT EXISTS delivery_commit_receipts (event_id TEXT PRIMARY KEY, committed_at_unix_ms REAL NOT NULL, committed_at_monotonic_ms REAL NOT NULL)")
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS fusion_event_ledger (
@@ -327,6 +361,7 @@ class EventLedger:
             evidence=evidence,
             quantity=metadata.get("quantity", 1),
             interaction_group_id=metadata.get("interaction_group_id"),
+            onset_id=metadata.get("onset_id", evidence.get("onset_id")),
         )
         return LedgerEntry(
             sequence_no=int(row["sequence_no"]),

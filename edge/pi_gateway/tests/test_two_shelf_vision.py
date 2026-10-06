@@ -152,6 +152,7 @@ def test_idle_poll_once_does_not_call_session_vision_methods(monkeypatch, tmp_pa
     backend = Mock()
     bridge = Mock()
     bridge.read_line.return_value = None
+    bridge.read_available_line.return_value = None
     controller = SessionController(
         settings=settings, bridge=bridge, backend=backend, catalog=CATALOG,
         edge_event_processor=processor,
@@ -176,7 +177,8 @@ def test_idle_poll_once_does_not_call_session_vision_methods(monkeypatch, tmp_pa
     for method in session_methods:
         getattr(vision, method).assert_not_called()
     assert controller._check_pending_unlock.call_count == 2
-    assert bridge.read_line.call_count == 2
+    assert bridge.read_available_line.call_count == 2
+    bridge.read_line.assert_not_called()
     assert backend.send_hardware_status.called
 
 
@@ -914,6 +916,10 @@ def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch,
     assert commands == ["STATUS"]
     assert controller.request_unlock() is False
     now = time.monotonic()
+    responses[("interaction", "shelf_1")][0] = replace(
+        responses[("interaction", "shelf_1")][0],
+        captured_at_monotonic=now + .5, frame_captured_at_monotonic=now + .5,
+    )
     controller._handle_weight(500, timestamp_monotonic=now)
     controller._handle_weight(500, timestamp_monotonic=now + 0.1)
     controller._advance_vision_workflow()

@@ -67,6 +67,7 @@ class Settings:
     shelf_config_path: str | None = None
     fusion_time_window_ms: int = 2500
     weight_settling_time_ms: int = 500
+    weight_onset_timeout_ms: int = 10000
     sensor_fusion_enabled: bool = True
     background_sync_enabled: bool = False
     fusion_max_pending_evidence: int = 128
@@ -157,6 +158,7 @@ def load_settings(env_path: str | None = None) -> Settings:
         fusion_time_window_ms=_get_int("FUSION_TIME_WINDOW_MS", 2500),
         fusion_max_pending_evidence=_get_int("FUSION_MAX_PENDING_EVIDENCE", 128),
         weight_settling_time_ms=_get_int("WEIGHT_SETTLING_TIME_MS", 500),
+        weight_onset_timeout_ms=_get_int("WEIGHT_ONSET_TIMEOUT_MS", 10000),
         sensor_fusion_enabled=_get_bool("SENSOR_FUSION_ENABLED", True),
         background_sync_enabled=_get_bool("BACKGROUND_SYNC_ENABLED", True),
         shelf_1_camera_type=_get_str("SHELF_1_CAMERA_TYPE", "usb"),

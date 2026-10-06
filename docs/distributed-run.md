@@ -137,7 +137,7 @@ BACKGROUND_SYNC_ENABLED=true
 ```
 
 Current `CAB-DEMO-001`: shelf 1 contains Milo x2 and Pepsi x2; shelf 2 contains
-Pocky x1, Nabati x1 and TH milk x2. Shelf 1 uses the C270 USB `/dev/video0`;
+Pocky x1 and Nabati x1 only (TH Milk removed). Shelf 1 uses the C270 USB `/dev/video0`;
 shelf 2 uses IMX708 Wide CSI through Picamera2 camera 0, never `/dev/video2`.
 Merge the current `edge/pi_gateway/shelf_config.example.json` quantities into the
 configured JSON, preserving valid custom ROIs/zones. Do not overwrite deployed

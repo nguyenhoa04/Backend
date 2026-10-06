@@ -24,7 +24,7 @@ from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 STOCK = {"milo_180ml": 2, "pepsi_can_330ml": 2}
 
 
-def build_controller(tmp_path, monkeypatch, *, counts=None, valid=True, primary=1):
+def build_controller(tmp_path, monkeypatch, *, counts=None, valid=True, primary=1, shelves=None):
     monkeypatch.setenv("ACTIVE_SHELVES", "shelf_1")  # Explicit single-shelf compatibility mode.
     clock = [100.0]
     monkeypatch.setattr(controller_module.time, "monotonic", lambda: clock[0])
@@ -33,7 +33,7 @@ def build_controller(tmp_path, monkeypatch, *, counts=None, valid=True, primary=
         cabinet_id="cabinet-1", primary_shelf_id=primary,
         weight_stability_resample_seconds=.1,
     )
-    shelves = load_default_shelf_configuration()
+    shelves = shelves or load_default_shelf_configuration()
     catalog = load_default_catalog(shelves)
     ledger = EventLedger(tmp_path / "ledger.db")
     confirmed = []

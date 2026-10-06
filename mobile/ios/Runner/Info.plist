@@ -52,5 +52,7 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Smart Vending needs camera access to scan QR codes on vending cabinets.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Smart Vending connects to the vending backend on your Wi-Fi network to sign in and load your account and shopping sessions.</string>
 </dict>
 </plist>

@@ -10,6 +10,7 @@ class SessionCart(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "session_carts"
     __table_args__ = (
         CheckConstraint("total_quantity >= 0", name="ck_session_carts_total_quantity_non_negative"),
+        CheckConstraint("cart_version >= 0", name="ck_session_carts_cart_version_non_negative"),
     )
 
     session_id = mapped_column(
@@ -19,6 +20,7 @@ class SessionCart(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     snapshot_version: Mapped[str] = mapped_column(String(255), nullable=False)
+    cart_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="open", server_default="open", nullable=False)
     source: Mapped[str] = mapped_column(String(50), default="pi", server_default="pi", nullable=False)
     total_quantity: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)

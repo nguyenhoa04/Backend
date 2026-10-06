@@ -297,11 +297,63 @@ def ensure_demo_inventory(cabinet_code: str) -> list[CabinetInventory]:
         db.close()
 
 
+def remove_uninstalled_demo_stock(cabinet_code: str) -> list[str]:
+    """Remove retired stock/slots only, never refill or recalibrate survivors.
+
+    Preserve product/order/session/movement history. This explicit deployment
+    step is never run at gateway startup or during a nonterminal session.
+    """
+    db = SessionLocal()
+    try:
+        cabinet = CabinetRepository(db).get_by_code(cabinet_code)
+        if cabinet is None:
+            raise RuntimeError(f"Cabinet not found: {cabinet_code}")
+        if db.query(ShoppingSession.id).filter(
+            ShoppingSession.cabinet_id == cabinet.id,
+            ShoppingSession.status.notin_([
+                ShoppingSessionStatus.COMPLETED, ShoppingSessionStatus.CANCELLED,
+                ShoppingSessionStatus.FAILED,
+            ]),
+        ).first():
+            raise RuntimeError(f"Cannot reconfigure {cabinet_code} during an active session")
+        installed = {product["sku"] for product in demo_products_for_cabinet(cabinet_code)}
+        removed = []
+        for item in db.query(CabinetInventory).filter_by(cabinet_id=cabinet.id).all():
+            if item.sku in installed:
+                continue
+            removed.append(item.sku)
+            if item.quantity:
+                db.add(InventoryMovement(
+                    cabinet_id=cabinet.id, product_id=item.product_id,
+                    movement_type="demo_reconfigure", quantity_delta=-item.quantity,
+                    quantity_before=item.quantity, quantity_after=0,
+                    reference_code="remove_uninstalled_demo_stock",
+                    reason="Removed from installed demo layout; remaining stock unchanged.",
+                ))
+            db.delete(item)
+        for slot in db.query(CabinetSlot).join(CabinetShelf).filter(
+            CabinetShelf.cabinet_id == cabinet.id,
+        ).all():
+            if slot.product is not None and slot.product.sku not in installed:
+                db.delete(slot)
+        db.commit()
+        return sorted(removed)
+    finally:
+        db.close()
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Seed demo accounts or explicitly refill demo inventory.")
-    parser.add_argument("--inventory-only", metavar="CABINET_CODE",
+    actions = parser.add_mutually_exclusive_group()
+    actions.add_argument("--inventory-only", metavar="CABINET_CODE",
                         help="Refill/reconfigure only this cabinet; leave accounts and other stock unchanged")
+    actions.add_argument("--remove-uninstalled", metavar="CABINET_CODE",
+                        help="Remove retired stock/slots only; preserve remaining quantities/calibration")
     args = parser.parse_args()
+    if args.remove_uninstalled:
+        removed = remove_uninstalled_demo_stock(args.remove_uninstalled)
+        print(f"Demo layout updated: {args.remove_uninstalled} removed={removed}; remaining stock unchanged")
+        return
     if args.inventory_only:
         items = ensure_demo_inventory(args.inventory_only)
         print(f"Demo inventory updated: {args.inventory_only} "

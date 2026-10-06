@@ -127,7 +127,7 @@ inventories can reflect changed or empty shelves.
 
 Order finalization continues to decrement cabinet stock and record inventory
 movements transactionally and idempotently. For example, customer A's confirmed
-TH pickup changes backend stock from two to one; customer B captures one and
+Milo pickup changes backend stock from two to one; customer B captures one and
 matches that new backend quantity. Payment and checkout behavior are unchanged.
 
 ## Recovery
@@ -143,8 +143,10 @@ cart in review-required state.
 ## Hardware setup
 
 The installed demo defaults to `ACTIVE_SHELVES=shelf_1,shelf_2`. `CAB-DEMO-001`
-refill stock is Milo x2/Pepsi x2 on shelf_1, Pocky x1/Nabati x1/TH milk x2 on
+refill stock is Milo x2/Pepsi x2 on shelf_1, Pocky x1/Nabati x1 only on
 shelf_2, with corresponding shelf/slot mappings. The five model labels are unchanged.
+TH Milk's label/catalog and historical sessions remain supported, but it has no
+installed default shelf or seed stock. See [removal-only deployment](shelf-2-inventory-update.md).
 See [Pi two-shelf setup](pi-two-shelf-setup.md) for OS-package/venv migration and
 startup validation. Either camera transport can still be configured per shelf.
 Only active cameras are constructed; baseline and final jobs, load-cell stability

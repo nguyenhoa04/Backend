@@ -243,9 +243,13 @@ class Picamera2FrameSource(FrameSource):
         buffer: LatestFrameBuffer | None = None,
         *,
         shelf_id: str = "shelf_1",
+        fps: float = 30,
     ) -> None:
         super().__init__(shelf_id, buffer)
         self._camera_id = camera_id
+        if not math.isfinite(fps) or fps <= 0:
+            raise ValueError("Camera FPS must be positive")
+        self._fps = fps
         self._stop_event = threading.Event()
         self._thread: threading.Thread | None = None
         self._camera: Any = None
@@ -259,7 +263,7 @@ class Picamera2FrameSource(FrameSource):
         camera = Picamera2(self._camera_id)
         self._camera = camera
         try:
-            camera.configure(camera.create_video_configuration(main={"format": "RGB888"}))
+            camera.configure(camera.create_video_configuration(main={"format": "RGB888"}, controls={"FrameRate": self._fps}))
             camera.start()
             self._camera_started = True
             self._stop_event.clear()
@@ -270,8 +274,8 @@ class Picamera2FrameSource(FrameSource):
             )
             self._thread.start()
             logger.info("CAMERA_CONFIG shelf=%s type=picamera2 camera_id=%s model=%s "
-                        "format=RGB888 native_order=BGR published_order=RGB",
-                        self.shelf_id, self._camera_id, info.get("Model", "unknown"))
+                        "format=RGB888 native_order=BGR published_order=RGB requested_fps=%g",
+                        self.shelf_id, self._camera_id, info.get("Model", "unknown"), self._fps)
         except Exception:
             try:
                 self.stop()

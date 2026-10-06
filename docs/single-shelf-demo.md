@@ -1,5 +1,7 @@
 # Single-shelf hardware demo
 
+This is an **optional compatibility mode**, not the default installed layout.
+For the current two-shelf setup see [Pi two-shelf setup](pi-two-shelf-setup.md).
 Use `ACTIVE_SHELVES=shelf_1`. Shelf 1 contains only `milo_180ml: 2` and
 `pepsi_can_330ml: 2`. Shelf 2 is inactive: no camera jobs, stability waits or fake
 load-cell readings. Enabling both shelves still requires physically provisioning
@@ -18,10 +20,11 @@ For an explicitly refilled cabinet, run from `backend/`:
 ../.venv313/bin/python ../scripts/seed_demo.py --inventory-only CAB-DEMO-001
 ```
 
-This scopes changes to this cabinet, removes TH/Pocky/Nabati inventory and old
-slots, keeps their product/order/movement history, and refuses active sessions.
-`GET /api/v1/device/inventory` using this cabinet's device credentials returns
-exactly Milo x2 and Pepsi x2 after this refill. Do not refill/reset backend stock
+The current seed stocks **four installed products** across both shelves (Milo,
+Pepsi, Nabati and Pocky; TH Milk is no longer installed), keeps
+product/order/movement history, and refuses active sessions. The device inventory
+API returns the four installed SKUs after the explicit layout update; single-shelf baseline capture requests only shelf_1's
+Milo/Pepsi mapping and ignores inactive shelf_2. Do not refill/reset backend stock
 for every customer: checkout updates it and the next baseline uses current stock.
 
 ## Automatic startup without touching products

@@ -29,7 +29,7 @@ from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 ROOT = Path(__file__).resolve().parents[3]
 STOCK = {
     "shelf_1": {"milo_180ml": 2, "pepsi_can_330ml": 2},
-    "shelf_2": {"pocky_strawberry_38g": 1, "nabati_cheese_50g": 1, "th_true_milk_110ml": 2},
+    "shelf_2": {"pocky_strawberry_38g": 1, "nabati_cheese_50g": 1},
 }
 
 
@@ -173,7 +173,7 @@ def test_both_sources_capture_concurrently_select_public_camera_zero_and_stop(mo
         assert not pi_frame.image.flags.writeable
         np.testing.assert_array_equal(pi_frame.image[0, 0], [200, 20, 10])
         assert instances[0].camera_id == 0  # Public index, not the internal libcamera Num=3.
-        assert instances[0].configuration == {"main": {"format": "RGB888"}}
+        assert instances[0].configuration == {"main": {"format": "RGB888"}, "controls": {"FrameRate": 30}}
         cv2.VideoCapture.assert_called_once_with("/dev/video0", cv2.CAP_V4L2)
         assert "PICAMERA2_AVAILABLE shelf=shelf_2 camera_id=0 model=imx708_wide" in caplog.text
         assert "CAMERA_CONFIG shelf=shelf_1 type=usb source=/dev/video0" in caplog.text
@@ -214,11 +214,16 @@ def test_demo_default_and_json_have_exact_stock_mapping_and_derived_weight():
             assert set(shelves.expected_skus(shelf_id)) == set(quantities)
             assert all(shelves.shelf_for_sku(sku) == shelf_id for sku in quantities)
         assert shelves.shelves["shelf_1"].expected_initial_weight_g == 2 * 190 + 2 * 335 == 1050
-        assert shelves.shelves["shelf_2"].expected_initial_weight_g == 48 + 52 + 2 * 113 == 326
+        assert shelves.shelves["shelf_2"].expected_initial_weight_g == 48 + 52 == 100
+        assert shelves.shelf_for_sku("th_true_milk_110ml") is None
     example = json.loads((ROOT / "edge/pi_gateway/shelf_config.example.json").read_text())
     assert all("expected_initial_weight_g" not in shelf for shelf in example["shelves"].values())
     assert example["transition_roi"] and example["gate_roi"]
     assert all(shelf["roi"] and shelf["product_zones"] for shelf in example["shelves"].values())
+    assert {zone["sku_id"] for zone in example["shelves"]["shelf_2"]["product_zones"]} == set(STOCK["shelf_2"])
+    roi_example = json.loads((ROOT / "edge/pi_gateway/ai_roi.example.json").read_text())
+    for shelf, counts in STOCK.items():
+        assert {zone["sku_id"] for zone in roi_example["shelves"][shelf]["product_zones"]} == set(counts)
 
 
 @pytest.mark.parametrize("invalid_shelf", [None, "shelf_1", "shelf_2", "shelf_2_old_stock"])

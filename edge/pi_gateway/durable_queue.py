@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from contextlib import nullcontext
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -88,19 +89,26 @@ class DurableQueue:
         event_id: str | None = None,
         max_attempts: int | None = None,
         dedupe_by_idempotency: bool = True,
+        connection: sqlite3.Connection | None = None,
     ) -> QueueItem:
         resolved_correlation_id = correlation_id or f"corr-{uuid4().hex}"
         resolved_event_id = event_id or f"evt-{uuid4().hex}"
         resolved_idempotency_key = idempotency_key or resolved_correlation_id
 
-        if dedupe_by_idempotency:
-            existing = self.get_pending_by_idempotency_key(resolved_idempotency_key)
-            if existing is not None:
-                return existing
-
         now = utc_now()
-        sequence_no = self.next_sequence_no()
-        with self._connect() as conn:
+        with (nullcontext(connection) if connection is not None else self._connect()) as conn:
+            if connection is None:
+                conn.execute("BEGIN IMMEDIATE")
+            if dedupe_by_idempotency:
+                row = conn.execute(
+                    "SELECT * FROM outbox_queue WHERE event_id = ? OR idempotency_key = ? ORDER BY id LIMIT 1",
+                    (resolved_event_id, resolved_idempotency_key),
+                ).fetchone()
+                if row is not None:
+                    return self._row_to_item(row)
+            sequence_no = int(conn.execute(
+                "SELECT COALESCE(MAX(sequence_no), 0) + 1 FROM outbox_queue"
+            ).fetchone()[0])
             # Keep immutable audit rows, and never replace an in-flight request
             # or a product child. Coalescing is scoped to device/cabinet/session.
             if item_type in COALESCIBLE_TYPES:
@@ -139,8 +147,10 @@ class DurableQueue:
                     _format_dt(now),
                 ),
             )
-            conn.commit()
-            return self.get_by_id(int(cursor.lastrowid))
+            row = conn.execute("SELECT * FROM outbox_queue WHERE id = ?", (cursor.lastrowid,)).fetchone()
+            if connection is None:
+                conn.commit()
+            return self._row_to_item(row)
 
     def get_by_id(self, item_id: int) -> QueueItem:
         with self._connect() as conn:
@@ -148,6 +158,13 @@ class DurableQueue:
         if row is None:
             raise KeyError(f"Queue item not found: {item_id}")
         return self._row_to_item(row)
+
+    def commit_receipt(self, event_id: str) -> dict:
+        with self._connect() as conn:
+            if not conn.execute("SELECT 1 FROM sqlite_master WHERE name = 'delivery_commit_receipts'").fetchone():
+                return {}
+            row = conn.execute("SELECT committed_at_unix_ms FROM delivery_commit_receipts WHERE event_id = ?", (event_id,)).fetchone()
+        return {"X-Pi-Ledger-Committed-Ms": str(row[0])} if row else {}
 
     def get_pending_by_idempotency_key(self, idempotency_key: str) -> QueueItem | None:
         with self._connect() as conn:

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -33,9 +35,33 @@ LiveTempCartModel snapshot(int quantity, int version) =>
             ],
     });
 
+LiveTempCartModel datedSnapshot(
+  int quantity,
+  String version,
+  String timestamp,
+) => LiveTempCartModel.fromJson({
+  'session_id': 'session-live',
+  'snapshot_version': version,
+  'total_quantity': quantity,
+  'subtotal': quantity * 12000,
+  'updated_at': timestamp,
+  'items': quantity == 0
+      ? []
+      : [
+          {
+            'sku': 'milo_180ml',
+            'name': 'Milo hop 180ml',
+            'quantity': quantity,
+            'unit_price': 12000,
+            'unit_weight_grams': 190,
+          },
+        ],
+});
+
 class FakeSessionRepository extends SessionRepository {
   int reads = 0;
   LiveTempCartModel response = snapshot(0, 0);
+  Future<LiveTempCartModel>? pendingResponse;
   int lifecycleReads = 0;
   SessionLifecycleModel lifecycleResponse = SessionLifecycleModel(
     sessionId: 'session-live',
@@ -56,7 +82,7 @@ class FakeSessionRepository extends SessionRepository {
   @override
   Future<LiveTempCartModel> getLatestSessionTempCart(String sessionId) async {
     reads++;
-    return response;
+    return pendingResponse ?? response;
   }
 
   @override
@@ -102,6 +128,235 @@ class FakeRealtimeService extends SessionCartRealtimeService {
 }
 
 void main() {
+  testWidgets(
+    'Delayed REST response from a previous session cannot replace the live cart',
+    (tester) async {
+      final pending = Completer<LiveTempCartModel>();
+      final repo = FakeSessionRepository()..pendingResponse = pending.future;
+      final realtime = FakeRealtimeService();
+      final provider = SessionProvider(repo: repo, realtimeService: realtime);
+      try {
+        provider.watchTempCartForSession('session-live');
+        final oldRequest = provider.loadTempCartForSession('session-live');
+        provider.watchTempCartForSession('session-new');
+        realtime.handler!(
+          LiveTempCartModel(
+            sessionId: 'session-new',
+            snapshotVersion: 'event:current-pickup',
+            totalQuantity: 1,
+            subtotal: 12000,
+            updatedAt: DateTime.utc(2026, 10, 3, 11, 39),
+            items: [],
+          ),
+        );
+        pending.complete(
+          datedSnapshot(0, 'event:old-session', '2026-10-03T11:40:00Z'),
+        );
+        await oldRequest;
+        expect(provider.liveTempCart!.sessionId, 'session-new');
+        expect(provider.liveTempCart!.totalQuantity, 1);
+      } finally {
+        provider.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Authoritative pickup/return immediately render despite fallback timestamp precision',
+    (tester) async {
+      final repo = FakeSessionRepository();
+      repo.response = datedSnapshot(
+        0,
+        'baseline-fallback',
+        '2026-10-03T11:38:59.800Z',
+      );
+      final realtime = FakeRealtimeService();
+      final provider = SessionProvider(repo: repo, realtimeService: realtime);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [sessionProvider.overrideWith((ref) => provider)],
+          child: MaterialApp(
+            home: SessionActiveScreen(
+              session: OpenCabinetSessionModel(
+                sessionId: 'session-live',
+                cabinetId: 'cabinet-1',
+                openedAt: DateTime.now(),
+                status: 'shopping',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(provider.liveTempCart!.totalQuantity, 0);
+      realtime.handler!(
+        datedSnapshot(1, 'event:confirmed-pickup', '2026-10-03T11:38:59Z'),
+      );
+      await tester.pump();
+      expect(find.text('Milo hop 180ml'), findsOneWidget);
+      expect(provider.liveTempCart!.totalQuantity, 1);
+      // A delayed telemetry snapshot can carry a later receive-time, but must
+      // never erase an event-owned cart once commerce has become authoritative.
+      repo.response = datedSnapshot(
+        0,
+        'delayed-fallback',
+        '2026-10-03T11:39:00Z',
+      );
+      await provider.loadTempCartForSession('session-live');
+      await tester.pump();
+      expect(find.text('Milo hop 180ml'), findsOneWidget);
+      realtime.handler!(
+        datedSnapshot(0, 'event:confirmed-return', '2026-10-03T11:38:59Z'),
+      );
+      await tester.pump();
+      expect(find.text('Milo hop 180ml'), findsNothing);
+      expect(provider.liveTempCart!.totalQuantity, 0);
+      repo.response = datedSnapshot(
+        1,
+        'stale-stock-fallback',
+        '2026-10-03T11:39:01Z',
+      );
+      await provider.loadTempCartForSession('session-live');
+      expect(provider.liveTempCart!.totalQuantity, 0);
+      realtime.handler!(
+        datedSnapshot(1, 'event:older-pickup', '2026-10-03T11:38:58Z'),
+      );
+      expect(
+        provider.liveTempCart!.totalQuantity,
+        0,
+      ); // Old event replay still rejected.
+      realtime.handler!(
+        datedSnapshot(1, 'event:new-pickup', '2026-10-03T11:39:02Z'),
+      );
+      expect(provider.liveTempCart!.totalQuantity, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+  );
+
+  for (final timestamp in [
+    '2026-10-03T11:07:58',
+    '2026-10-03 11:07:58',
+    '2026-10-03T11:07:58Z',
+    '2026-10-03T11:07:58+00:00',
+    '2026-10-03T18:07:58+07:00',
+    '2026-10-03T18:07:58+0700',
+    '2026-10-03T18:07:58+07',
+  ]) {
+    test('Cart timestamp is UTC: $timestamp', () {
+      final value = datedSnapshot(1, 'event:pickup', timestamp);
+      expect(value.updatedAt.isUtc, isTrue);
+      expect(value.updatedAt, DateTime.utc(2026, 10, 3, 11, 7, 58));
+    });
+  }
+
+  test(
+    'Malformed cart timestamps fail visibly instead of getting a fake time',
+    () {
+      expect(
+        () => datedSnapshot(1, 'event:pickup', 'not-a-date'),
+        throwsFormatException,
+      );
+    },
+  );
+
+  testWidgets(
+    'Legacy UTC pickup and offset return apply immediately, even in the same second',
+    (tester) async {
+      final repo = FakeSessionRepository();
+      final realtime = FakeRealtimeService();
+      final provider = SessionProvider(repo: repo, realtimeService: realtime);
+      try {
+        provider.watchTempCartForSession('session-live');
+        realtime.handler!(
+          datedSnapshot(0, 'bootstrap', '2026-10-03T18:07:57+07:00'),
+        );
+        realtime.handler!(
+          datedSnapshot(1, 'event:pickup', '2026-10-03T11:07:58'),
+        );
+        expect(provider.liveTempCart!.totalQuantity, 1);
+        expect(provider.liveTempCart!.updatedAt.isUtc, isTrue);
+        realtime.handler!(
+          datedSnapshot(0, 'event:return', '2026-10-03T18:07:58+07:00'),
+        );
+        expect(provider.liveTempCart!.totalQuantity, 0);
+        expect(provider.liveTempCart!.snapshotVersion, 'event:return');
+        expect(repo.reads, 0); // Neither door close nor REST is involved.
+      } finally {
+        provider.dispose();
+      }
+    },
+  );
+
+  testWidgets(
+    'Older and equal-time fallback cannot overwrite authoritative event cart',
+    (tester) async {
+      final repo = FakeSessionRepository();
+      final realtime = FakeRealtimeService();
+      final provider = SessionProvider(repo: repo, realtimeService: realtime);
+      final originalDebugPrint = debugPrint;
+      final logs = <String>[];
+      debugPrint = (String? message, {int? wrapWidth}) {
+        if (message != null) logs.add(message);
+      };
+      try {
+        provider.watchTempCartForSession('session-live');
+        realtime.handler!(
+          datedSnapshot(1, 'event:pickup', '2026-10-03T11:07:58Z'),
+        );
+        repo.response = datedSnapshot(
+          0,
+          'fallback-old',
+          '2026-10-03T18:07:57+07:00',
+        );
+        await provider.loadTempCartForSession(
+          'session-live',
+        ); // An in-flight REST fallback.
+        expect(provider.liveTempCart!.totalQuantity, 1);
+        expect(
+          logs.any(
+            (line) => line.contains(
+              'WS_CART_IGNORED reason=non_authoritative_snapshot',
+            ),
+          ),
+          isTrue,
+        );
+        repo.response = datedSnapshot(
+          0,
+          'fallback-equal',
+          '2026-10-03T18:07:58+07:00',
+        );
+        await provider.loadTempCartForSession('session-live');
+        expect(provider.liveTempCart!.snapshotVersion, 'event:pickup');
+        expect(
+          logs.any(
+            (line) => line.contains('reason=non_authoritative_snapshot'),
+          ),
+          isTrue,
+        );
+        // UTC normalization also correctly compares directly constructed local values.
+        final returned = datedSnapshot(
+          0,
+          'event:return',
+          '2026-10-03T11:07:59Z',
+        );
+        realtime.handler!(
+          LiveTempCartModel(
+            sessionId: returned.sessionId,
+            snapshotVersion: returned.snapshotVersion,
+            totalQuantity: 0,
+            subtotal: 0,
+            updatedAt: returned.updatedAt.toLocal(),
+            items: [],
+          ),
+        );
+        expect(provider.liveTempCart!.totalQuantity, 0);
+      } finally {
+        debugPrint = originalDebugPrint;
+        provider.dispose();
+      }
+    },
+  );
+
   testWidgets('Applied WS snapshots log end-to-end latency without REST', (
     tester,
   ) async {
@@ -136,10 +391,20 @@ void main() {
       );
       expect(provider.liveTempCart!.totalQuantity, 1);
       expect(repo.reads, 0);
-      expect(logs.single, contains('LATENCY_TRACE event=milo-latency'));
-      expect(logs.single, contains('flutter_snapshot_applied_at_unix_ms='));
-      expect(logs.single, contains('websocket_ms='));
-      expect(logs.single, contains('total_ms='));
+      expect(
+        logs.any(
+          (line) =>
+              line.contains('WS_CART_APPLIED session=session-live quantity=1'),
+        ),
+        isTrue,
+      );
+      final trace = logs.singleWhere(
+        (line) => line.startsWith('LATENCY_TRACE'),
+      );
+      expect(trace, contains('LATENCY_TRACE event=milo-latency'));
+      expect(trace, contains('flutter_snapshot_applied_at_unix_ms='));
+      expect(trace, contains('websocket_ms='));
+      expect(trace, contains('total_ms='));
     } finally {
       debugPrint = originalDebugPrint;
       provider.dispose();

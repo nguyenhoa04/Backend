@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import json
 import logging
+import math
 import queue
 import statistics
 import threading
 import time
 from collections import Counter, defaultdict
 from concurrent.futures import Future
-from dataclasses import dataclass
+from dataclasses import dataclass, field, replace
 from pathlib import Path
+from time import time as unix_time
 from typing import Any, Callable, Protocol
 
 from camera_pipeline import ShelfCameraManager
@@ -159,6 +162,9 @@ class InferenceJob:
     purpose: str
     frame_count: int
     requested_at_monotonic: float
+    onset_id: str | None = None
+    requested_at_unix_ms: float = field(default_factory=lambda: unix_time() * 1000)
+    after_frame_sequence: int | None = None
 
 
 class InferenceWorker:
@@ -172,13 +178,15 @@ class InferenceWorker:
         shelves: ShelfConfiguration,
         engine_factory: Callable[[], InferenceEngine],
         frame_timeout_seconds: float = 1.0,
+        min_vision_confidence: float = 0.75,
     ) -> None:
         self._cameras = cameras
         self._catalog = catalog
         self._shelves = shelves
         self._engine_factory = engine_factory
         self._frame_timeout_seconds = frame_timeout_seconds
-        self._jobs: queue.Queue[tuple[InferenceJob | None, Future[ShelfInventory] | None]] = queue.Queue()
+        self._min_vision_confidence = min_vision_confidence
+        self._jobs: queue.Queue[tuple[InferenceJob | None, Future[ShelfInventory] | None]] = queue.Queue(maxsize=128)
         self._thread: threading.Thread | None = None
         self._stop_event = threading.Event()
         self._ready = threading.Event()
@@ -204,11 +212,15 @@ class InferenceWorker:
 
     def stop(self) -> None:
         self._stop_event.set()
-        self._jobs.put((None, None))
+        try:
+            self._jobs.put_nowait((None, None))
+        except queue.Full:
+            pass  # The running job observes stop before dequeuing more work.
         if self._thread:
             self._thread.join(timeout=5.0)
 
-    def submit(self, shelf_id: str, *, purpose: str, frame_count: int) -> Future[ShelfInventory]:
+    def submit(self, shelf_id: str, *, purpose: str, frame_count: int,
+               onset_id: str | None = None) -> Future[ShelfInventory]:
         future: Future[ShelfInventory] = Future()
         if shelf_id not in self._cameras.shelf_ids:
             future.set_exception(KeyError(f"No camera configured for {shelf_id}"))
@@ -218,8 +230,16 @@ class InferenceWorker:
             purpose=purpose,
             frame_count=max(1, frame_count),
             requested_at_monotonic=time.monotonic(),
+            onset_id=onset_id,
+            after_frame_sequence=self._cameras.latest_sequence(shelf_id),
         )
-        self._jobs.put((job, future))
+        try:
+            self._jobs.put_nowait((job, future))
+        except queue.Full:
+            future.set_exception(RuntimeError("AI queue capacity exceeded"))
+            return future
+        logger.info("LATENCY_STAGE onset=%s stage=ai_job_submitted at_ms=%.3f monotonic_ms=%.3f",
+                    onset_id, job.requested_at_unix_ms, job.requested_at_monotonic * 1000)
         return future
 
     def _run(self) -> None:
@@ -254,18 +274,41 @@ class InferenceWorker:
 
     def _execute(self, job: InferenceJob) -> ShelfInventory:
         timing = _JobTiming()
-        queue_wait = max(0.0, time.monotonic() - job.requested_at_monotonic)
+        queue_started = time.monotonic()
+        queue_wait = max(0.0, queue_started - job.requested_at_monotonic)
+        logger.info("LATENCY_STAGE onset=%s stage=ai_queue_started at_ms=%.3f monotonic_ms=%.3f",
+                    job.onset_id, job.requested_at_unix_ms + queue_wait * 1000, queue_started * 1000)
         try:
-            return self._collect_inventory(job, timing)
+            inventory = self._collect_inventory(job, timing)
+            # One monotonic-to-Unix anchor; wall-clock steps cannot alter local
+            # durations. captured_at is the end of the model/vote operation.
+            offset = job.requested_at_unix_ms - job.requested_at_monotonic * 1000
+            trace = {
+                "ai_job_submitted_at_unix_ms": job.requested_at_unix_ms,
+                "ai_queue_started_at_unix_ms": offset + queue_started * 1000,
+                "ai_completed_at_unix_ms": offset + inventory.captured_at_monotonic * 1000,
+                "ai_job_submitted_at_monotonic_ms": job.requested_at_monotonic * 1000,
+                "ai_queue_started_at_monotonic_ms": queue_started * 1000,
+                "ai_completed_at_monotonic_ms": inventory.captured_at_monotonic * 1000,
+                "queue_wait_ms": queue_wait * 1000,
+                "capture_wait_ms": timing.capture_wait_seconds * 1000,
+                "preprocess_ms": timing.preprocess_seconds * 1000,
+                "inference_ms": timing.inference_seconds * 1000,
+            }
+            if inventory.frame_captured_at_monotonic is not None:
+                trace["first_frame_at_unix_ms"] = offset + inventory.frame_captured_at_monotonic * 1000
+                trace["first_frame_at_monotonic_ms"] = inventory.frame_captured_at_monotonic * 1000
+            logger.info("LATENCY_AI onset=%s trace=%s", job.onset_id, json.dumps(trace, sort_keys=True))
+            return replace(inventory, onset_id=job.onset_id, latency_trace=trace)
         finally:
             logger.info(
                 "INFERENCE_TIMING shelf=%s purpose=%s capture_wait_ms=%.2f "
                 "preprocess_ms=%.2f inference_ms=%.2f total_ms=%.2f frames=%s "
-                "queue_wait_ms=%.2f requested_frames=%s",
+                "queue_wait_ms=%.2f requested_frames=%s onset=%s",
                 job.shelf_id, job.purpose, timing.capture_wait_seconds * 1000,
                 timing.preprocess_seconds * 1000, timing.inference_seconds * 1000,
                 (time.monotonic() - job.requested_at_monotonic) * 1000,
-                timing.frames, queue_wait * 1000, job.frame_count,
+                timing.frames, queue_wait * 1000, job.frame_count, job.onset_id,
             )
 
     def _collect_inventory(self, job: InferenceJob, timing: _JobTiming) -> ShelfInventory:
@@ -274,10 +317,14 @@ class InferenceWorker:
         confidences: dict[str, list[float]] = defaultdict(list)
         sequences: list[int] = []
         unknown_labels: set[str] = set()
-        last_sequence = self._cameras.latest_sequence(job.shelf_id)
+        # A frame captured while another shelf's model job was running is
+        # already fresh for this request. Avoid waiting another camera period.
+        last_sequence = job.after_frame_sequence if job.after_frame_sequence is not None else self._cameras.latest_sequence(job.shelf_id)
         frame_captured_at = None
         required_frames = job.frame_count
-        while len(frame_counts) < required_frames:
+        capture_attempts = 0
+        while len(frame_counts) < required_frames and capture_attempts < job.frame_count + 3:
+            capture_attempts += 1
             started = time.perf_counter()
             try:
                 frame = self._cameras.latest_after(
@@ -290,7 +337,13 @@ class InferenceWorker:
             if frame is None:
                 break
             last_sequence = frame.frame_seq
-            frame_captured_at = frame.capture_timestamp_monotonic
+            if frame.capture_timestamp_monotonic < job.requested_at_monotonic:
+                continue
+            if frame_captured_at is None:
+                frame_captured_at = frame.capture_timestamp_monotonic
+                logger.info("LATENCY_STAGE onset=%s stage=first_frame at_ms=%.3f monotonic_ms=%.3f",
+                            job.onset_id, job.requested_at_unix_ms + (frame_captured_at - job.requested_at_monotonic) * 1000,
+                            frame_captured_at * 1000)
             sequences.append(frame.frame_seq)
             started = time.perf_counter()
             try:
@@ -315,6 +368,16 @@ class InferenceWorker:
                 counts[product.sku] += 1
                 confidences[product.sku].append(detection.confidence)
             frame_counts.append(counts)
+
+            if (job.purpose in {"interaction", "interaction_retry"} and job.frame_count > 2
+                    and len(frame_counts) == 2 and frame_counts[0] == frame_counts[1]
+                    and bool(counts)
+                    and not unknown_labels
+                    and set(counts) <= set(self._shelves.expected_skus(job.shelf_id))
+                    and all(math.isfinite(value) and value >= self._min_vision_confidence
+                            for values in confidences.values() for value in values)):
+                required_frames = 2
+                logger.info("INTERACTION_VOTE_EARLY_EXIT onset=%s shelf=%s frames=2", job.onset_id, job.shelf_id)
 
             # A two-frame adaptive retry has no majority if an unrelated SKU
             # flickers. Take ONE fresh tie-breaker on the same persistent worker,

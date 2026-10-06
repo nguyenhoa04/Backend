@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import time
+import json
 from collections import defaultdict
 from uuid import UUID
 
@@ -62,10 +63,17 @@ class SessionCartRealtimeService:
             "data": snapshot.model_dump(mode="json"),
         }
         if trace:
-            trace = {**trace, "websocket_broadcast_at_unix_ms": time.time() * 1000}
+            trace = {**trace, "websocket_broadcast_at_unix_ms": time.time() * 1000,
+                     "websocket_broadcast_at_monotonic_ms": time.monotonic() * 1000,
+                     "cart_version": snapshot.cart_version}
             event["trace"] = trace
+            logger.info("LATENCY_RECORD %s", json.dumps(trace, sort_keys=True))
         started = time.perf_counter()
-        await self._broadcast_event(snapshot.session_id, event)
+        subscribers = await self._broadcast_event(snapshot.session_id, event)
+        logger.info(
+            "WS_CART_BROADCAST session=%s quantity=%s updated_at=%s subscribers=%s",
+            snapshot.session_id, snapshot.total_quantity, snapshot.updated_at.isoformat(), subscribers,
+        )
         if trace:
             logger.info(
                 "LATENCY_TRACE event=%s fusion_to_backend_ms=%s backend_ms=%s websocket_ms=%.3f total_ms=%s",
@@ -85,7 +93,7 @@ class SessionCartRealtimeService:
             "data": snapshot.model_dump(mode="json"),
         }, lifecycle_only=True)
 
-    async def _broadcast_event(self, session_id: UUID, event: dict, *, lifecycle_only: bool = False) -> None:
+    async def _broadcast_event(self, session_id: UUID, event: dict, *, lifecycle_only: bool = False) -> int:
         async with self._lock:
             registry = self._lifecycle_connections if lifecycle_only else self._connections
             subscribers = tuple(registry.get(session_id, ()))
@@ -99,6 +107,7 @@ class SessionCartRealtimeService:
 
         for websocket in disconnected:
             await self.unsubscribe(session_id, websocket)
+        return len(subscribers)
 
 
 session_cart_realtime = SessionCartRealtimeService()

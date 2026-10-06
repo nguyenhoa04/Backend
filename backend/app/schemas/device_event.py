@@ -26,6 +26,7 @@ class DeviceEventResponse(ORMBaseSchema):
     device_code: str
     event_type: DeviceEventType
     correlation_id: str | None
+    event_id: str | None = None
     payload_json: dict[str, Any] | None
     created_at: datetime
     updated_at: datetime

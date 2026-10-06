@@ -8,7 +8,7 @@ photo diagnostic without EIM startup, see [camera color contract](camera-color-c
 | Shelf | Camera | Selection | Refill/reference quantities |
 | --- | --- | --- | --- |
 | shelf_1 | Logitech C270, OpenCV/V4L2 | `/dev/video0`, 320x240, 30 FPS, buffer 1 | Milo 2, Pepsi 2 |
-| shelf_2 | Raspberry Pi Camera v3 Wide, IMX708 Wide | Picamera2 public `camera_id=0` | Pocky 1, Nabati 1, TH milk 2 |
+| shelf_2 | Raspberry Pi Camera v3 Wide, IMX708 Wide | Picamera2 public `camera_id=0` | Pocky 1, Nabati 1 (no TH milk) |
 
 `/dev/video1` is not the configured C270 image source. The CSI camera's
 `/dev/video2` and `/dev/video3` nodes must not be treated as USB cameras.
@@ -134,7 +134,7 @@ Either shelf can still be configured with either camera type. Explicit
 
 ## Backend refill: backend host, between sessions only
 
-The seed script now stocks all five products with the quantities in the table and
+The seed script stocks four installed products with the quantities in the table and
 correct shelf/slot/sensor-channel mappings. It already refuses nonterminal
 sessions before changing inventory. The repository update does **not** run it:
 
@@ -185,7 +185,7 @@ After a matched physical/backend refill, expect a baseline match for each shelf:
 BASELINE_AUTO_TRIGGERED session=... shelf=shelf_1
 BASELINE_AUTO_TRIGGERED session=... shelf=shelf_2
 BASELINE_INVENTORY_MATCH session=... shelf=shelf_1 detected={'milo_180ml': 2, 'pepsi_can_330ml': 2} ...
-BASELINE_INVENTORY_MATCH session=... shelf=shelf_2 detected={'nabati_cheese_50g': 1, 'pocky_strawberry_38g': 1, 'th_true_milk_110ml': 2} ...
+BASELINE_INVENTORY_MATCH session=... shelf=shelf_2 detected={'nabati_cheese_50g': 1, 'pocky_strawberry_38g': 1} ...
 UART -> ESP32 | UNLOCK
 ```
 
@@ -233,7 +233,7 @@ Validation on the development host:
 
 - `.venv313/bin/python -m pytest -q`: **507 passed**, including 23 new camera,
   bootstrap and two-shelf baseline cases. Backend stock/slot/idempotent-refill and
-  active-session refusal tests cover all five products.
+  active-session refusal tests cover the installed four-SKU layout and retained five-label catalog.
 - `git diff --check`: clean.
 - `bash -n scripts/run_pi_gateway.sh`: passed.
 - Real Pi apt/venv migration, IMX708 capture, C270 driver mode and physical baseline

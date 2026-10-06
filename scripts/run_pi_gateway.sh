@@ -9,7 +9,7 @@ if [[ -x "${ROOT_DIR}/.venv/bin/python" ]]; then
 elif [[ -x "${ROOT_DIR}/.venv313/bin/python" ]]; then
   VENV_DIR="${ROOT_DIR}/.venv313"
 else
-  echo "Python virtualenv not found. Create ${ROOT_DIR}/.venv or ${ROOT_DIR}/.venv313 first."
+  echo "Python virtualenv not found. On Raspberry Pi OS run: /usr/bin/python3 ${ROOT_DIR}/scripts/setup_pi_gateway.py"
   exit 1
 fi
 

@@ -64,6 +64,7 @@ def test_backend_inventory_reads_active_skus_and_validates_stock(tmp_path, items
     def handler(request):
         assert request.url.path == "/api/v1/device/inventory"
         assert request.url.params.get_list("sku") == ["th_true_milk_110ml"]
+        assert request.url.params.get("include_weight_calibration") == "true"
         assert request.headers["X-Device-Key"] == "cabinet-secret"
         return httpx.Response(200, json={"cabinet_id": "cabinet-1", "items": items})
     settings = SimpleNamespace(
@@ -74,6 +75,21 @@ def test_backend_inventory_reads_active_skus_and_validates_stock(tmp_path, items
         backend = BackendClient(settings, client=http, queue=DurableQueue(tmp_path / "queue.db"))
         result = backend.request_shelf_inventory({"shelf_1": ("th_true_milk_110ml",)}).result(timeout=2)
         assert result == expected
+
+
+def test_backend_inventory_carries_weight_metadata_without_changing_count_mapping(tmp_path):
+    calibration = {"unit_weight_grams": 64, "weight_tolerance_grams": 7,
+                   "weight_mean_grams": 64, "weight_sample_count": 20}
+    def handler(request):
+        return httpx.Response(200, json={"items": [{"sku": "nabati_cheese_50g", "quantity": 1,
+                                                   "weight_calibration": calibration}]})
+    settings = SimpleNamespace(cabinet_id="cabinet-1", device_code="PI-1", device_key="key",
+                               cabinet_code="CAB-1", http_retry_count=0, http_retry_delay_seconds=0)
+    with httpx.Client(base_url="http://backend.test/api/v1", transport=httpx.MockTransport(handler)) as http:
+        backend = BackendClient(settings, client=http, queue=DurableQueue(tmp_path / "queue.db"))
+        result = backend.request_shelf_inventory({"shelf_2": ("nabati_cheese_50g",)}).result(timeout=2)
+    assert result == {"shelf_2": {"nabati_cheese_50g": 1}}
+    assert result.weight_calibration == {"nabati_cheese_50g": calibration}
 
 
 def test_backend_stock_request_does_not_block_gateway_thread(tmp_path):

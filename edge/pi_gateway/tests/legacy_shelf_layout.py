@@ -4,7 +4,18 @@ These tests deliberately exercise snacks on shelf 1 / drinks on shelf 2;
 the installed single-shelf demo must not determine their fixture placement.
 """
 from product_catalog import PRODUCT_CATALOG, load_default_catalog
-from shelf_config import ShelfConfiguration, ShelfDefinition
+from shelf_config import ShelfConfiguration, ShelfDefinition, load_default_shelf_configuration, expected_initial_weight
+from dataclasses import replace
+
+
+def previous_demo_shelf_configuration():
+    """Explicit former snack/TH layout for historic recovery regressions."""
+    shelves = load_default_shelf_configuration()
+    quantities = {"nabati_cheese_50g": 1, "pocky_strawberry_38g": 1, "th_true_milk_110ml": 2}
+    return replace(shelves, shelves={**shelves.shelves, "shelf_2": replace(
+        shelves.shelves["shelf_2"], expected_skus=tuple(quantities),
+        initial_quantities=quantities, expected_initial_weight_g=expected_initial_weight(quantities),
+    )})
 
 
 def legacy_shelf_configuration():

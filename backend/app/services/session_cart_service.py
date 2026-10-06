@@ -15,6 +15,7 @@ from app.schemas.temp_cart_telemetry import (
     TempCartTelemetryItem,
     TempCartTelemetryRequest,
     TempCartTelemetryResponse,
+    cart_timestamp_utc,
 )
 
 
@@ -46,10 +47,15 @@ class SessionCartService:
             self.db.add(cart)
             self.db.flush()
         else:
+            if (cart.total_quantity == payload.total_quantity and
+                    {item.sku_snapshot: (item.quantity, int(item.unit_price), item.unit_weight_grams) for item in cart.items} ==
+                    {item.sku: (item.quantity, item.unit_price, item.unit_weight_grams) for item in payload.items if item.quantity}):
+                return cart
             cart.items.clear()
             self.db.flush()
 
         cart.snapshot_version = payload.snapshot_version
+        cart.cart_version += 1
         cart.source = source
         cart.status = "open"
         cart.total_quantity = sum(item.quantity for item in payload.items)
@@ -80,9 +86,10 @@ class SessionCartService:
         return TempCartTelemetryResponse(
             session_id=cart.session_id,
             snapshot_version=cart.snapshot_version,
+            cart_version=cart.cart_version,
             total_quantity=cart.total_quantity,
             subtotal=int(cart.subtotal),
-            updated_at=cart.updated_at,
+            updated_at=cart_timestamp_utc(cart.updated_at),
             items=[
                 TempCartTelemetryItem(
                     product_id=item.product_id,
@@ -108,6 +115,7 @@ class SessionCartService:
         session_id: UUID,
         cabinet_id: UUID,
         payload: dict,
+        increment_version: bool = True,
     ) -> SessionCart:
         action, product, event_id, quantity = self.validate_product_event(cabinet_id=cabinet_id, payload=payload)
         sku = product.sku
@@ -148,6 +156,8 @@ class SessionCartService:
             raise BusinessValidationError("Return quantity exceeds the current cart quantity.")
 
         cart.snapshot_version = f"event:{event_id}"
+        if increment_version:
+            cart.cart_version += 1
         cart.source = "pi_event"
         cart.total_quantity = sum(item.quantity for item in cart.items)
         cart.subtotal = sum(

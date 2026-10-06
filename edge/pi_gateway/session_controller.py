@@ -263,15 +263,30 @@ class SessionController:
         logger.info("Session started (static QR) | session_id=%s", session.session_id)
 
     def poll_once(self) -> None:
+        loop_started = time.perf_counter()
+        uart_read_seconds = 0.0
+        uart_lines = 0
         if not self._settings.background_sync_enabled:
             self._backend.sync_pending_queue()
-        raw_line = self._bridge.read_line()
-        if raw_line:
-            message = parse_uart_line(raw_line)
-            if message:
-                self._handle_uart_message(message)
+        available_reader = getattr(self._bridge, "read_available_line", None)
+        reader = available_reader or self._bridge.read_line
+        # Only the buffered, nonwaiting reader is drained. Legacy adapters
+        # retain their one-read protocol. Bound work so UART floods cannot
+        # starve fusion, weight timers, checkout, or wake-driven HTTP delivery.
+        for _ in range(64 if available_reader is not None else 1):
+            read_started = time.perf_counter()
+            raw_line = reader()
+            uart_read_seconds += time.perf_counter() - read_started
+            if raw_line is None:
+                break
+            if raw_line:
+                uart_lines += 1
+                message = parse_uart_line(raw_line)
+                if message:
+                    self._handle_uart_message(message)
 
         self._resample_quiet_weight()
+        self._expire_weight_onsets(time.monotonic())
         self._advance_vision_workflow()
         self._drain_vision_candidates()
         if self._edge_event_processor is not None and not (
@@ -289,6 +304,11 @@ class SessionController:
             session=self.session,
             cart=self._cart,
         )
+        now = time.monotonic()
+        if now - getattr(self, "_last_gateway_timing_log_at", float("-inf")) >= 5:
+            self._last_gateway_timing_log_at = now
+            logger.info("GATEWAY_TIMING total_ms=%.3f uart_read_ms=%.3f uart_lines=%d",
+                        (time.perf_counter() - loop_started) * 1000, uart_read_seconds * 1000, uart_lines)
 
     def force_finalize(self) -> None:
         current = self.session
@@ -409,20 +429,37 @@ class SessionController:
                     timestamp_monotonic=timestamp_monotonic or time.monotonic(),
             )
             shelf_vision = getattr(self, "_shelf_vision", None)
-            if shelf_vision is not None and self.session is not None:
+            self._expire_weight_onsets(reading.timestamp_monotonic)
+            onset = self._weight_event_detector.observe_onset(reading)
+            if shelf_vision is not None and self.session is not None and onset is not None:
                 detector = self._weight_event_detector
                 shelf_vision.observe_weight_change(
                     reading, reference_weight_g=detector.reference_weight(shelf_id),
                     minimum_delta_g=detector.config.minimum_delta_g,
                     maximum_delta_g=detector.config.maximum_delta_g,
                     spread_g=detector.config.stable_max_spread_g,
+                    onset=onset,
                 )
             event = self._weight_event_detector.process(reading)
+            if (event is None and onset is not None and shelf_vision is not None
+                    and self._weight_event_detector.active_onset(shelf_id) is None):
+                shelf_vision.discard_onset(onset.onset_id)
             if shelf_id == primary_shelf:
                 self._hardware.stable_weight_g = self._weight_event_detector.stable_weight(shelf_id)
                 self._hardware.is_weight_stable = self._weight_event_detector.is_stable(shelf_id)
             if event is not None:
                 shelf_vision = getattr(self, "_shelf_vision", None)
+                if shelf_vision is not None and (
+                    shelf_vision.state is None or not shelf_vision.state.baseline_valid
+                ):
+                    # Continue real sampling/stability during baseline, but
+                    # there is no shopping inventory reference to fuse yet.
+                    # Never enqueue a weight that cannot have an interaction
+                    # job and will merely expire into a fake unresolved cart.
+                    logger.info("WEIGHT_EVENT_IGNORED_BEFORE_BASELINE event=%s shelf=%s delta_g=%.2f phase=%s",
+                                event.event_id, event.shelf_id, event.delta_weight_g,
+                                shelf_vision.state.status if shelf_vision.state is not None else "idle")
+                    return
                 if shelf_vision is not None and self.session is not None:
                     shelf_vision.submit_weight_event(event)
                 committed = self._edge_event_processor.handle_weight(event)
@@ -763,6 +800,8 @@ class SessionController:
         state = self._shelf_vision.state
         if detector is None or state is None:
             return False
+        if getattr(detector, "has_active_onsets", False):
+            return False  # A stable window alone is not yet WeightSettled.
         return all(
             detector.is_stable(shelf_id)
             for shelf_id in self._shelf_vision_shelf_ids()
@@ -917,6 +956,19 @@ class SessionController:
         for candidate in self._vision_candidate_store.drain():
             if self._edge_event_processor.handle_vision(candidate):
                 self._push_cart_after_fusion()
+
+    def _expire_weight_onsets(self, now: float) -> None:
+        detector = getattr(self, "_weight_event_detector", None)
+        processor = getattr(self, "_edge_event_processor", None)
+        if detector is None or processor is None:
+            return
+        for onset in detector.expire_onsets(now):
+            vision = getattr(self, "_shelf_vision", None)
+            if vision is not None:
+                vision.discard_onset(onset.onset_id)
+            if self.session is not None and (vision is None or (vision.state and vision.state.baseline_valid)):
+                if processor.handle_weight_timeout(onset):
+                    self._push_cart_after_fusion()
 
     def _push_cart_after_fusion(self) -> None:
         self._hardware.mark_event("fusion_event_committed")

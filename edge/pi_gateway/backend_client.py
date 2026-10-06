@@ -18,6 +18,14 @@ from models import FusionResult, HardwareStatus, SessionContext
 logger = logging.getLogger(__name__)
 
 
+class BackendInventorySnapshot(dict):
+    """Keep the existing shelf/count mapping while carrying optional metadata."""
+
+    def __init__(self, counts: dict, weight_calibration: dict) -> None:
+        super().__init__(counts)
+        self.weight_calibration = weight_calibration
+
+
 class BackendClient:
     def __init__(
         self,
@@ -30,6 +38,7 @@ class BackendClient:
         self._client = client or httpx.Client(
             base_url=f"{settings.backend_base_url.rstrip('/')}/api/v1",
             timeout=settings.http_timeout_seconds,
+            limits=httpx.Limits(max_connections=4, max_keepalive_connections=4, keepalive_expiry=60.0),
         )
         self._owns_client = client is None
         self._queue = queue or DurableQueue(settings.queue_db_path)
@@ -118,11 +127,13 @@ class BackendClient:
 
     def get_shelf_inventory(self, shelf_skus: dict[str, tuple[str, ...]]) -> dict | None:
         requested_skus = {sku for skus in shelf_skus.values() for sku in skus}
-        query = urlencode([("sku", sku) for sku in sorted(requested_skus)])
+        query = urlencode([("sku", sku) for sku in sorted(requested_skus)]
+                          + [("include_weight_calibration", "true")])
         data = self._request("GET", f"/device/inventory?{query}")
         if not data or not isinstance(data.get("items"), list):
             return None
         quantities = {}
+        calibration = {}
         for item in data["items"]:
             if not isinstance(item, dict):
                 return None
@@ -133,11 +144,14 @@ class BackendClient:
             ):
                 return None
             quantities[sku] = quantity
+            if sku in requested_skus and item.get("weight_calibration") is not None:
+                calibration[sku] = item["weight_calibration"]
         # A missing SKU is an unknown inventory, never an inferred zero stock.
         if not requested_skus.issubset(quantities):
             logger.warning("Backend inventory missing configured SKUs: %s", sorted(requested_skus - quantities.keys()))
             return None
-        return {shelf: {sku: quantities[sku] for sku in skus} for shelf, skus in shelf_skus.items()}
+        return BackendInventorySnapshot(
+            {shelf: {sku: quantities[sku] for sku in skus} for shelf, skus in shelf_skus.items()}, calibration)
 
     def resolve_cabinet_id(self) -> str | None:
         if self._resolved_cabinet_id:
@@ -197,6 +211,36 @@ class BackendClient:
             idempotency_key=f"product-event:{result.event_id}",
             event_id=result.event_id,
         )
+
+    def persist_product_outbox(self, connection, session_id: str, result: FusionResult) -> None:
+        """Called inside the ledger transaction, only for a shared SQLite file."""
+        if result.status.value != "CONFIRMED":
+            raise ValueError("Only CONFIRMED events may enter the commerce outbox")
+        if self._resolved_cabinet_id is None:
+            raise RuntimeError("Resolve cabinet before committing product events")
+        body = result.to_dict()
+        evidence = dict(body.get("evidence") or {})
+        trace = dict(evidence.get("latency_trace") or {})
+        trace["outbox_queued_at_unix_ms"] = time.time() * 1000
+        trace["outbox_queued_at_monotonic_ms"] = time.monotonic() * 1000
+        evidence["latency_trace"] = trace
+        body["evidence"] = evidence
+        key = f"product-event:{result.event_id}"
+        self._queue.enqueue(
+            connection=connection, item_type="device_event:product_interaction", endpoint="/device-events",
+            event_id=result.event_id, correlation_id=result.event_id, idempotency_key=key,
+            session_id=session_id, device_id=self._settings.device_code, cabinet_id=self._resolved_cabinet_id,
+            headers={"Idempotency-Key": key, "X-Correlation-ID": result.event_id},
+            payload={"cabinet_id": self._resolved_cabinet_id, "session_id": session_id,
+                     "device_type": "raspberry_pi", "device_code": self._settings.device_code,
+                     "event_type": "product_interaction", "correlation_id": result.event_id,
+                     "payload_json": self._with_queue_metadata(body, correlation_id=result.event_id)},
+            max_attempts=self._settings.queue_max_attempts,
+        )
+
+    def wake_outbox(self) -> None:
+        if self._wake_sync is not None:
+            self._wake_sync()
 
     def send_hardware_status(self, status: HardwareStatus) -> bool:
         payload = status.to_hardware_status_payload()
@@ -315,10 +359,11 @@ class BackendClient:
             evidence = dict(body.get("evidence") or {})
             trace = dict(evidence.get("latency_trace") or {})
             trace["outbox_queued_at_unix_ms"] = time.time() * 1000
+            trace["outbox_queued_at_monotonic_ms"] = time.monotonic() * 1000
             evidence["latency_trace"] = trace
             body["evidence"] = evidence
             payload = {**payload, "payload_json": body}
-            logger.info("LATENCY_STAGE event=%s stage=outbox_queued at_ms=%.3f", event_id, trace["outbox_queued_at_unix_ms"])
+            logger.info("LATENCY_STAGE onset=%s event=%s stage=outbox_queued at_ms=%.3f monotonic_ms=%.3f", body.get("onset_id"), event_id, trace["outbox_queued_at_unix_ms"], trace["outbox_queued_at_monotonic_ms"])
 
         item = existing if existing and existing.status == "pending" else self._queue.enqueue(
             item_type=item_type,
@@ -362,10 +407,12 @@ class BackendClient:
             return False
         request_headers = self._device_headers()
         request_headers.update(item.headers)
+        request_headers.update(self._queue.commit_receipt(item.event_id))
         request_headers["X-Pi-HTTP-Send-Started-Ms"] = str(time.time() * 1000)
         request_headers["X-Pi-Outbox-Queued-Ms"] = str(item.created_at.timestamp() * 1000)
-        logger.info("LATENCY_STAGE event=%s stage=http_send_start at_ms=%s priority=P%d",
-                    item.event_id, request_headers["X-Pi-HTTP-Send-Started-Ms"], item.priority)
+        logger.info("LATENCY_STAGE onset=%s event=%s stage=http_send_started at_ms=%s monotonic_ms=%.3f priority=P%d attempt=%d",
+                    (item.payload.get("payload_json") or {}).get("onset_id"), item.event_id,
+                    request_headers["X-Pi-HTTP-Send-Started-Ms"], time.monotonic() * 1000, item.priority, item.attempt_count + 1)
         try:
             response = self._client.request(
                 method=item.method,

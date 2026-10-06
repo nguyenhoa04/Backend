@@ -1,0 +1,55 @@
+{
+  "environment": "host synthetic camera; no .eim, UART, HTTP, or Flutter",
+  "queue_delay_ms": 110,
+  "samples_per_mode": 30,
+  "fps": {
+    "10.0": {
+      "before": {
+        "count": 30,
+        "p50_ms": 84.829,
+        "p95_ms": 89.787,
+        "max_ms": 93.678,
+        "negative_excluded": 0
+      },
+      "after": {
+        "count": 30,
+        "p50_ms": 0.016,
+        "p95_ms": 0.034,
+        "max_ms": 0.043,
+        "negative_excluded": 0
+      }
+    },
+    "15.0": {
+      "before": {
+        "count": 30,
+        "p50_ms": 55.248,
+        "p95_ms": 59.114,
+        "max_ms": 60.437,
+        "negative_excluded": 0
+      },
+      "after": {
+        "count": 30,
+        "p50_ms": 0.024,
+        "p95_ms": 0.044,
+        "max_ms": 0.049,
+        "negative_excluded": 0
+      }
+    },
+    "30.0": {
+      "before": {
+        "count": 30,
+        "p50_ms": 30.299,
+        "p95_ms": 35.942,
+        "max_ms": 37.06,
+        "negative_excluded": 0
+      },
+      "after": {
+        "count": 30,
+        "p50_ms": 0.017,
+        "p95_ms": 0.042,
+        "max_ms": 0.103,
+        "negative_excluded": 0
+      }
+    }
+  }
+}

@@ -38,7 +38,8 @@ def build_camera_manager(settings) -> ShelfCameraManager:
         camera_type = getattr(settings, f"{shelf_id}_camera_type").strip().lower()
         if camera_type in {"picamera2", "pi", "csi"}:
             sources[shelf_id] = Picamera2FrameSource(
-                getattr(settings, f"{shelf_id}_camera_id"), shelf_id=shelf_id
+                getattr(settings, f"{shelf_id}_camera_id"), shelf_id=shelf_id,
+                **({"fps": getattr(settings, f"{shelf_id}_camera_fps")} if getattr(settings, f"{shelf_id}_camera_fps") != 30 else {}),
             )
         elif camera_type in {"usb", "opencv", "v4l2"}:
             sources[shelf_id] = UsbCameraFrameSource(
@@ -86,6 +87,8 @@ def main() -> None:
 
     if settings.sensor_fusion_enabled:
         ledger = EventLedger(settings.event_ledger_db_path)
+        shared_store = Path(settings.event_ledger_db_path).resolve() == Path(settings.queue_db_path).resolve()
+        logger.info("DURABLE_COMMIT_MODE mode=%s", "transactional_outbox" if shared_store else "ledger_then_queue_recovery")
         fusion = SensorFusionEngine(
             catalog=catalog,
             shelves=shelf_configuration,
@@ -104,7 +107,10 @@ def main() -> None:
                 session_id=session_id,
                 result=result,
             ),
+            atomic_outbox_writer=backend.persist_product_outbox if shared_store else None,
+            wake_outbox=backend.wake_outbox,
         )
+        edge_processor.recover_pending_delivery()
         weight_event_detector = WeightEventDetector(
             WeightEventDetectorConfig(
                 stable_window_size=settings.stable_window_size,
@@ -113,6 +119,7 @@ def main() -> None:
                 minimum_delta_g=settings.min_significant_delta_g,
                 maximum_delta_g=settings.max_delta_g,
                 cooldown_ms=int(settings.detection_cooldown_seconds * 1000),
+                onset_timeout_ms=settings.weight_onset_timeout_ms,
             )
         )
 
@@ -134,6 +141,7 @@ def main() -> None:
                 str(model_path), settings.ai_confidence_threshold
             ),
             frame_timeout_seconds=settings.vision_frame_timeout_seconds,
+            min_vision_confidence=settings.ai_confidence_threshold,
         )
         shelf_vision = ShelfVisionCoordinator(
             worker=inference_worker,
@@ -146,6 +154,10 @@ def main() -> None:
             fusion=fusion,
             retry_enabled=settings.vision_interaction_retry_enabled,
             retry_frames=settings.vision_interaction_retry_frames,
+            # Failed/occluded evidence gets a fresh capture after the hand can
+            # clear. Normal single-frame interactions are never delayed.
+            retry_delay_seconds=max(.5, min(1.0, settings.weight_settling_time_ms / 1000)),
+            weight_noise_tolerance_g=settings.stable_max_spread_g,
             cart_quantity_provider=lambda sku: edge_processor.cart.quantity_of(sku),
             inventory_provider=lambda: backend.request_shelf_inventory({
                 shelf: shelf_configuration.expected_skus(shelf)
@@ -155,6 +167,8 @@ def main() -> None:
         final_reconciler = FinalInventoryReconciler(
             catalog, shelf_configuration, max_bundle_items=settings.max_interaction_bundle_items,
             min_vision_confidence=settings.ai_confidence_threshold,
+            fusion_time_window_ms=settings.fusion_time_window_ms,
+            weight_noise_tolerance_g=settings.stable_max_spread_g,
         )
     backend_sync = BackendEventSync(backend)
     controller = SessionController(

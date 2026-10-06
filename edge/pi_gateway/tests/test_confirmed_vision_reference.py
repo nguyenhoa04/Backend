@@ -9,7 +9,7 @@ from event_ledger import EventLedger
 from models import FusionStatus, ShelfInventory, WeightEvent
 from product_catalog import load_default_catalog
 from sensor_fusion import SensorFusionConfig, SensorFusionEngine
-from shelf_config import load_default_shelf_configuration
+from edge.pi_gateway.tests.legacy_shelf_layout import previous_demo_shelf_configuration
 from shelf_vision import ShelfVisionCoordinator
 from temp_cart import TempCartReducer
 
@@ -19,8 +19,8 @@ POCKY, NABATI, TH = "pocky_strawberry_38g", "nabati_cheese_50g", "th_true_milk_1
 
 
 class Shop:
-    def __init__(self, path):
-        self.shelves = load_default_shelf_configuration()
+    def __init__(self, path, *, shelves=None):
+        self.shelves = shelves or previous_demo_shelf_configuration()
         self.catalog = load_default_catalog(self.shelves)
         self.ledger = EventLedger(path)
         self.fusion = SensorFusionEngine(catalog=self.catalog, shelves=self.shelves, config=SensorFusionConfig())

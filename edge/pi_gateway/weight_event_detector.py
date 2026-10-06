@@ -7,7 +7,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from uuid import uuid4
 
-from models import WeightEvent, WeightReading
+from models import EventAction, WeightEvent, WeightOnset, WeightReading
 
 
 logger = logging.getLogger(__name__)
@@ -21,6 +21,7 @@ class WeightEventDetectorConfig:
     minimum_delta_g: float = 20.0
     maximum_delta_g: float = 3000.0
     cooldown_ms: int = 500
+    onset_timeout_ms: int = 10000
 
 
 @dataclass
@@ -33,6 +34,9 @@ class _ShelfState:
     last_event_at: float = float("-inf")
     event_sequence: int = 0
     is_stable: bool = False
+    onset: WeightOnset | None = None
+    latest_delta_g: float = 0.0
+    timed_out: bool = False
 
 
 class WeightEventDetector:
@@ -41,8 +45,51 @@ class WeightEventDetector:
     def __init__(self, config: WeightEventDetectorConfig) -> None:
         if config.stable_window_size < 2:
             raise ValueError("stable_window_size must be at least 2")
+        if config.onset_timeout_ms <= 0:
+            raise ValueError("onset_timeout_ms must be positive")
         self.config = config
         self._states: dict[str, _ShelfState] = {}
+
+    @property
+    def has_active_onsets(self) -> bool:
+        return any(state.onset is not None or state.timed_out for state in self._states.values())
+
+    def observe_onset(self, reading: WeightReading) -> WeightOnset | None:
+        state = self._states.setdefault(reading.shelf_id, self._new_state())
+        if not math.isfinite(reading.weight_g) or state.reference_weight_g is None:
+            return None
+        state.latest_delta_g = reading.weight_g - state.reference_weight_g
+        if state.timed_out:
+            return None
+        if state.onset is None and (
+            self.config.minimum_delta_g <= abs(state.latest_delta_g) <= self.config.maximum_delta_g
+        ):
+            state.onset = WeightOnset(
+                onset_id=f"onset-{uuid4().hex}", shelf_id=reading.shelf_id,
+                direction=EventAction.PICKUP if state.latest_delta_g < 0 else EventAction.RETURN,
+                reference_weight_g=state.reference_weight_g, observed_delta_g=state.latest_delta_g,
+                started_at_monotonic=reading.timestamp_monotonic,
+            )
+            logger.info("WEIGHT_ONSET onset=%s shelf=%s direction=%s delta_g=%.2f",
+                        state.onset.onset_id, reading.shelf_id, state.onset.direction.value, state.latest_delta_g)
+            logger.info("LATENCY_STAGE onset=%s stage=weight_onset at_ms=%.3f monotonic_ms=%.3f",
+                        state.onset.onset_id, state.onset.created_at_unix_ms, reading.timestamp_monotonic * 1000)
+        return state.onset
+
+    def expire_onsets(self, now_monotonic: float) -> list[WeightOnset]:
+        expired = []
+        for state in self._states.values():
+            onset = state.onset
+            if onset and (now_monotonic - onset.started_at_monotonic) * 1000 >= self.config.onset_timeout_ms:
+                # A transition that returned to its reference is a discarded
+                # attempt. A remaining physical delta requires review.
+                if abs(state.latest_delta_g) >= self.config.minimum_delta_g:
+                    expired.append(onset)
+                state.onset = None
+                state.timed_out = True
+                state.pending_weight_g = None
+                state.pending_since = None
+        return expired
 
     def reset(self, initial_weights: dict[str, float] | None = None) -> None:
         self._states.clear()
@@ -57,6 +104,7 @@ class WeightEventDetector:
         if not math.isfinite(reading.weight_g):
             return None
         state = self._states.setdefault(reading.shelf_id, self._new_state())
+        self.observe_onset(reading)
         state.samples.append((reading.timestamp_monotonic, reading.weight_g))
         stable_weight = self._stable_weight(state)
         if stable_weight is None:
@@ -65,6 +113,12 @@ class WeightEventDetector:
 
         state.is_stable = True
         state.current_stable_weight_g = stable_weight
+        if state.timed_out:
+            # Account for the timed-out movement once, without later emitting
+            # a second commerce event for the same delta.
+            state.reference_weight_g = stable_weight
+            state.timed_out = False
+            return None
         if state.reference_weight_g is None:
             state.reference_weight_g = stable_weight
             state.pending_weight_g = None
@@ -78,6 +132,8 @@ class WeightEventDetector:
 
         delta = stable_weight - state.reference_weight_g
         if abs(delta) < self.config.minimum_delta_g:
+            if abs(state.latest_delta_g) < self.config.minimum_delta_g:
+                state.onset = None
             state.pending_weight_g = None
             state.pending_since = None
             return None
@@ -89,6 +145,7 @@ class WeightEventDetector:
                 delta,
             )
             state.reference_weight_g = stable_weight
+            state.onset = None
             state.pending_weight_g = None
             state.pending_since = None
             return None
@@ -116,6 +173,8 @@ class WeightEventDetector:
         state.pending_since = None
         state.last_event_at = reading.timestamp_monotonic
         state.event_sequence += 1
+        onset = state.onset
+        state.onset = None
         event = WeightEvent(
             event_id=f"weight-{reading.shelf_id}-{state.event_sequence}-{uuid4().hex[:12]}",
             shelf_id=reading.shelf_id,
@@ -124,6 +183,9 @@ class WeightEventDetector:
             delta_weight_g=round(delta, 2),
             timestamp_monotonic=reading.timestamp_monotonic,
             sample_count=len(state.samples),
+            onset_id=onset.onset_id if onset else None,
+            onset_started_at_monotonic=onset.started_at_monotonic if onset else None,
+            onset_created_at_unix_ms=onset.created_at_unix_ms if onset else None,
         )
         logger.info(
             "WEIGHT_EVENT id=%s shelf=%s before_g=%.2f after_g=%.2f delta_g=%.2f",
@@ -135,11 +197,17 @@ class WeightEventDetector:
         )
         logger.info("LATENCY_STAGE event=%s stage=weight_event_created at_ms=%.3f",
                     event.event_id, event.created_at_unix_ms)
+        logger.info("LATENCY_STAGE onset=%s event=%s stage=weight_settled at_ms=%.3f monotonic_ms=%.3f",
+                    event.onset_id, event.event_id, event.created_at_unix_ms, reading.timestamp_monotonic * 1000)
         return event
 
     def reference_weight(self, shelf_id: str) -> float | None:
         state = self._states.get(shelf_id)
         return state.reference_weight_g if state else None
+
+    def active_onset(self, shelf_id: str) -> WeightOnset | None:
+        state = self._states.get(shelf_id)
+        return state.onset if state else None
 
     def stable_weight(self, shelf_id: str) -> float | None:
         state = self._states.get(shelf_id)
