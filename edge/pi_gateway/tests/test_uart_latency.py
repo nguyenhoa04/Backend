@@ -62,6 +62,18 @@ def test_disconnected_uart_uses_backoff_without_sleep(monkeypatch):
     sleep.assert_not_called()
 
 
+def test_snapshot_write_failure_closes_uart_without_sleep(monkeypatch):
+    value = bridge()
+    monkeypatch.setattr(esp32_bridge, 'serial', SimpleNamespace())
+    value._serial.write = Mock(side_effect=esp32_bridge.SerialException('USB unplugged'))
+    value._serial.flush = Mock()
+    sleep = Mock(side_effect=AssertionError('Snapshot request must not sleep'))
+    monkeypatch.setattr(esp32_bridge.time, 'sleep', sleep)
+    assert value.send_command('WEIGHT_SNAPSHOT', wait_on_failure=False) is False
+    sleep.assert_not_called()
+    assert not value.is_connected
+
+
 def test_serial_failure_clears_partial_frame_and_recovers_without_deadlock(monkeypatch):
     value = bridge(b'WEIGHT: ')
     assert value.read_available_line() is None

@@ -5,6 +5,7 @@ import math
 import threading
 import time
 from collections.abc import Callable
+from dataclasses import dataclass, field
 
 from backend_client import BackendClient
 from config import Settings
@@ -25,6 +26,17 @@ from weight_event_detector import WeightEventDetector
 
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass
+class _BaselineWeightPrime:
+    started_at_monotonic: float
+    next_request_at_monotonic: float
+    attempts: int = 0
+    fresh_samples: dict[str, int] = field(default_factory=dict)
+    ready_shelves: set[str] = field(default_factory=set)
+    ready_at_monotonic: float | None = None
+    timed_out: bool = False
 
 
 class SessionController:
@@ -77,6 +89,7 @@ class SessionController:
         self._finalize_review_logged_for: str | None = None
         self._pending_baseline_unlock: tuple[SessionContext, dict] | None = None
         self._baseline_retry_at = 0.0
+        self._baseline_weight_prime: _BaselineWeightPrime | None = None
         self._door_closed_event_sent_for: str | None = None
 
     @property
@@ -179,6 +192,11 @@ class SessionController:
     def request_status(self) -> bool:
         return self._bridge.send_command("STATUS")
 
+    def request_weight_snapshot(self) -> bool:
+        # UART ownership stays on the polling thread. A failed snapshot write
+        # must not sleep through the bounded readiness deadline.
+        return self._bridge.send_command("WEIGHT_SNAPSHOT", wait_on_failure=False)
+
     def request_ping(self) -> bool:
         return self._bridge.send_command("PING")
 
@@ -188,6 +206,9 @@ class SessionController:
             return False
         shelf_vision = getattr(self, "_shelf_vision", None)
         if shelf_vision is not None:
+            if getattr(self, "_pending_baseline_unlock", None) is not None:
+                logger.warning("Unlock blocked until fresh shelf readiness and baseline validation complete")
+                return False
             state = shelf_vision.state
             if state is None or not state.baseline_valid:
                 logger.warning("Unlock blocked until a valid active-shelf baseline exists")
@@ -410,7 +431,7 @@ class SessionController:
         shelf_id: str = "shelf_1",
         timestamp_monotonic: float | None = None,
     ) -> None:
-        if weight_g is None:
+        if weight_g is None or not math.isfinite(weight_g):
             return
         if shelf_id not in getattr(self._settings, "active_shelves", ("shelf_1", "shelf_2")):
             return
@@ -426,9 +447,29 @@ class SessionController:
             reading = WeightReading(
                     shelf_id=shelf_id,
                     weight_g=weight_g,
-                    timestamp_monotonic=timestamp_monotonic or time.monotonic(),
+                    timestamp_monotonic=timestamp_monotonic if timestamp_monotonic is not None else time.monotonic(),
             )
             shelf_vision = getattr(self, "_shelf_vision", None)
+            if shelf_vision is not None and (
+                getattr(self, "_pending_baseline_unlock", None) is not None
+                or shelf_vision.state is None or not shelf_vision.state.baseline_valid
+            ):
+                # Fresh UART lines during readiness are independent samples,
+                # not physical shopping attempts. Quiet/cache resampling is
+                # disabled throughout this pending pre-unlock phase.
+                prime = getattr(self, "_baseline_weight_prime", None)
+                if prime is not None and reading.timestamp_monotonic <= prime.started_at_monotonic:
+                    return
+                self._weight_event_detector.process(reading, baseline_only=True)
+                if prime is not None and reading.timestamp_monotonic > prime.started_at_monotonic:
+                    count = prime.fresh_samples.get(shelf_id, 0) + 1
+                    prime.fresh_samples[shelf_id] = count
+                    logger.info("BASELINE_WEIGHT_SAMPLE shelf=%s weight_g=%.2f samples=%d stable=%s",
+                                shelf_id, weight_g, count, self._weight_event_detector.is_stable(shelf_id))
+                if shelf_id == primary_shelf:
+                    self._hardware.stable_weight_g = self._weight_event_detector.stable_weight(shelf_id)
+                    self._hardware.is_weight_stable = self._weight_event_detector.is_stable(shelf_id)
+                return
             self._expire_weight_onsets(reading.timestamp_monotonic)
             onset = self._weight_event_detector.observe_onset(reading)
             if shelf_vision is not None and self.session is not None and onset is not None:
@@ -483,6 +524,8 @@ class SessionController:
         shelf value locally lets a silent plateau become stable without
         weakening the noise/spread checks.
         """
+        if getattr(self, "_pending_baseline_unlock", None) is not None:
+            return  # Pre-unlock stability requires real, fresh UART samples.
         interval = self._settings.weight_stability_resample_seconds
         if interval <= 0:
             return
@@ -613,8 +656,8 @@ class SessionController:
                     self._latest_shelf_weights[shelf_id] = round(weight_g, 2)
                     self._last_shelf_sample_monotonic[shelf_id] = now
                     self._last_weight_sample_monotonic = now
-                    # STATUS is a sample source, not a stable transition. The
-                    # existing quiet resampler must establish the full window.
+                    # STATUS seeds only primary telemetry. Pre-unlock readiness
+                    # requires independent SHELF_n lines, not this cache.
                     logger.info("STATUS_WEIGHT_SEEDED shelf=%s weight_g=%.2f", shelf_id, weight_g)
             except (TypeError, ValueError):
                 logger.warning("Invalid weight in STATUS payload: %s", payload["weight"])
@@ -767,12 +810,64 @@ class SessionController:
             self._send_unlock(session, {**payload, "baseline": "recovered"})
             return
         self._pending_baseline_unlock = (session, payload)
+        self._start_baseline_weight_prime(session)
         self._hardware.lock_state = "baseline_pending"
         self._hardware.sync_state = "baseline_pending"
         self._hardware.sync_message = "waiting for stable shelves and baseline inventory"
-        if not self._all_shelves_stable():
-            self.request_status()
         self._advance_vision_workflow()
+
+    def _start_baseline_weight_prime(self, session: SessionContext) -> None:
+        now = time.monotonic()
+        self._baseline_weight_prime = _BaselineWeightPrime(now, now)
+        self._baseline_retry_at = 0.0
+        if self._weight_event_detector is not None:
+            # Discard pre-session proof, not sensor calibration. Each active
+            # shelf must fill its unchanged stable window from new UART lines.
+            self._weight_event_detector.reset()
+        logger.info("BASELINE_WEIGHT_PRIME_STARTED session=%s shelves=%s timeout_ms=%d",
+                    session.session_id, list(self._shelf_vision_shelf_ids()),
+                    self._settings.baseline_weight_prime_timeout_ms)
+
+    def _advance_baseline_weight_prime(self, now: float) -> bool:
+        prime = getattr(self, "_baseline_weight_prime", None)
+        if prime is None or prime.timed_out:
+            return False
+        ready = self._all_shelves_stable()
+        if (prime.ready_at_monotonic is None or not ready) and (
+            now - prime.started_at_monotonic
+        ) * 1000 >= self._settings.baseline_weight_prime_timeout_ms:
+            missing = [shelf for shelf in self._shelf_vision_shelf_ids()
+                       if not self._baseline_shelf_ready(shelf)]
+            prime.timed_out = True
+            self._hardware.sync_state = "baseline_weight_blocked"
+            self._hardware.sync_message = f"unlock blocked: missing or unstable shelf weights: {', '.join(missing)}"
+            logger.error("BASELINE_WEIGHT_PRIME_TIMEOUT session=%s missing_or_unstable=%s attempts=%d",
+                         self.session.session_id if self.session else None, missing, prime.attempts)
+            return False
+        for shelf in self._shelf_vision_shelf_ids():
+            if self._baseline_shelf_ready(shelf):
+                if shelf not in prime.ready_shelves:
+                    prime.ready_shelves.add(shelf)
+                    logger.info("BASELINE_WEIGHT_READY shelf=%s samples=%d", shelf, prime.fresh_samples[shelf])
+            else:
+                prime.ready_shelves.discard(shelf)
+        if ready:
+            prime.ready_at_monotonic = prime.ready_at_monotonic or now
+            return True
+        if now >= prime.next_request_at_monotonic:
+            prime.attempts += 1
+            # Schedule before writing so failed commands cannot flood UART.
+            prime.next_request_at_monotonic = now + self._settings.baseline_weight_snapshot_interval_ms / 1000
+            sent = self.request_weight_snapshot()
+            logger.info("WEIGHT_SNAPSHOT_REQUESTED attempt=%d sent=%s", prime.attempts, sent)
+        return False
+
+    def _baseline_shelf_ready(self, shelf_id: str) -> bool:
+        prime = getattr(self, "_baseline_weight_prime", None)
+        detector = self._weight_event_detector
+        return bool(prime is not None and not prime.timed_out and detector is not None
+                    and prime.fresh_samples.get(shelf_id, 0) >= detector.config.stable_window_size
+                    and detector.is_stable(shelf_id))
 
     def _send_unlock(self, session: SessionContext, payload: dict) -> bool:
         if self._bridge.send_command("UNLOCK"):
@@ -802,6 +897,8 @@ class SessionController:
             return False
         if getattr(detector, "has_active_onsets", False):
             return False  # A stable window alone is not yet WeightSettled.
+        if getattr(self, "_pending_baseline_unlock", None) is not None:
+            return all(self._baseline_shelf_ready(shelf) for shelf in self._shelf_vision_shelf_ids())
         return all(
             detector.is_stable(shelf_id)
             for shelf_id in self._shelf_vision_shelf_ids()
@@ -825,19 +922,23 @@ class SessionController:
         pending_unlock = self._pending_baseline_unlock
         if pending_unlock is not None:
             now = time.monotonic()
-            if self._all_shelves_stable() and now >= self._baseline_retry_at:
+            weights_ready = self._advance_baseline_weight_prime(now)
+            if weights_ready and now >= self._baseline_retry_at:
                 if vision.request_baseline():
                     for shelf_id in self._shelf_vision_shelf_ids():
                         logger.info("BASELINE_AUTO_TRIGGERED session=%s shelf=%s",
                                     pending_unlock[0].session_id, shelf_id)
             baseline_result = vision.poll_baseline()
-            if baseline_result is True:
+            if weights_ready and (baseline_result is True or vision.state.baseline_valid):
                 session, payload = pending_unlock
                 self._pending_baseline_unlock = None
+                self._baseline_weight_prime = None
                 self._send_unlock(session, {**payload, "baseline": "captured"})
             elif baseline_result is False:
-                self._hardware.sync_state = "baseline_invalid"
-                self._hardware.sync_message = "unlock blocked: invalid active-shelf baseline"
+                prime = getattr(self, "_baseline_weight_prime", None)
+                if prime is None or not prime.timed_out:
+                    self._hardware.sync_state = "baseline_invalid"
+                    self._hardware.sync_message = "unlock blocked: invalid active-shelf baseline"
                 self._baseline_retry_at = now + 1.0
 
         if self._edge_event_processor is not None:

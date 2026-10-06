@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from edge.pi_gateway.tests.test_confirmed_vision_reference import Shop, MILO, PEPSI, NABATI, POCKY, TH
-from edge.pi_gateway.tests.test_demo_baseline_startup import build_controller, quiet_polls
+from edge.pi_gateway.tests.test_demo_baseline_startup import build_controller, quiet_polls, fresh_snapshot_polls
 from edge.pi_gateway.tests.legacy_shelf_layout import previous_demo_shelf_configuration
 from final_reconciliation import FinalInventoryReconciler
 from models import FusionStatus
@@ -44,22 +44,26 @@ def two_shelf_controller(tmp_path, monkeypatch):
 def test_baseline_mismatch_weight_movements_never_become_cart_or_unresolved_events(tmp_path, monkeypatch, caplog):
     caplog.set_level("INFO")
     h = two_shelf_controller(tmp_path, monkeypatch)
+    h.auto_snapshots[0] = True
     h.controller._start_session_from_pending(h.session)
-    h.controller._handle_weight(1050, shelf_id="shelf_1")
-    h.controller._handle_weight(239, shelf_id="shelf_2")
-    quiet_polls(h, 6)
+    fresh_snapshot_polls(h)
     assert h.vision.state.status == "baseline_invalid"
     assert "UNLOCK" not in h.commands
     for weight in (120, 231.5):
+        h.snapshot_weights["shelf_2"] = weight
+        # A sensor change line is immediate; subsequent real snapshots fill
+        # the full stable window without turning priming into commerce.
+        h.clock[0] += .01
         h.controller._handle_weight(weight, shelf_id="shelf_2")
-        quiet_polls(h, 12)
+        fresh_snapshot_polls(h, 7)
     assert h.detector.is_stable("shelf_2")
     assert h.detector.reference_weight("shelf_2") == 231.5
     assert h.processor.cart.total_quantity == h.processor.cart.uncertain_events == 0
     assert h.ledger.list_session(h.session.session_id) == []
     assert h.processor._fusion._weights == []
     assert all(purpose == "baseline" for _, purpose, _ in h.jobs)
-    assert "WEIGHT_EVENT_IGNORED_BEFORE_BASELINE" in caplog.text
+    assert "WEIGHT_ONSET onset=" not in caplog.text
+    assert "WEIGHT_EVENT id=" not in caplog.text
     assert "vision_evidence_missing" not in caplog.text
     h.detected_shelves["shelf_2"][TH] = 1
     quiet_polls(h, 12)

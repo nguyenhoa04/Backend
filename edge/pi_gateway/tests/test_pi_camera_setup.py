@@ -261,7 +261,7 @@ def test_unlock_requires_stability_and_backend_matching_baseline_on_both_shelves
     detector = WeightEventDetector(WeightEventDetectorConfig(stable_window_size=2))
     commands = []
     controller = SessionController(settings=settings, catalog=catalog, backend=Mock(),
-        bridge=SimpleNamespace(send_command=lambda command: commands.append(command) or True),
+        bridge=SimpleNamespace(send_command=lambda command, **kwargs: commands.append(command) or True),
         edge_event_processor=processor, weight_event_detector=detector, shelf_vision=vision)
     controller._start_session_from_pending(SessionContext("session-1", "S1", "cabinet-1", "CAB-DEMO-001", None, "authorized"))
     now = time.monotonic()
@@ -269,7 +269,7 @@ def test_unlock_requires_stability_and_backend_matching_baseline_on_both_shelves
         controller._handle_weight(shelves.shelves["shelf_1"].expected_initial_weight_g,
                                   shelf_id="shelf_1", timestamp_monotonic=now + sample * .1)
     controller._advance_vision_workflow()
-    assert jobs == [] and commands == ["STATUS"]  # A stable shelf_1 alone is insufficient.
+    assert jobs == [] and commands == ["WEIGHT_SNAPSHOT"]  # A stable shelf_1 alone is insufficient.
     for sample in range(2):
         controller._handle_weight(shelves.shelves["shelf_2"].expected_initial_weight_g,
                                   shelf_id="shelf_2", timestamp_monotonic=now + sample * .1)

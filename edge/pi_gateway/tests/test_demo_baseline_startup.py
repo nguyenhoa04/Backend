@@ -24,8 +24,9 @@ from weight_event_detector import WeightEventDetector, WeightEventDetectorConfig
 STOCK = {"milo_180ml": 2, "pepsi_can_330ml": 2}
 
 
-def build_controller(tmp_path, monkeypatch, *, counts=None, valid=True, primary=1, shelves=None):
-    monkeypatch.setenv("ACTIVE_SHELVES", "shelf_1")  # Explicit single-shelf compatibility mode.
+def build_controller(tmp_path, monkeypatch, *, counts=None, valid=True, primary=1, shelves=None,
+                     active_shelves=("shelf_1",)):
+    monkeypatch.setenv("ACTIVE_SHELVES", ",".join(active_shelves))
     clock = [100.0]
     monkeypatch.setattr(controller_module.time, "monotonic", lambda: clock[0])
     settings = replace(
@@ -44,19 +45,23 @@ def build_controller(tmp_path, monkeypatch, *, counts=None, valid=True, primary=
     )
     jobs = []
     detected = [dict(STOCK if counts is None else counts)]
+    stock = {shelf: {sku: shelves.shelves[shelf].initial_quantities.get(sku, 0)
+                     for sku in shelves.expected_skus(shelf)} for shelf in active_shelves}
+    detected_shelves = {shelf: dict(items) for shelf, items in stock.items()}
     def submit(shelf, *, purpose, frame_count):
         jobs.append((shelf, purpose, frame_count))
         result = Future()
+        detected_counts = detected[0] if shelf == "shelf_1" else detected_shelves[shelf]
         result.set_result(ShelfInventory(
-            shelf_id=shelf, counts=dict(detected[0]),
-            confidences={sku: .95 for sku, quantity in detected[0].items() if quantity},
+            shelf_id=shelf, counts=dict(detected_counts),
+            confidences={sku: .95 for sku, quantity in detected_counts.items() if quantity},
             captured_at_monotonic=clock[0], frame_sequences=(1, 2, 3), valid=valid,
             invalid_reason=None if valid else "unstable_counts",
         ))
         return result
     def backend_inventory():
         future = Future()
-        future.set_result({"shelf_1": dict(STOCK)})
+        future.set_result(stock)
         return future
     vision = ShelfVisionCoordinator(
         worker=SimpleNamespace(submit=submit), ledger=ledger, shelves=shelves,
@@ -66,9 +71,17 @@ def build_controller(tmp_path, monkeypatch, *, counts=None, valid=True, primary=
     )
     detector = WeightEventDetector(WeightEventDetectorConfig(stable_window_size=5))
     commands, lines = [], deque()
+    auto_snapshots = [False]
+    snapshot_weights = {"shelf_1": 1050.0, "shelf_2": 239.0}
+    def send_command(command, **kwargs):
+        commands.append(command)
+        if command == "WEIGHT_SNAPSHOT" and auto_snapshots[0]:
+            lines.extend(f"{shelf.upper()}: TOTAL={weight}" for shelf, weight in snapshot_weights.items())
+        return True
     bridge = SimpleNamespace(
-        send_command=lambda command: commands.append(command) or True,
+        send_command=send_command,
         read_line=lambda: lines.popleft() if lines else None,
+        read_available_line=lambda: lines.popleft() if lines else None,
     )
     backend = Mock()
     backend.send_device_event.return_value = True
@@ -88,34 +101,35 @@ def quiet_polls(h, count=5):
         h.controller.poll_once()
 
 
+def fresh_snapshot_polls(h, count=5):
+    for _ in range(count):
+        h.clock[0] += .16
+        h.controller.poll_once()
+
+
 @pytest.mark.parametrize("session_source", ["static_qr", "qr"])
 @pytest.mark.parametrize("primary", [1, "1", " SHELF_1 "])
-def test_status_starts_baseline_without_a_new_weight_uart_line(
+def test_snapshots_start_baseline_without_a_physical_weight_change(
     tmp_path, monkeypatch, caplog, session_source, primary,
 ):
     caplog.set_level("INFO")
     h = build_controller(tmp_path, monkeypatch, primary=primary)
+    h.auto_snapshots[0] = True
     if session_source == "static_qr":
         h.controller._pending_unlock_result = h.session
         h.controller.poll_once()  # The real static-QR dispatch starts the session.
     else:
         assert h.controller.start_session_from_qr("qr-token")
-    assert h.commands == ["STATUS"]
+    assert h.commands == ["WEIGHT_SNAPSHOT"]
     assert not h.detector.is_stable("shelf_1")
     assert h.jobs == []
-    h.lines.append("STATUS: door=closed; lock=locked; weight=1050.0")
-    h.controller.poll_once()
-    assert h.controller._latest_shelf_weights == {"shelf_1": 1050.0}
-    assert h.controller._last_shelf_sample_monotonic == {"shelf_1": 100.0}
-    assert not h.detector.is_stable("shelf_1")  # One STATUS never grants stability.
-    assert not h.detector._states  # It seeds the buffer, not a WeightEvent.
-    quiet_polls(h, 4)
+    fresh_snapshot_polls(h, 4)
     assert not h.detector.is_stable("shelf_1")
     assert h.jobs == []
-    quiet_polls(h, 1)
+    fresh_snapshot_polls(h, 1)
     assert h.detector.is_stable("shelf_1")
     assert h.jobs == [("shelf_1", "baseline", 3)]
-    assert h.commands == ["STATUS", "UNLOCK"]
+    assert h.commands == ["WEIGHT_SNAPSHOT"] * 5 + ["UNLOCK"]
     assert h.vision.state.baseline_valid
     assert h.vision.state.baseline["shelf_1"].counts == STOCK
     assert h.controller.session.door_closed_at is None
@@ -123,7 +137,8 @@ def test_status_starts_baseline_without_a_new_weight_uart_line(
     assert h.confirmed == []
     assert h.ledger.list_session(h.session.session_id) == []
     assert "WEIGHT_EVENT id=" not in caplog.text
-    assert "STATUS_WEIGHT_SEEDED shelf=shelf_1 weight_g=1050.00" in caplog.text
+    assert "BASELINE_WEIGHT_READY shelf=shelf_1 samples=5" in caplog.text
+    assert "WEIGHT_ONSET onset=" not in caplog.text
     assert "BASELINE_AUTO_TRIGGERED session=demo-session shelf=shelf_1" in caplog.text
     assert "BASELINE_INVENTORY_MATCH" in caplog.text
     assert "detected={'milo_180ml': 2, 'pepsi_can_330ml': 2}" in caplog.text
@@ -134,12 +149,12 @@ def test_status_starts_baseline_without_a_new_weight_uart_line(
     ({"milo_180ml": 1, "pepsi_can_330ml": 2}, True),
     (STOCK, False),
 ])
-def test_status_seed_does_not_bypass_inventory_validation(tmp_path, monkeypatch, caplog, counts, valid):
+def test_snapshot_prime_does_not_bypass_inventory_validation(tmp_path, monkeypatch, caplog, counts, valid):
     h = build_controller(tmp_path, monkeypatch, counts=counts, valid=valid)
+    h.auto_snapshots[0] = True
     h.controller._start_session_from_pending(h.session)
-    h.controller._apply_status_payload({"weight": "1050"})
-    quiet_polls(h)
-    assert h.commands == ["STATUS"]
+    fresh_snapshot_polls(h)
+    assert h.commands == ["WEIGHT_SNAPSHOT"] * 5
     assert h.vision.state.status == "baseline_invalid"
     assert not h.vision.state.baseline_valid
     assert h.controller._pending_baseline_unlock is not None
@@ -152,7 +167,7 @@ def test_status_seed_does_not_bypass_inventory_validation(tmp_path, monkeypatch,
         h.clock[0] += 1.1
         h.controller.poll_once()
         assert h.jobs == [("shelf_1", "baseline", 3)] * 2
-        assert h.commands == ["STATUS", "UNLOCK"]
+        assert h.commands == ["WEIGHT_SNAPSHOT"] * 5 + ["UNLOCK"]
 
 
 @pytest.mark.parametrize("weight", ["garbage", "nan", "inf", "-inf", None])
@@ -164,7 +179,7 @@ def test_invalid_status_weight_cannot_seed_stability(tmp_path, monkeypatch, weig
     assert h.controller._latest_shelf_weights == {}
     assert not h.detector.is_stable("shelf_1")
     assert h.jobs == []
-    assert h.commands == ["STATUS"]
+    assert set(h.commands) == {"WEIGHT_SNAPSHOT"}
 
 
 def test_inactive_primary_status_does_not_invent_an_active_shelf_reading(tmp_path, monkeypatch):
@@ -192,9 +207,9 @@ def test_default_and_example_layout_use_calibration_derived_seed_weight(monkeypa
 
 def test_status_initialization_does_not_replace_recovered_session_baseline(tmp_path, monkeypatch):
     h = build_controller(tmp_path, monkeypatch)
+    h.auto_snapshots[0] = True
     h.controller._start_session_from_pending(h.session)
-    h.controller._apply_status_payload({"weight": "1050"})
-    quiet_polls(h)
+    fresh_snapshot_polls(h)
     recovered = ShelfVisionCoordinator(
         worker=Mock(), ledger=EventLedger(tmp_path / "ledger.db"), shelves=h.shelves,
         active_shelves=("shelf_1",), burst_frames=1, baseline_frames=3, final_frames=3,

@@ -100,11 +100,12 @@ class WeightEventDetector:
             state.is_stable = True
             self._states[shelf_id] = state
 
-    def process(self, reading: WeightReading) -> WeightEvent | None:
+    def process(self, reading: WeightReading, *, baseline_only: bool = False) -> WeightEvent | None:
         if not math.isfinite(reading.weight_g):
             return None
         state = self._states.setdefault(reading.shelf_id, self._new_state())
-        self.observe_onset(reading)
+        if not baseline_only:
+            self.observe_onset(reading)
         state.samples.append((reading.timestamp_monotonic, reading.weight_g))
         stable_weight = self._stable_weight(state)
         if stable_weight is None:
@@ -113,6 +114,16 @@ class WeightEventDetector:
 
         state.is_stable = True
         state.current_stable_weight_g = stable_weight
+        if baseline_only:
+            # Pre-unlock samples establish only a proven load-cell reference.
+            # The same complete window/spread checks apply, but no interaction
+            # attempt, cooldown, event ID, or commerce delta is generated.
+            state.reference_weight_g = stable_weight
+            state.pending_weight_g = None
+            state.pending_since = None
+            state.onset = None
+            state.timed_out = False
+            return None
         if state.timed_out:
             # Account for the timed-out movement once, without later emitting
             # a second commerce event for the same delta.

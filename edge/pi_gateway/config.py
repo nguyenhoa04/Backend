@@ -68,6 +68,8 @@ class Settings:
     fusion_time_window_ms: int = 2500
     weight_settling_time_ms: int = 500
     weight_onset_timeout_ms: int = 10000
+    baseline_weight_snapshot_interval_ms: int = 150
+    baseline_weight_prime_timeout_ms: int = 3000
     sensor_fusion_enabled: bool = True
     background_sync_enabled: bool = False
     fusion_max_pending_evidence: int = 128
@@ -92,6 +94,10 @@ class Settings:
     vision_interaction_retry_enabled: bool = True
     vision_interaction_retry_frames: int = 2
     max_interaction_bundle_items: int = 4
+
+    def __post_init__(self) -> None:
+        if self.baseline_weight_snapshot_interval_ms <= 0 or self.baseline_weight_prime_timeout_ms <= 0:
+            raise ValueError("Baseline weight snapshot interval and prime timeout must be positive")
 
 
 def load_settings(env_path: str | None = None) -> Settings:
@@ -159,6 +165,8 @@ def load_settings(env_path: str | None = None) -> Settings:
         fusion_max_pending_evidence=_get_int("FUSION_MAX_PENDING_EVIDENCE", 128),
         weight_settling_time_ms=_get_int("WEIGHT_SETTLING_TIME_MS", 500),
         weight_onset_timeout_ms=_get_int("WEIGHT_ONSET_TIMEOUT_MS", 10000),
+        baseline_weight_snapshot_interval_ms=_get_int("BASELINE_WEIGHT_SNAPSHOT_INTERVAL_MS", 150),
+        baseline_weight_prime_timeout_ms=_get_int("BASELINE_WEIGHT_PRIME_TIMEOUT_MS", 3000),
         sensor_fusion_enabled=_get_bool("SENSOR_FUSION_ENABLED", True),
         background_sync_enabled=_get_bool("BACKGROUND_SYNC_ENABLED", True),
         shelf_1_camera_type=_get_str("SHELF_1_CAMERA_TYPE", "usb"),

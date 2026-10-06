@@ -253,6 +253,9 @@ def test_baseline_backend_mismatch_blocks_unlock_and_retries(
     controller._send_unlock = Mock(return_value=True)
     controller._bridge = Mock()
 
+    # Inventory matching is isolated from the independently tested UART prime.
+    controller._advance_baseline_weight_prime = lambda now: True
+
     controller._advance_vision_workflow()
 
     assert vision.state.status == "baseline_invalid"
@@ -905,7 +908,7 @@ def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch,
     )
     controller = SessionController(
         settings=settings,
-        bridge=SimpleNamespace(send_command=lambda command: commands.append(command) or True),
+        bridge=SimpleNamespace(send_command=lambda command, **kwargs: commands.append(command) or True),
         backend=backend, catalog=CATALOG, edge_event_processor=processor,
         weight_event_detector=detector, shelf_vision=vision,
         final_reconciler=FinalInventoryReconciler(CATALOG, SHELVES),
@@ -913,7 +916,7 @@ def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch,
     controller._start_session_from_pending(SessionContext(
         "session-1", "S1", "cabinet-1", "CAB-1", None, "authorized",
     ))
-    assert commands == ["STATUS"]
+    assert commands == ["WEIGHT_SNAPSHOT"]
     assert controller.request_unlock() is False
     now = time.monotonic()
     responses[("interaction", "shelf_1")][0] = replace(
@@ -923,7 +926,7 @@ def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch,
     controller._handle_weight(500, timestamp_monotonic=now)
     controller._handle_weight(500, timestamp_monotonic=now + 0.1)
     controller._advance_vision_workflow()
-    assert commands == ["STATUS", "UNLOCK"]
+    assert commands == ["WEIGHT_SNAPSHOT", "UNLOCK"]
     caplog.set_level("INFO")
     controller._handle_door("closed")
     controller._handle_lock("locked")

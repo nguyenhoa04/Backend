@@ -71,7 +71,7 @@ class Esp32Bridge:
             self._serial = None
             self._receive_buffer.clear()
 
-    def send_command(self, command: str) -> bool:
+    def send_command(self, command: str, *, wait_on_failure: bool = True) -> bool:
         if not self.connect():
             return False
 
@@ -86,7 +86,8 @@ class Esp32Bridge:
             except SerialException as exc:
                 logger.error("Failed to send command '%s': %s", command, exc)
                 self.close()
-                time.sleep(self._reconnect_delay_seconds)
+                if wait_on_failure:
+                    time.sleep(self._reconnect_delay_seconds)
                 return False
 
     def read_line(self) -> str | None:

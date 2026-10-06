@@ -100,7 +100,7 @@ def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_
     commands = []
     controller = SessionController(
         settings=settings, catalog=catalog, backend=backend,
-        bridge=SimpleNamespace(send_command=lambda cmd: commands.append(cmd) or True, read_line=lambda: None),
+        bridge=SimpleNamespace(send_command=lambda cmd, **kwargs: commands.append(cmd) or True, read_line=lambda: None),
         edge_event_processor=processor, weight_event_detector=detector, shelf_vision=vision,
         wake_backend_sync=lambda: wakes.append(queued[-1]),
     )
@@ -114,7 +114,7 @@ def test_milo_pickup_and_return_sync_before_door_close(tmp_path, caplog, active_
         for offset in (0, .01):
             controller._handle_weight(1500, shelf_id=shelf, timestamp_monotonic=now + offset)
     controller.poll_once()
-    assert commands == ["STATUS", "UNLOCK"]
+    assert commands == ["WEIGHT_SNAPSHOT", "UNLOCK"]
     assert all(job[2] == 3 for job in worker.jobs if job[1] == "baseline")
     assert vision.state.baseline["shelf_2"].counts == {MILO: 4, PEPSI: 2}
     controller._handle_door("open")
