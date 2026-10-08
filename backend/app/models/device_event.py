@@ -1,7 +1,7 @@
 import enum
 from typing import Optional
 
-from sqlalchemy import Enum, ForeignKey, Index, JSON, String, UniqueConstraint
+from sqlalchemy import Enum, ForeignKey, Index, Integer, JSON, String, UniqueConstraint
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -16,12 +16,16 @@ class DeviceEventType(str, enum.Enum):
     DEVICE_ONLINE = "device_online"
     DEVICE_OFFLINE = "device_offline"
     PRODUCT_INTERACTION = "product_interaction"
+    CHECKOUT_STARTED = "checkout_started"
+    DOOR_OPEN_WARNING = "door_open_warning"
+    STUCK_OPEN = "stuck_open"
 
 
 class DeviceEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "device_events"
     __table_args__ = (
         UniqueConstraint("event_id", name="uq_device_events_event_id"),
+        UniqueConstraint("session_id", "interaction_sequence", name="uq_device_events_session_sequence"),
         Index(
             "uq_device_events_cabinet_correlation",
             "cabinet_id",
@@ -44,6 +48,7 @@ class DeviceEvent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
     correlation_id: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     event_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
+    interaction_sequence: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     payload_json: Mapped[Optional[dict]] = mapped_column(JSON, nullable=True)
 
     cabinet = relationship("Cabinet")

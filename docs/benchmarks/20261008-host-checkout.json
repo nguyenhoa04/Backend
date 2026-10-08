@@ -1,0 +1,60 @@
+{
+  "date": "2026-10-08",
+  "environment": "macOS developer host; Python 3.12",
+  "samples": 20,
+  "measured": "Real shared edge SQLite ledger/outbox, background sync worker, FastAPI TestClient, Backend DB transaction, authenticated WebSocket receipt",
+  "simulated": "MCU/ADC samples at 110ms, camera baseline; HTTP in-process MockTransport; Backend SQLite in-memory",
+  "excluded": "Raspberry Pi, ESP32 physical door/relay, HX711 noise, .eim inference, real network, Flutter rendering/receipt",
+  "before_measurement": null,
+  "pi_hardware_measurement": null,
+  "metrics_ms": {
+    "door_close_to_local_final": {
+      "count": 20,
+      "p50_ms": 584.406,
+      "p95_ms": 590.072,
+      "max_ms": 590.807
+    },
+    "door_close_to_backend_receive": {
+      "count": 20,
+      "p50_ms": 605.773,
+      "p95_ms": 615.161,
+      "max_ms": 616.306
+    },
+    "door_close_to_payment_commit": {
+      "count": 20,
+      "p50_ms": 627.412,
+      "p95_ms": 637.587,
+      "max_ms": 639.422
+    },
+    "door_close_to_flutter_receipt": {
+      "count": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "max_ms": null
+    },
+    "door_close_to_processing": {
+      "count": 0,
+      "p50_ms": null,
+      "p95_ms": null,
+      "max_ms": null
+    },
+    "backend_receive_to_payment_commit": {
+      "count": 20,
+      "p50_ms": 20.661,
+      "p95_ms": 23.744,
+      "max_ms": 38.054
+    },
+    "payment_commit_to_websocket": {
+      "count": 20,
+      "p50_ms": 2.863,
+      "p95_ms": 4.255,
+      "max_ms": 4.758
+    },
+    "door_close_to_websocket": {
+      "count": 20,
+      "p50_ms": 630.864,
+      "p95_ms": 640.451,
+      "max_ms": 644.181
+    }
+  }
+}

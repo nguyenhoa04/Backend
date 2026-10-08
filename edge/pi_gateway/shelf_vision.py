@@ -133,6 +133,16 @@ class ShelfVisionCoordinator:
     def has_pending_interactions(self) -> bool:
         return bool(self._interaction_jobs or self._awaiting_commit)
 
+    @property
+    def pending_shelves(self) -> set[str]:
+        return {job.event.shelf_id for job in self._interaction_jobs} | set(self._speculative_jobs)
+
+    def discard_inactive_speculations(self, active_onset_ids: set[str]) -> None:
+        for shelf, job in list(self._speculative_jobs.items()):
+            if job.onset_id not in active_onset_ids:
+                job.future.cancel()
+                del self._speculative_jobs[shelf]
+
     def start_session(self, session_id: str) -> bool:
         self._discard_speculations()
         self._interaction_jobs.clear()
@@ -794,9 +804,12 @@ class ShelfVisionCoordinator:
                 "latency_trace": trace}))
         return recovered
 
-    def request_final_inventory(self) -> bool:
+    def request_final_inventory(self, shelf_ids: set[str] | None = None) -> bool:
         state = self._require_state()
         if self._final_jobs or state.status == "reconciled":
+            return False
+        selected = set(self._active_shelves) if shelf_ids is None else set(shelf_ids)
+        if not selected or not selected.issubset(self._active_shelves):
             return False
         state.status = "final_pending"
         self._persist()
@@ -806,7 +819,7 @@ class ShelfVisionCoordinator:
                 purpose="final",
                 frame_count=self._final_frames,
             )
-            for shelf_id in self._active_shelves
+            for shelf_id in self._active_shelves if shelf_id in selected
         }
         return True
 
@@ -822,11 +835,16 @@ class ShelfVisionCoordinator:
         # confirmed interaction with WRONG_SHELF placement evidence.
         state.status = (
             "final_ready"
-            if self._valid_inventory_set(inventories, enforce_shelf_mapping=False)
+            if self._valid_inventory_set({**state.current, **inventories}, enforce_shelf_mapping=False)
             else "final_invalid"
         )
         self._persist()
         return inventories
+
+    def cancel_final_inventory(self) -> None:
+        for job in self._final_jobs.values():
+            job.cancel()
+        self._final_jobs.clear()
 
     def mark_reconciled(self) -> None:
         state = self._require_state()

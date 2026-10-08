@@ -14,6 +14,10 @@ class SessionLifecycleModel {
   final DateTime updatedAt;
   final SessionModel? session;
   final OrderModel? order;
+  final int? lifecycleVersion;
+  final int? cartVersion;
+  final double? walletBalance;
+  final Map<String, dynamic>? trace;
 
   const SessionLifecycleModel({
     required this.sessionId,
@@ -27,6 +31,10 @@ class SessionLifecycleModel {
     required this.updatedAt,
     this.session,
     this.order,
+    this.lifecycleVersion,
+    this.cartVersion,
+    this.walletBalance,
+    this.trace,
   });
 
   factory SessionLifecycleModel.fromJson(Map<String, dynamic> json) =>
@@ -36,6 +44,12 @@ class SessionLifecycleModel {
         sessionStatus: json['session_status'] as String,
         orderId: json['order_id'] as String?,
         paymentStatus: json['payment_status'] as String?,
+        lifecycleVersion: json['lifecycle_version'] as int?,
+        cartVersion: json['cart_version'] as int?,
+        walletBalance: json['wallet_balance'] == null
+            ? null
+            : double.parse(json['wallet_balance'].toString()),
+        trace: json['trace'] as Map<String, dynamic>?,
         failureCode: json['failure_code'] as String?,
         failureReason: json['failure_reason'] as String?,
         finalAmount: double.parse(json['final_amount'].toString()),

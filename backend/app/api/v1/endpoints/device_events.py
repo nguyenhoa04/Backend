@@ -113,7 +113,15 @@ async def create_device_event(
                     pass
             await session_cart_realtime.broadcast(snapshot, trace=trace)
     elif payload.session_id and payload.event_type.value != "product_interaction":
-        await session_cart_realtime.broadcast_lifecycle(SessionLifecycleService(db).get(payload.session_id))
+        lifecycle = SessionLifecycleService(db).get(payload.session_id)
+        if payload.event_type.value == "checkout_started":
+            lifecycle.trace = (payload.payload_json or {}).get("trace") or {}
+            try:
+                sent = float(request.headers["X-Pi-HTTP-Send-Started-Ms"])
+                if math.isfinite(sent): lifecycle.trace["checkout_started_sent_at_unix_ms"] = sent
+            except (KeyError, ValueError):
+                pass
+        await session_cart_realtime.broadcast_lifecycle(lifecycle)
     return complete_idempotent_request(
         db,
         idempotency_record,

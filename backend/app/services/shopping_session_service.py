@@ -213,6 +213,8 @@ class ShoppingSessionService:
         return order_service.create_order_from_cart(order_payload, idempotency_key=idempotency_key)
 
     def validate_finalize_cart_request(self, session: ShoppingSession, payload: FinalizeCartRequest) -> None:
+        if session.checkout_version:
+            raise ConflictError("Ordered checkout requires SESSION_FINAL and its event-stream barrier.")
         ensure_session_can_finalize(session)
         if not payload.items:
             raise BusinessValidationError("Cart items must not be empty.")

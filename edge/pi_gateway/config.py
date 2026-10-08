@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import math
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -94,10 +95,26 @@ class Settings:
     vision_interaction_retry_enabled: bool = True
     vision_interaction_retry_frames: int = 2
     max_interaction_bundle_items: int = 4
+    door_open_warning_ms: int = 60000
+    door_stuck_open_ms: int = 180000
+    final_drain_timeout_ms: int = 10000
+    final_weight_window_size: int = 5
+    final_weight_max_spread_g: float = 6.0
+    final_weight_max_slope_g_per_sec: float = 3.0
+    final_weight_min_window_ms: int = 400
+    final_weight_timeout_ms: int = 10000
+    final_lock_timeout_ms: int = 3000
+    final_ai_deadline_ms: int = 10000
 
     def __post_init__(self) -> None:
         if self.baseline_weight_snapshot_interval_ms <= 0 or self.baseline_weight_prime_timeout_ms <= 0:
             raise ValueError("Baseline weight snapshot interval and prime timeout must be positive")
+        if (self.final_weight_window_size < 2 or self.door_open_warning_ms <= 0
+                or self.door_stuck_open_ms <= self.door_open_warning_ms
+                or any(not math.isfinite(value) or value <= 0 for value in (self.final_drain_timeout_ms, self.final_weight_min_window_ms,
+                    self.final_weight_timeout_ms, self.final_lock_timeout_ms, self.final_ai_deadline_ms,
+                    self.final_weight_max_spread_g, self.final_weight_max_slope_g_per_sec))):
+            raise ValueError("Checkout windows/deadlines must be positive and stuck-open must follow warning")
 
 
 def load_settings(env_path: str | None = None) -> Settings:
@@ -188,6 +205,16 @@ def load_settings(env_path: str | None = None) -> Settings:
         vision_interaction_retry_enabled=_get_bool("VISION_INTERACTION_RETRY_ENABLED", True),
         vision_interaction_retry_frames=_get_int("VISION_INTERACTION_RETRY_FRAMES", 2),
         max_interaction_bundle_items=_get_bundle_limit(),
+        door_open_warning_ms=_get_int("DOOR_OPEN_WARNING_MS", 60000),
+        door_stuck_open_ms=_get_int("DOOR_STUCK_OPEN_MS", 180000),
+        final_drain_timeout_ms=_get_int("FINAL_DRAIN_TIMEOUT_MS", 10000),
+        final_weight_window_size=_get_int("FINAL_WEIGHT_WINDOW_SIZE", 5),
+        final_weight_max_spread_g=_get_float("FINAL_WEIGHT_MAX_SPREAD_G", 6.0),
+        final_weight_max_slope_g_per_sec=_get_float("FINAL_WEIGHT_MAX_SLOPE_G_PER_SEC", 3.0),
+        final_weight_min_window_ms=_get_int("FINAL_WEIGHT_MIN_WINDOW_MS", 400),
+        final_weight_timeout_ms=_get_int("FINAL_WEIGHT_TIMEOUT_MS", 10000),
+        final_lock_timeout_ms=_get_int("FINAL_LOCK_TIMEOUT_MS", 3000),
+        final_ai_deadline_ms=_get_int("FINAL_AI_DEADLINE_MS", 10000),
         active_shelves=_get_active_shelves(),
         default_confidence=_get_float("DEFAULT_CONFIDENCE", 0.90),
         log_level=_get_str("LOG_LEVEL", "INFO"),

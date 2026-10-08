@@ -102,6 +102,13 @@ def _parse_weight(line: str) -> UartMessage | None:
         logger.warning("Malformed WEIGHT message: %s", line)
         return None
     payload = {}
+    metadata = dict(re.findall(r"(?:^|;)\s*(FINAL|SAMPLE_SEQ|AFTER_CLOSE)\s*=\s*(\d+)\s*(?=;|$)",
+                               line.split(":", 1)[1], flags=re.IGNORECASE))
+    metadata = {key.upper(): value for key, value in metadata.items()}
+    if metadata.get("FINAL") == "1" and metadata.get("AFTER_CLOSE") == "1" and "SAMPLE_SEQ" in metadata:
+        sequence = int(metadata["SAMPLE_SEQ"])
+        if sequence <= 0xFFFFFFFF:
+            payload.update(final_sample=True, sample_sequence=sequence)
     prefix = line.split(":", 1)[0].strip().upper()
     if prefix.startswith("SHELF_"):
         try:

@@ -100,11 +100,11 @@ class WeightEventDetector:
             state.is_stable = True
             self._states[shelf_id] = state
 
-    def process(self, reading: WeightReading, *, baseline_only: bool = False) -> WeightEvent | None:
+    def process(self, reading: WeightReading, *, baseline_only: bool = False, allow_new_onset: bool = True) -> WeightEvent | None:
         if not math.isfinite(reading.weight_g):
             return None
         state = self._states.setdefault(reading.shelf_id, self._new_state())
-        if not baseline_only:
+        if not baseline_only and allow_new_onset:
             self.observe_onset(reading)
         state.samples.append((reading.timestamp_monotonic, reading.weight_g))
         stable_weight = self._stable_weight(state)
@@ -142,6 +142,8 @@ class WeightEventDetector:
             return None
 
         delta = stable_weight - state.reference_weight_g
+        if not allow_new_onset and state.onset is None:
+            return None  # Only attempts already present at physical close may drain.
         if abs(delta) < self.config.minimum_delta_g:
             if abs(state.latest_delta_g) < self.config.minimum_delta_g:
                 state.onset = None

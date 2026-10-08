@@ -27,9 +27,37 @@ from app.services.shopping_session_service import ShoppingSessionService
 from app.services.session_lifecycle_service import SessionLifecycleService
 from app.schemas.session_lifecycle import SessionLifecycleResponse
 from app.services.session_cart_snapshot_service import SessionCartSnapshotService
+from app.schemas.session_finalization import SessionFinalRequest
+from app.services.session_finalization_service import SessionFinalizationService
 
 
 router = APIRouter()
+
+
+@router.post("/{session_id}/session-final", summary="Commit ordered, immutable edge finalization")
+def session_final(session_id: UUID, payload: SessionFinalRequest, db: DBSessionDep,
+                  device_cabinet: CurrentDeviceCabinetDep, request: Request,
+                  idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None):
+    if idempotency_key is not None and idempotency_key != payload.final_event_id:
+        raise HTTPException(status_code=409, detail="Idempotency-Key must equal final_event_id.")
+    service = SessionFinalizationService(db)
+    try:
+        result = service.process(session_id, payload, cabinet_id=device_cabinet.id if device_cabinet else None)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ConflictError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    import math
+    for name, header in (("final_http_send_started_at_unix_ms", "X-Pi-HTTP-Send-Started-Ms"),
+                         ("session_final_committed_at_unix_ms", "X-Pi-Ledger-Committed-Ms")):
+        try:
+            value = float(request.headers[header])
+            if math.isfinite(value): service.trace[name] = value
+        except (KeyError, ValueError):
+            pass
+    SessionLifecycleService(db).publish_from_thread(session_id, trace=service.trace)
+    return JSONResponse(status_code=202 if result["ack_state"] == "AWAITING_EVENTS" else 200, content=result)
 
 
 @router.post(

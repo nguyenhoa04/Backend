@@ -30,6 +30,8 @@ class OrderService:
         payload: OrderCreateFromCartRequest,
         *,
         idempotency_key: str | None = None,
+        commit: bool = True,
+        preserve_unit_prices: bool = False,
     ) -> Order:
         if not payload.items:
             raise BusinessValidationError("Cart items must not be empty.")
@@ -37,6 +39,8 @@ class OrderService:
         session = self.session_repository.get_by_id(payload.session_id)
         if not session:
             raise NotFoundError("Shopping session not found.")
+        if session.checkout_version and commit:
+            raise ConflictError("Ordered checkout orders must be created inside the SESSION_FINAL transaction.")
         ensure_session_can_create_order(session)
 
         user = self.user_repository.get_by_id(session.user_id)
@@ -58,6 +62,9 @@ class OrderService:
             session.cabinet_id,
             payload.items,
         )
+        if preserve_unit_prices:
+            authoritative = {item.sku_snapshot: item.unit_price for item in payload.items}
+            resolved_items = [item.model_copy(update={"unit_price": authoritative[item.sku_snapshot]}) for item in resolved_items]
 
         subtotal = sum(item.unit_price * item.quantity for item in resolved_items)
         subtotal = Decimal(subtotal)
@@ -120,9 +127,14 @@ class OrderService:
                 )
             self.db.add_all(inventory_movements)
             self.session_repository.update(session)
-            self.db.commit()
+            if commit:
+                self.db.commit()
+            else:
+                self.db.flush()
             self.db.refresh(order)
         except IntegrityError as exc:
+            if not commit:
+                raise
             self.db.rollback()
             raise ConflictError("Failed to create order due to a database conflict.") from exc
         return order

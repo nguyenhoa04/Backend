@@ -19,6 +19,7 @@ from app.models.registration_qr_token import RegistrationQrToken
 from app.models.session_cart import SessionCart, SessionCartItem
 from app.models.session_cart_snapshot import SessionCartSnapshot
 from app.models.shopping_session import ShoppingSession
+from app.models.session_finalization import SessionFinalization
 from app.models.user import User
 from app.models.wallet import Wallet
 from app.models.wallet_transaction import WalletTransaction

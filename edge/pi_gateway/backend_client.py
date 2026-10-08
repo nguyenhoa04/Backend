@@ -219,6 +219,9 @@ class BackendClient:
         if self._resolved_cabinet_id is None:
             raise RuntimeError("Resolve cabinet before committing product events")
         body = result.to_dict()
+        body["interaction_sequence"] = connection.execute(
+            "SELECT COUNT(*) FROM fusion_event_ledger WHERE session_id=? AND status='CONFIRMED'", (session_id,)
+        ).fetchone()[0]
         evidence = dict(body.get("evidence") or {})
         trace = dict(evidence.get("latency_trace") or {})
         trace["outbox_queued_at_unix_ms"] = time.time() * 1000
@@ -241,6 +244,18 @@ class BackendClient:
     def wake_outbox(self) -> None:
         if self._wake_sync is not None:
             self._wake_sync()
+
+    def persist_session_final_outbox(self, connection, session_id: str, payload: dict) -> None:
+        self._queue.enqueue(connection=connection, item_type="session:session_final",
+            endpoint=f"/sessions/{session_id}/session-final", payload=payload,
+            session_id=session_id, device_id=self._settings.device_code, cabinet_id=self._resolved_cabinet_id,
+            event_id=payload["final_event_id"], idempotency_key=payload["final_event_id"],
+            correlation_id=payload["final_event_id"], headers={"Idempotency-Key": payload["final_event_id"]},
+            max_attempts=None)
+
+    def session_final_ack(self, session_id: str) -> dict | None:
+        item = self._queue.get_latest_by_idempotency_key(f"{session_id}:final")
+        return item.ack_response if item and item.status == "sent" else None
 
     def send_hardware_status(self, status: HardwareStatus) -> bool:
         payload = status.to_hardware_status_payload()
@@ -397,6 +412,8 @@ class BackendClient:
         )
 
     def _send_queue_item(self, item: QueueItem) -> bool:
+        if item.item_type == "device_event:checkout_started" and self._queue.has_unacknowledged_open_before(item):
+            return False
         if (item.priority == 0 or item.item_type in {
             "device_event:product_interaction", "telemetry:temp_cart",
             "device_event:door_closed", "device_event:cart_ready", "session:finalize_cart",
@@ -413,6 +430,18 @@ class BackendClient:
         logger.info("LATENCY_STAGE onset=%s event=%s stage=http_send_started at_ms=%s monotonic_ms=%.3f priority=P%d attempt=%d",
                     (item.payload.get("payload_json") or {}).get("onset_id"), item.event_id,
                     request_headers["X-Pi-HTTP-Send-Started-Ms"], time.monotonic() * 1000, item.priority, item.attempt_count + 1)
+        if item.item_type == "session:session_final":
+            import json
+            logger.info("CHECKOUT_RECORD %s", json.dumps({**(item.payload.get("trace") or {}),
+                "session_id": item.session_id, "final_event_id": item.event_id,
+                "final_http_send_started_at_unix_ms": float(request_headers["X-Pi-HTTP-Send-Started-Ms"]),
+                "final_http_send_started_at_monotonic_ms": time.monotonic() * 1000}))
+        elif item.item_type == "device_event:checkout_started":
+            import json
+            logger.info("CHECKOUT_RECORD %s", json.dumps({**((item.payload.get("payload_json") or {}).get("trace") or {}),
+                "session_id": item.session_id,
+                "checkout_started_sent_at_unix_ms": float(request_headers["X-Pi-HTTP-Send-Started-Ms"]),
+                "checkout_started_sent_at_monotonic_ms": time.monotonic() * 1000}))
         try:
             response = self._client.request(
                 method=item.method,
@@ -437,7 +466,12 @@ class BackendClient:
 
         if response.is_success:
             response_json = _safe_json(response)
+            if item.item_type == "session:session_final" and response_json.get("ack_state") == "AWAITING_EVENTS":
+                self._queue.mark_failed(item.id, error="AWAITING_EVENTS", retry_delay_seconds=self._retry_delay(item))
+                return False
             self._queue.mark_sent(item.id, status_code=response.status_code, response_json=response_json)
+            if item.item_type in {"device_event:checkout_started", "device_event:unlock_sent", "device_event:door_opened"}:
+                self.wake_outbox()
             logger.info(
                 "Queued backend request acknowledged | item_id=%s | endpoint=%s | correlation_id=%s",
                 item.id,

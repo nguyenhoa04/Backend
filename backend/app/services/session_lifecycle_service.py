@@ -13,6 +13,9 @@ from app.models.payment_attempt import PaymentAttemptStatus
 from app.repositories.order_repository import OrderRepository
 from app.repositories.payment_attempt_repository import PaymentAttemptRepository
 from app.repositories.session_repository import SessionRepository
+from app.repositories.wallet_repository import WalletRepository
+from app.models.session_cart import SessionCart
+from app.models.session_finalization import SessionFinalization
 from app.schemas.session_lifecycle import SessionLifecycleResponse
 from app.services.session_cart_realtime import session_cart_realtime
 
@@ -62,20 +65,28 @@ class SessionLifecycleService:
                 if hardware.get("sync_state") == "review_required":
                     failure_code = "unresolved_physical_events"
                     failure_reason = hardware.get("sync_message")
+        final = self.db.get(SessionFinalization, session_id)
+        if final and final.status in {"REVIEW_REQUIRED", "PAYMENT_FAILED", "AWAITING_EVENTS"}:
+            failure_code = final.status.lower()
+            failure_reason = (final.response_json or {}).get("reason")
         return SessionLifecycleResponse(
-            session_id=session_id, status=status, session_status=session.status.value,
+            session_id=session_id, status=session.checkout_state or status, session_status=session.status.value,
             order_id=order.id if order else None, order_code=order.order_code if order else None,
             final_amount=order.final_amount if order else session.total_amount,
             payment_status=order.payment_status.value if order else None,
             failure_code=failure_code, failure_reason=failure_reason,
             updated_at=datetime.now(timezone.utc), session=session, order=order,
+            lifecycle_version=session.checkout_version or None,
+            wallet_balance=(wallet.balance if (wallet := WalletRepository(self.db).get_by_user_id(session.user_id)) else None),
+            cart_version=(cart.cart_version if (cart := self.db.scalar(select(SessionCart).where(SessionCart.session_id == session_id))) else 0),
         )
 
-    def publish_from_thread(self, session_id: UUID, phase: str | None = None) -> None:
+    def publish_from_thread(self, session_id: UUID, phase: str | None = None, trace: dict | None = None) -> None:
         # Called from FastAPI's sync request worker. Never let a broken socket
         # undo or retry a committed order/payment transaction.
         try:
             snapshot = self.get(session_id, phase=phase)
+            snapshot.trace = trace
             from_thread.run(session_cart_realtime.broadcast_lifecycle, snapshot)
         except Exception:
             logger.exception("SESSION_STATUS_BROADCAST failed session=%s", session_id)

@@ -1056,7 +1056,7 @@ def test_recovered_session_requires_its_persisted_real_door_open(tmp_path, obser
     assert recovered_vision.state.status == ("door_closed" if observed_open else "active")
 
 
-def test_force_finalize_starts_vision_reconciliation_without_door_open(tmp_path):
+def test_force_finalize_cannot_invent_a_physical_close(tmp_path):
     vision = coordinator(tmp_path, {
         ("baseline", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
         ("final", "shelf_1"): [inventory("shelf_1", {"pocky_strawberry_38g": 3})],
@@ -1074,6 +1074,6 @@ def test_force_finalize_starts_vision_reconciliation_without_door_open(tmp_path)
     controller._maybe_finalize_session = Mock()
     controller.force_finalize()
     assert controller.session.door_opened_at is None
-    assert controller.session.door_closed_at is not None
-    assert vision.state.status == "final_pending"
-    controller._maybe_finalize_session.assert_called_once_with(force=True)
+    assert controller.session.door_closed_at is None
+    assert vision.state.status == "active"
+    controller._maybe_finalize_session.assert_not_called()

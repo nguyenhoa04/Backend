@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from uuid import uuid4
 import time
 import json
 from collections import defaultdict
@@ -13,6 +14,7 @@ from app.schemas.temp_cart_telemetry import TempCartTelemetryResponse
 from app.schemas.session_lifecycle import SessionLifecycleResponse
 
 logger = logging.getLogger(__name__)
+BACKEND_CLOCK_ID = str(uuid4())
 
 
 class SessionCartRealtimeService:
@@ -83,6 +85,13 @@ class SessionCartRealtimeService:
             )
 
     async def broadcast_lifecycle(self, snapshot: SessionLifecycleResponse) -> None:
+        if snapshot.trace:
+            stage = "websocket_receipt_broadcast" if snapshot.status == "completed" else "websocket_processing_broadcast"
+            snapshot.trace = {**snapshot.trace, "session_id": str(snapshot.session_id),
+                              "backend_clock_id": BACKEND_CLOCK_ID,
+                              f"{stage}_at_unix_ms": time.time() * 1000,
+                              f"{stage}_at_monotonic_ms": time.monotonic() * 1000}
+            logger.info("CHECKOUT_RECORD %s", json.dumps(snapshot.trace, sort_keys=True))
         logger.info(
             "SESSION_STATUS_BROADCAST session=%s status=%s session_status=%s order=%s payment=%s",
             snapshot.session_id, snapshot.status, snapshot.session_status,

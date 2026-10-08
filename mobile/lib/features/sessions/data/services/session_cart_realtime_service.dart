@@ -157,7 +157,19 @@ class SessionCartRealtimeService {
       if (type == 'session.status' || type == 'session.status.snapshot') {
         final data = decoded['data'];
         if (data is Map<String, dynamic>) {
-          final lifecycle = SessionLifecycleModel.fromJson(data);
+          final lifecycle = SessionLifecycleModel.fromJson({
+            ...data,
+            'trace': {
+              if (data['trace'] is Map<String, dynamic>)
+                ...data['trace'] as Map<String, dynamic>,
+              if (data['status'] == 'processing' ||
+                  data['status'] == 'payment_processing')
+                'flutter_processing_received_at_unix_ms': receivedAt,
+              if (data['status'] == 'completed')
+                'flutter_receipt_received_at_unix_ms': receivedAt,
+              'flutter_parse_ms': receiveTimer.elapsedMicroseconds / 1000,
+            },
+          });
           if (lifecycle.sessionId == sessionId) _onLifecycle?.call(lifecycle);
         } else {
           throw const FormatException(

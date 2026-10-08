@@ -19,5 +19,9 @@ class SessionLifecycleResponse(BaseModel):
     failure_code: str | None = None
     failure_reason: str | None = None
     updated_at: datetime
+    lifecycle_version: int | None = None
+    wallet_balance: Decimal | None = None
+    cart_version: int | None = None
+    trace: dict | None = None
     session: ShoppingSessionResponse
     order: OrderResponse | None = None

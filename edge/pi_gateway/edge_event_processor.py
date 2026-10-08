@@ -52,6 +52,14 @@ class EdgeEventProcessor:
     def cart(self) -> TempCart:
         return self._cart
 
+    @property
+    def ledger(self) -> EventLedger:
+        return self._ledger
+
+    @property
+    def has_pending_evidence(self) -> bool:
+        return self._fusion.has_pending_evidence
+
     def start_session(self, session_id: str) -> TempCart:
         self._session_id = session_id
         self._fusion.reset_pending(processed_results=[

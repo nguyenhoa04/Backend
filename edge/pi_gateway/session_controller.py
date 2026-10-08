@@ -8,6 +8,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from backend_client import BackendClient
+from checkout import CheckoutCoordinator
+from pathlib import Path
 from config import Settings
 from edge_event_processor import EdgeEventProcessor
 from esp32_bridge import Esp32Bridge
@@ -91,6 +93,20 @@ class SessionController:
         self._baseline_retry_at = 0.0
         self._baseline_weight_prime: _BaselineWeightPrime | None = None
         self._door_closed_event_sent_for: str | None = None
+        self._door_opened_monotonic: float | None = None
+        self._door_open_warning_sent = False
+        self._door_stuck_open_sent = False
+        self._checkout = self._create_checkout()
+
+    def _create_checkout(self):
+        processor = self._edge_event_processor
+        self._checkout_store_unavailable = bool(isinstance(self._backend, BackendClient) and processor is not None
+            and Path(processor.ledger.db_path).resolve() != Path(self._backend._queue.db_path).resolve())
+        if (isinstance(self._backend, BackendClient) and processor is not None and self._weight_event_detector is not None
+                and Path(processor.ledger.db_path).resolve() == Path(self._backend._queue.db_path).resolve()):
+            return CheckoutCoordinator(settings=self._settings, processor=processor, detector=self._weight_event_detector,
+                vision=self._shelf_vision, reconciler=self._final_reconciler, backend=self._backend, catalog=self._catalog)
+        return None
 
     @property
     def hardware_status(self) -> HardwareStatus:
@@ -149,6 +165,21 @@ class SessionController:
                 recovered.door_closed_at = utc_now()
             if recovered.status == "pending_checkout":
                 self._door_closed_event_sent_for = recovered.session_id
+            if getattr(self, "_checkout", None) is not None:
+                restored_close = self._checkout.restore(recovered.session_id)
+                if restored_close:
+                    recovered.door_closed_at = recovered.door_closed_at or utc_now()
+                elif recovered.status == "pending_checkout":
+                    # Backend phase is proof of a previous close, but missing
+                    # local evidence cannot authorize a payable final.
+                    self._checkout.close(recovered.session_id, now=time.monotonic(), recovered=True)
+                    self._checkout.mark_abnormal("CLOSE_RECOVERY_EVIDENCE_UNAVAILABLE")
+            if recovered.door_closed_at is None and recovered.door_opened_at is not None:
+                opened = getattr(getattr(self, "_checkout", None), "door_opened_unix_ms", None)
+                elapsed = max(0, time.time() - opened / 1000) if opened else 0
+                self._door_opened_monotonic = time.monotonic() - elapsed
+                if not opened and getattr(self, "_checkout", None) is not None:
+                    self._checkout.mark_abnormal("OPEN_DURATION_UNKNOWN_AFTER_RESTART")
             logger.warning(
                 "Recovered active backend session after gateway restart | session=%s | status=%s",
                 recovered.session_id,
@@ -160,6 +191,21 @@ class SessionController:
                 recovered.session_id,
                 recovered.status,
             )
+        elif recovered is None and getattr(self, "_checkout", None) is not None:
+            for final in self._checkout.ledger.list_session_finals():
+                ack = self._backend.session_final_ack(final["session_id"])
+                if not ack or ack.get("ack_state") != "COMPLETED":
+                    # A committed final may have reached Backend before the Pi
+                    # lost its HTTP ACK. Restore the local gate until retry ACK.
+                    session = SessionContext(final["session_id"], "RECOVERED-FINAL", self._hardware.cabinet_id or "",
+                        self._settings.cabinet_code, None, "pending_checkout")
+                    session.door_closed_at = utc_now()
+                    self._sessions.start(session)
+                    self._hardware.active_session_id = session.session_id
+                    self._restore_or_clear_cart(session.session_id)
+                    self._checkout.restore(session.session_id)
+                    logger.warning("FINAL_ACK_RECOVERY session=%s state=PHYSICAL_READY gate=SESSION_NOT_READY", session.session_id)
+                    break
 
     def start_session_from_qr(self, qr_token: str) -> bool:
         if self.session:
@@ -201,6 +247,10 @@ class SessionController:
         return self._bridge.send_command("PING")
 
     def request_unlock(self) -> bool:
+        if self.session and (self.session.door_closed_at is not None or
+                (getattr(self, "_checkout", None) is not None and self._checkout.boundary is not None)):
+            logger.warning("UNLOCK_BLOCKED reason=previous_checkout_not_acknowledged")
+            return False
         if not self.session:
             logger.warning("No active session for manual unlock")
             return False
@@ -266,6 +316,9 @@ class SessionController:
         Khởi động session đã được tạo sẵn bởi app (static QR flow).
         Khác start_session_from_qr: session đã tồn tại trên backend, không cần tạo mới.
         """
+        if self.session is not None:
+            logger.warning("SESSION_START_BLOCKED reason=previous_session_active")
+            return
         self._sessions.start(session)
         self._hardware.active_session_id = session.session_id
         self._hardware.cabinet_id = session.cabinet_id
@@ -337,23 +390,8 @@ class SessionController:
             logger.warning("No active session to finalize")
             return
         if current.door_closed_at is None:
-            current.door_closed_at = utc_now()
-            if getattr(self, "_shelf_vision", None) is None:
-                sent = self._send_device_event(
-                    "door_closed",
-                    current.session_id,
-                    payload_json=self._door_closed_payload(
-                        forced=True,
-                        source="gateway_console",
-                    ),
-                )
-                if not sent:
-                    logger.warning(
-                        "Cannot force finalize because door_closed could not be queued | session=%s",
-                        current.session_id,
-                    )
-                    return
-                self._door_closed_event_sent_for = current.session_id
+            logger.error("FINALIZE_REJECTED session=%s reason=no_physical_close_boundary", current.session_id)
+            return
         current.next_finalize_attempt_at = 0.0
         self._advance_vision_workflow()
         self._maybe_finalize_session(force=True)
@@ -389,6 +427,8 @@ class SessionController:
                     message.value,
                     shelf_id=normalized_shelf,
                     timestamp_monotonic=now,
+                    final_sample=message.payload.get("final_sample", False),
+                    sample_sequence=message.payload.get("sample_sequence"),
                 )
             except TypeError:
                 # Compatibility for small test/hardware adapters that implement
@@ -419,6 +459,8 @@ class SessionController:
             return
 
         if message.kind == "error":
+            if getattr(self, "_checkout", None) is not None and self.session:
+                self._checkout.mark_abnormal("SENSOR_UNAVAILABLE")
             self._hardware.sync_state = "failed"
             self._hardware.sync_message = message.text
             self._hardware.mark_event("hardware_error")
@@ -430,6 +472,9 @@ class SessionController:
         *,
         shelf_id: str = "shelf_1",
         timestamp_monotonic: float | None = None,
+        fresh: bool = True,
+        final_sample: bool = False,
+        sample_sequence: int | None = None,
     ) -> None:
         if weight_g is None or not math.isfinite(weight_g):
             return
@@ -450,6 +495,13 @@ class SessionController:
                     timestamp_monotonic=timestamp_monotonic if timestamp_monotonic is not None else time.monotonic(),
             )
             shelf_vision = getattr(self, "_shelf_vision", None)
+            checkout = getattr(self, "_checkout", None)
+            closed = checkout is not None and checkout.boundary is not None
+            if closed:
+                if fresh and final_sample:
+                    checkout.observe_final_weight(shelf_id, reading.timestamp_monotonic, weight_g, sample_sequence=sample_sequence)
+                if checkout.final_payload is not None:
+                    return
             if shelf_vision is not None and (
                 getattr(self, "_pending_baseline_unlock", None) is not None
                 or shelf_vision.state is None or not shelf_vision.state.baseline_valid
@@ -471,7 +523,8 @@ class SessionController:
                     self._hardware.is_weight_stable = self._weight_event_detector.is_stable(shelf_id)
                 return
             self._expire_weight_onsets(reading.timestamp_monotonic)
-            onset = self._weight_event_detector.observe_onset(reading)
+            onset = (self._weight_event_detector.active_onset(shelf_id) if closed
+                     else self._weight_event_detector.observe_onset(reading))
             if shelf_vision is not None and self.session is not None and onset is not None:
                 detector = self._weight_event_detector
                 shelf_vision.observe_weight_change(
@@ -481,7 +534,7 @@ class SessionController:
                     spread_g=detector.config.stable_max_spread_g,
                     onset=onset,
                 )
-            event = self._weight_event_detector.process(reading)
+            event = self._weight_event_detector.process(reading, allow_new_onset=not closed)
             if (event is None and onset is not None and shelf_vision is not None
                     and self._weight_event_detector.active_onset(shelf_id) is None):
                 shelf_vision.discard_onset(onset.onset_id)
@@ -553,7 +606,7 @@ class SessionController:
             self._last_weight_sample_monotonic = now
             try:
                 self._handle_weight(
-                    weight_g, shelf_id=shelf_id, timestamp_monotonic=now
+                    weight_g, shelf_id=shelf_id, timestamp_monotonic=now, fresh=False
                 )
             except TypeError:
                 self._handle_weight(weight_g)
@@ -566,7 +619,14 @@ class SessionController:
         if not current:
             return
 
+        if state == "open" and getattr(self, "_checkout", None) is not None and self._checkout.boundary is not None:
+            self._checkout.mark_abnormal("DOOR_REOPENED_AFTER_CLOSE")
+            return
         if state == "open" and current.door_opened_at is None:
+            self._door_opened_monotonic = time.monotonic()
+            if getattr(self, "_checkout", None) is not None:
+                self._checkout.door_opened_unix_ms = time.time() * 1000
+                self._checkout.persist()
             current.door_opened_at = utc_now()
             shelf_vision = getattr(self, "_shelf_vision", None)
             if shelf_vision is not None:
@@ -578,7 +638,18 @@ class SessionController:
                 logger.info("DOOR_CLOSE_IGNORED_BEFORE_OPEN session=%s", current.session_id)
                 return
             first_close = current.door_closed_at is None
-            current.door_closed_at = utc_now()
+            current.door_closed_at = current.door_closed_at or utc_now()
+            checkout = getattr(self, "_checkout", None)
+            if checkout is not None:
+                if first_close:
+                    checkout.close(current.session_id, now=time.monotonic())
+                    if self._shelf_vision:
+                        self._shelf_vision.mark_door_closed()
+                    self.request_status()
+                    self._bridge.send_command("FINAL_WEIGHT_SNAPSHOT", wait_on_failure=False)
+                    self._hardware.sync_state = "finalizing"
+                    self._hardware.sync_message = "Processing payment..."
+                return
             # With shelf vision enabled, the backend-facing close event must be
             # emitted only after final inventory reconciliation. Sending it
             # early could make an apparently empty session complete before the
@@ -609,6 +680,9 @@ class SessionController:
         normalized = "unlocked" if state == "opened" else state
         self._hardware.lock_state = normalized
         self._hardware.mark_event(f"lock_{normalized}")
+        checkout = getattr(self, "_checkout", None)
+        if checkout is not None and normalized == "locked":
+            checkout.confirm_lock(door_closed=self._hardware.door_state == "closed")
 
         current = self.session
         if current and normalized == "failed":
@@ -617,25 +691,8 @@ class SessionController:
         # esp32_node_1 has an MC-38 door sensor. Its relay re-locks after five
         # seconds even while the door remains open, so DOOR: closed must be the
         # authoritative close signal. Keep this path only for legacy firmware.
-        if (
-            self._settings.lock_close_is_door_close
-            and current
-            and normalized == "locked"
-            and self._hardware.active_session_id
-        ):
-            logger.info("Lock re-locked after unlock; treating as door closed and triggering finalize")
-            current.door_closed_at = utc_now()
-            shelf_vision = getattr(self, "_shelf_vision", None)
-            if shelf_vision is not None:
-                shelf_vision.mark_door_closed()
-            else:
-                sent = self._send_device_event(
-                    "door_closed",
-                    current.session_id,
-                    payload_json=self._door_closed_payload(source="legacy_lock_fallback"),
-                )
-                if sent:
-                    self._door_closed_event_sent_for = current.session_id
+        if self._settings.lock_close_is_door_close and normalized == "locked":
+            logger.warning("LOCK_CLOSE_FALLBACK_DISABLED reason=physical_door_close_required")
 
     def _apply_status_payload(self, payload: dict[str, str]) -> None:
         if "door" in payload:
@@ -662,9 +719,43 @@ class SessionController:
             except (TypeError, ValueError):
                 logger.warning("Invalid weight in STATUS payload: %s", payload["weight"])
         self._hardware.mark_event("status_sync")
+        checkout = getattr(self, "_checkout", None)
+        if checkout is not None:
+            checkout.confirm_lock(door_closed=payload.get("door") == "closed" and payload.get("lock") == "locked")
 
     def _maybe_finalize_session(self, force: bool = False) -> None:
         current = self.session
+        self._check_open_door_duration()
+        if current and current.door_closed_at and getattr(self, "_checkout_store_unavailable", False):
+            self._hardware.sync_state = "review_required"
+            self._hardware.sync_message = "Atomic checkout requires Ledger and Outbox in the same SQLite database"
+            return
+        checkout = getattr(self, "_checkout", None)
+        if checkout is not None and current is not None:
+            if checkout.boundary is None:
+                for shelf in self._settings.active_shelves:
+                    actual = self._weight_event_detector.stable_weight(shelf)
+                    if actual is not None and self._weight_event_detector.is_stable(shelf):
+                        checkout.observe_drift(shelf, actual)
+                return
+            now = time.monotonic()
+            if now >= checkout.next_snapshot and not checkout.final_payload:
+                self._bridge.send_command("FINAL_WEIGHT_SNAPSHOT", wait_on_failure=False)
+                checkout.next_snapshot = now + self._settings.baseline_weight_snapshot_interval_ms / 1000
+            result = checkout.advance(now)
+            if result:
+                self._hardware.sync_state = "review_required" if result["final_status"] == "REVIEW_REQUIRED" else "physical_ready"
+                self._hardware.sync_message = ",".join(result["reasons"]) or "Final committed; waiting for Backend ACK"
+                ack = self._backend.session_final_ack(current.session_id)
+                if ack and ack.get("ack_state") == "COMPLETED":
+                    if (checkout.lock_confirmed and not checkout.abnormal
+                            and self._hardware.door_state == "closed" and self._hardware.lock_state == "locked"):
+                        logger.info("SESSION_READY session=%s final_event=%s", current.session_id, result["final_event_id"])
+                        self._end_session_locally()
+                    else:
+                        self._hardware.sync_state = "review_required"
+                        self._hardware.sync_message = "Payment acknowledged; cabinet safety must be reconfirmed before admission"
+            return
         if not current or current.door_closed_at is None:
             return
 
@@ -766,12 +857,33 @@ class SessionController:
         logger.warning("Cart finalization failed | session=%s", current.session_id)
         self._sessions.mark_finalize_retry(now + 5.0)
 
+    def _check_open_door_duration(self) -> None:
+        opened = getattr(self, "_door_opened_monotonic", None)
+        if opened is None or self.session is None or self._hardware.door_state != "open":
+            return
+        elapsed_ms = (time.monotonic() - opened) * 1000
+        for threshold, attr, event in (
+            (self._settings.door_open_warning_ms, "_door_open_warning_sent", "door_open_warning"),
+            (self._settings.door_stuck_open_ms, "_door_stuck_open_sent", "stuck_open"),
+        ):
+            if elapsed_ms >= threshold and not getattr(self, attr, False):
+                setattr(self, attr, True)
+                self._send_device_event(event, self.session.session_id, payload_json={"open_duration_ms": elapsed_ms})
+                if event == "stuck_open":
+                    self._hardware.sync_state = "stuck_open"
+                    checkout = getattr(self, "_checkout", None)
+                    if checkout:
+                        checkout.mark_abnormal("STUCK_OPEN")
+                logger.warning("DOOR_SAFETY session=%s event=%s elapsed_ms=%.3f", self.session.session_id, event, elapsed_ms)
+
     def _handle_heartbeat(self) -> None:
         now = time.monotonic()
 
         if self._hardware.is_online and self._last_device_seen_monotonic:
             age = now - self._last_device_seen_monotonic
             if age >= self._settings.heartbeat_interval_seconds * 2 and not self._offline_event_sent:
+                if getattr(self, "_checkout", None) is not None and self.session:
+                    self._checkout.mark_abnormal("SENSOR_UNAVAILABLE")
                 self._hardware.is_online = False
                 self._hardware.mark_event("device_offline")
                 self._send_device_event("device_offline", session_id=None, payload_json={"reason": "heartbeat_timeout"})
@@ -793,6 +905,9 @@ class SessionController:
         self._sessions.clear()
         self._finalize_review_logged_for = None
         self._door_closed_event_sent_for = None
+        self._checkout = self._create_checkout()
+        self._door_opened_monotonic = None
+        self._door_open_warning_sent = self._door_stuck_open_sent = False
         self._telemetry.push_if_needed(
             hardware_status=self._hardware,
             session=None,
@@ -870,6 +985,11 @@ class SessionController:
                     and detector.is_stable(shelf_id))
 
     def _send_unlock(self, session: SessionContext, payload: dict) -> bool:
+        checkout = getattr(self, "_checkout", None)
+        if checkout is not None:
+            weights = {shelf: weight for shelf in self._settings.active_shelves
+                       if (weight := self._weight_event_detector.stable_weight(shelf)) is not None}
+            checkout.begin(session.session_id, weights)
         if self._bridge.send_command("UNLOCK"):
             self._hardware.lock_state = "unlocking"
             self._hardware.sync_state = "idle"
@@ -942,6 +1062,8 @@ class SessionController:
                 self._baseline_retry_at = now + 1.0
 
         if self._edge_event_processor is not None:
+            if getattr(self, "_checkout", None) is not None and self._checkout.final_payload is not None:
+                return
             for candidate in vision.poll_interactions():
                 committed = self._edge_event_processor.handle_vision(candidate)
                 reconcile = getattr(vision, "reconcile_interaction", None)
@@ -961,6 +1083,8 @@ class SessionController:
 
         current = self.session
         state = vision.state
+        if getattr(self, "_checkout", None) is not None:
+            return
         if (
             current is not None
             and current.door_closed_at is None

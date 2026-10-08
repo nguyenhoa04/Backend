@@ -34,6 +34,7 @@ class PaymentService:
         order_id: UUID,
         description: str | None = None,
         idempotency_key: str | None = None,
+        commit: bool = True,
     ):
         order = self.order_repository.get_by_id_for_update(order_id)
         if not order:
@@ -84,7 +85,10 @@ class PaymentService:
             attempt.status = PaymentAttemptStatus.FAILED
             attempt.failure_code, attempt.failure_message = "wallet_not_found", "Wallet not found."
             self.payment_attempt_repository.update(attempt)
-            self.db.commit()
+            if commit:
+                self.db.commit()
+            else:
+                self.db.flush()
             logger.warning("PAYMENT_FAILED order=%s code=wallet_not_found", order.id)
             raise NotFoundError("Wallet not found.")
 
@@ -113,7 +117,10 @@ class PaymentService:
                 complete_session(order.shopping_session)
                 self.session_repository.update(order.shopping_session)
 
-            self.db.commit()
+            if commit:
+                self.db.commit()
+            else:
+                self.db.flush()
             self.db.refresh(order)
             self.db.refresh(transaction)
             logger.info("SESSION_COMPLETED session=%s order=%s payment=paid", order.session_id, order.id)
@@ -126,11 +133,16 @@ class PaymentService:
             )
             attempt.failure_message = str(exc)
             self.payment_attempt_repository.update(attempt)
-            self.db.commit()
+            if commit:
+                self.db.commit()
+            else:
+                self.db.flush()
             logger.warning("PAYMENT_FAILED session=%s order=%s code=%s reason=%s",
                            order.session_id, order.id, attempt.failure_code, attempt.failure_message)
             raise
         except IntegrityError as exc:
+            if not commit:
+                raise
             self.db.rollback()
             raise ConflictError("Payment failed due to a database conflict.") from exc
         return order, transaction, wallet.balance

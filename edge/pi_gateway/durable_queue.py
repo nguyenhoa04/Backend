@@ -13,12 +13,13 @@ from uuid import uuid4
 COMMERCE_TYPES = (
     "device_event:product_interaction", "device_event:door_closed",
     "device_event:cart_ready", "session:finalize_cart",
+    "session:session_final",
     # These establish the session state required by product_interaction.
     "device_event:unlock_sent", "device_event:unlock_failed", "device_event:door_opened",
 )
 COALESCIBLE_TYPES = ("telemetry:weight", "telemetry:hardware_status", "telemetry:temp_cart")
 _COMMERCE_SQL = ",".join(f"'{kind}'" for kind in COMMERCE_TYPES)
-_PRIORITY_SQL = f"CASE WHEN item_type IN ({_COMMERCE_SQL}) THEN 0 WHEN item_type = 'telemetry:temp_cart' THEN 1 ELSE 2 END"
+_PRIORITY_SQL = f"CASE WHEN item_type IN ({_COMMERCE_SQL}) THEN 0 WHEN item_type IN ('telemetry:temp_cart', 'device_event:checkout_started') THEN 1 ELSE 2 END"
 
 
 def utc_now() -> datetime:
@@ -63,7 +64,7 @@ class QueueItem:
 
     @property
     def priority(self) -> int:
-        return 0 if self.item_type in COMMERCE_TYPES else 1 if self.item_type == "telemetry:temp_cart" else 2
+        return 0 if self.item_type in COMMERCE_TYPES else 1 if self.item_type in {"telemetry:temp_cart", "device_event:checkout_started"} else 2
 
 
 class DurableQueue:
@@ -230,13 +231,20 @@ class DurableQueue:
         """Commerce snapshots/checkout must not overtake a retry-delayed child."""
         if not item.session_id:
             return False
+        prior_types = _COMMERCE_SQL + (", 'device_event:checkout_started'" if item.item_type == "session:session_final" else "")
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT 1 FROM outbox_queue WHERE session_id = ? AND id < ? "
-                f"AND item_type IN ({_COMMERCE_SQL}) AND status NOT IN ('sent', 'superseded') LIMIT 1",
+                f"AND item_type IN ({prior_types}) AND status NOT IN ('sent', 'superseded') LIMIT 1",
                 (item.session_id, item.id),
             ).fetchone()
         return row is not None
+
+    def has_unacknowledged_open_before(self, item: QueueItem) -> bool:
+        with self._connect() as connection:
+            return connection.execute("SELECT 1 FROM outbox_queue WHERE session_id=? AND id<? "
+                "AND item_type IN ('device_event:unlock_sent','device_event:door_opened') "
+                "AND status NOT IN ('sent','superseded') LIMIT 1", (item.session_id, item.id)).fetchone() is not None
 
     def claim(self, item_id: int) -> bool:
         with self._connect() as conn:

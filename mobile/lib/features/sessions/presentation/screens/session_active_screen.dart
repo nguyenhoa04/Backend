@@ -70,6 +70,10 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
     _completionHandled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      final userId = ref.read(authProvider).user?.id;
+      if (userId != null) {
+        unawaited(ref.read(walletProvider).loadWallet(userId, silent: true));
+      }
       if (lifecycle.order != null) {
         ref.read(orderProvider).selectOrder(lifecycle.order!);
       }
@@ -169,6 +173,11 @@ class _LifecyclePanel extends StatelessWidget {
     final pending = lifecycle.status == 'pending_checkout';
     final message = switch (lifecycle.status) {
       'finalizing' => 'Checking cart...',
+      'processing' => 'Đang tính tiền...',
+      'awaiting_events' => 'Đang đồng bộ giỏ hàng...',
+      'review_required' => 'Cần kiểm tra giỏ hàng. Chưa thanh toán.',
+      'stuck_open' => 'Cửa mở quá lâu. Vui lòng đóng cửa.',
+      'door_open_warning' => 'Vui lòng đóng cửa khi mua hàng xong.',
       'payment_processing' => 'Processing payment...',
       'payment_failed' => 'Payment failed',
       'pending_checkout' => 'Cart finalized — payment required',
@@ -186,6 +195,10 @@ class _LifecyclePanel extends StatelessWidget {
           children: [
             Text(message, style: Theme.of(context).textTheme.titleMedium),
             if (lifecycle.failureReason != null) Text(lifecycle.failureReason!),
+            if (lifecycle.isCompleted && lifecycle.walletBalance != null)
+              Text(
+                'Số dư ví: ${lifecycle.walletBalance!.toStringAsFixed(0)} VND',
+              ),
             if ((failed || pending) && lifecycle.orderId != null) ...[
               TextButton(
                 onPressed: () => context.push('/orders/${lifecycle.orderId}'),

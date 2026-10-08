@@ -68,6 +68,10 @@ class SensorFusionEngine:
             if result.evidence.get("weight_event_id"):
                 self._seen_weight_ids.add(str(result.evidence["weight_event_id"]))
 
+    @property
+    def has_pending_evidence(self) -> bool:
+        return bool(self._weights or self._vision)
+
     def ingest_vision(self, candidate: VisionCandidate) -> list[FusionResult]:
         if candidate.candidate_id in self._seen_vision_ids:
             return []

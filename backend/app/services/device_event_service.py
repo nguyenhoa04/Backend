@@ -38,7 +38,11 @@ class DeviceEventService:
             raise ConflictError("Cabinet is not active.")
 
         commerce_id = None
+        interaction_sequence = None
         if payload.event_type == DeviceEventType.PRODUCT_INTERACTION:
+            interaction_sequence = (payload.payload_json or {}).get("interaction_sequence")
+            if interaction_sequence is not None and (type(interaction_sequence) is not int or interaction_sequence < 1):
+                raise BusinessValidationError("interaction_sequence must be a positive integer.")
             commerce_id = (payload.payload_json or {}).get("event_id")
             if not isinstance(commerce_id, str) or not commerce_id.strip() or len(commerce_id) > 255:
                 raise BusinessValidationError("Product interaction requires a bounded stable event_id.")
@@ -50,11 +54,24 @@ class DeviceEventService:
             if existing is not None:
                 return self._duplicate_ack(existing, payload)
 
+        session = None
+        if payload.session_id:
+            # Use the same lock order as SESSION_FINAL on PostgreSQL. Reserve
+            # the session before event FK/cart writes, so a concurrent final
+            # cannot validate a cart while another product writer changes it.
+            session = self.db.scalar(select(ShoppingSession).where(ShoppingSession.id == payload.session_id)
+                                     .with_for_update().execution_options(populate_existing=True))
+            if session is None:
+                raise NotFoundError("Shopping session not found.")
+            if session.cabinet_id != cabinet.id:
+                raise ConflictError("Shopping session does not belong to this cabinet.")
+
         event = DeviceEvent(
             cabinet_id=payload.cabinet_id, session_id=payload.session_id,
             device_type=payload.device_type, device_code=payload.device_code,
             event_type=payload.event_type, correlation_id=payload.correlation_id,
             event_id=commerce_id, payload_json=payload.payload_json,
+            interaction_sequence=interaction_sequence,
         )
         try:
             # Reserve the unique event before reading/mutating cart quantities.
@@ -69,16 +86,16 @@ class DeviceEventService:
                 return self._duplicate_ack(existing, payload)
             raise ConflictError("Failed to reserve device event due to a database conflict.") from exc
 
-        session = None
-        if payload.session_id:
-            session = self.session_repository.get_by_id(payload.session_id)
-            if not session:
-                raise NotFoundError("Shopping session not found.")
-            if session.cabinet_id != cabinet.id:
-                raise ConflictError("Shopping session does not belong to this cabinet.")
+        if session is not None:
+            # SQLite's event reservation acquires the writer lock; discard a
+            # session snapshot read before a concurrent finalization committed.
+            self.db.refresh(session)
             self._apply_session_transition(session, payload.event_type, payload.payload_json)
             if payload.event_type == DeviceEventType.PRODUCT_INTERACTION:
                 self._apply_product_interaction(session, payload.payload_json or {})
+                if interaction_sequence is not None and session.checkout_state is None:
+                    session.checkout_state = "shopping"
+                    session.checkout_version += 1
 
         try:
             if session:
@@ -204,6 +221,24 @@ class DeviceEventService:
         payload_json: dict | None = None,
     ) -> None:
         now = datetime.now(timezone.utc)
+
+        if event_type == DeviceEventType.CHECKOUT_STARTED:
+            if session.status not in {ShoppingSessionStatus.SHOPPING, ShoppingSessionStatus.PENDING_CHECKOUT}:
+                raise ConflictError("checkout_started requires an active shopping session.")
+            if not payload_json or payload_json.get("lock_confirmed") is not True or not payload_json.get("door_closed_at_unix_ms"):
+                raise BusinessValidationError("checkout_started requires physical close and known lock state.")
+            transition_session(session, ShoppingSessionStatus.PENDING_CHECKOUT)
+            session.closed_at = session.closed_at or now
+            session.checkout_state = "processing"
+            session.checkout_version += 1
+            return
+
+        if event_type in {DeviceEventType.DOOR_OPEN_WARNING, DeviceEventType.STUCK_OPEN}:
+            if session.status != ShoppingSessionStatus.SHOPPING:
+                raise ConflictError("Open-door safety event requires shopping state.")
+            session.checkout_state = event_type.value
+            session.checkout_version += 1
+            return
 
         if event_type == DeviceEventType.UNLOCK_SENT:
             if session.status != ShoppingSessionStatus.AUTHORIZED:

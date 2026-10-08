@@ -54,6 +54,10 @@ class EventLedger:
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
             for result in results:
+                final = connection.execute("SELECT payload_json FROM edge_session_final WHERE session_id=?", (session_id,)).fetchone()
+                if final and json.loads(final[0])["final_status"] != "REVIEW_REQUIRED":
+                    if not connection.execute("SELECT 1 FROM fusion_event_ledger WHERE event_id=?", (result.event_id,)).fetchone():
+                        raise RuntimeError("A payable immutable SESSION_FINAL seals its interaction stream")
                 cursor = connection.execute(
                     """
                     INSERT OR IGNORE INTO fusion_event_ledger (
@@ -131,6 +135,42 @@ class EventLedger:
             row = connection.execute("SELECT * FROM delivery_commit_receipts WHERE event_id = ?", (event_id,)).fetchone()
         return ({"ledger_committed_at_unix_ms": row["committed_at_unix_ms"],
                  "ledger_committed_at_monotonic_ms": row["committed_at_monotonic_ms"]} if row else {})
+
+    def save_checkout_state(self, session_id: str, state: dict) -> None:
+        with self._connect() as connection:
+            connection.execute("INSERT INTO edge_checkout_state VALUES (?, ?) ON CONFLICT(session_id) "
+                               "DO UPDATE SET state_json=excluded.state_json", (session_id, json.dumps(state, sort_keys=True)))
+
+    def load_checkout_state(self, session_id: str) -> dict | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT state_json FROM edge_checkout_state WHERE session_id=?", (session_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def load_session_final(self, session_id: str) -> dict | None:
+        with self._connect() as connection:
+            row = connection.execute("SELECT payload_json FROM edge_session_final WHERE session_id=?", (session_id,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def list_session_finals(self) -> list[dict]:
+        with self._connect() as connection:
+            rows = connection.execute("SELECT payload_json FROM edge_session_final ORDER BY created_at DESC").fetchall()
+        return [json.loads(row[0]) for row in rows]
+
+    def commit_session_final(self, session_id: str, payload: dict, *, outbox_writer) -> dict:
+        """One immutable final decision and outbox in the shared SQLite transaction."""
+        with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            row = connection.execute("SELECT payload_json FROM edge_session_final WHERE session_id=?", (session_id,)).fetchone()
+            if row:
+                return json.loads(row[0])
+            connection.execute("INSERT INTO edge_session_final VALUES (?, ?, ?, ?)",
+                               (session_id, payload["final_event_id"], json.dumps(payload, sort_keys=True), _utc_now_iso()))
+            outbox_writer(connection, session_id, payload)
+            connection.commit()
+        with self._connect() as connection:
+            connection.execute("INSERT OR IGNORE INTO delivery_commit_receipts VALUES (?, ?, ?)",
+                               (payload["final_event_id"], time.time() * 1000, time.monotonic() * 1000))
+        return payload
 
     def list_session(
         self,
@@ -275,6 +315,8 @@ class EventLedger:
 
     def _init_db(self) -> None:
         with self._connect() as connection:
+            connection.execute("CREATE TABLE IF NOT EXISTS edge_checkout_state (session_id TEXT PRIMARY KEY, state_json TEXT NOT NULL)")
+            connection.execute("CREATE TABLE IF NOT EXISTS edge_session_final (session_id TEXT PRIMARY KEY, final_event_id TEXT UNIQUE NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL)")
             connection.execute("CREATE TABLE IF NOT EXISTS delivery_commit_receipts (event_id TEXT PRIMARY KEY, committed_at_unix_ms REAL NOT NULL, committed_at_monotonic_ms REAL NOT NULL)")
             connection.execute(
                 """

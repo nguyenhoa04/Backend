@@ -91,7 +91,7 @@ def test_esp32_session_message_is_recorded_without_state_transition() -> None:
     assert controller.hardware_status.latest_event == "esp32_session_started"
 
 
-def test_force_finalize_queues_door_closed_before_finalizing() -> None:
+def test_force_finalize_requires_physical_close_boundary() -> None:
     controller = build_minimal_controller()
     controller._cart = TempCart()
     controller._sessions.start(
@@ -113,21 +113,9 @@ def test_force_finalize_queues_door_closed_before_finalizing() -> None:
 
     controller.force_finalize()
 
-    assert events == [
-        (
-            "door_closed",
-            "session-1",
-            {
-                "empty_cart": True,
-                "uncertain_events": 0,
-                "forced": True,
-                "source": "gateway_console",
-            },
-        )
-    ]
-    assert controller.session is not None
-    assert controller.session.door_closed_at is not None
-    assert finalize_calls == [True]
+    assert events == []
+    assert finalize_calls == []
+    assert controller.session.door_closed_at is None
 
 
 def test_uncertain_empty_cart_is_not_reported_as_safe_empty_cart() -> None:

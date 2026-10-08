@@ -307,10 +307,25 @@ class SessionProvider extends ChangeNotifier {
 
   void _setLifecycle(SessionLifecycleModel snapshot) {
     if (_lifecycle?.sessionId == snapshot.sessionId) {
-      if (_lifecycle!.updatedAt.isAfter(snapshot.updatedAt)) return;
+      if (_lifecycle!.lifecycleVersion != null &&
+          (snapshot.lifecycleVersion == null ||
+              snapshot.lifecycleVersion! <= _lifecycle!.lifecycleVersion!)) {
+        debugPrint(
+          'CHECKOUT_STALE_IGNORED session=${snapshot.sessionId} version=${snapshot.lifecycleVersion}',
+        );
+        return;
+      }
+      if (snapshot.lifecycleVersion == null &&
+          _lifecycle!.updatedAt.isAfter(snapshot.updatedAt)) {
+        return;
+      }
       if (_lifecycle!.isCompleted && !snapshot.isCompleted) return;
     }
     _lifecycle = snapshot;
+    final receivedAt = DateTime.now().millisecondsSinceEpoch;
+    debugPrint(
+      'CHECKOUT_RECORD ${jsonEncode({...?snapshot.trace, 'session_id': snapshot.sessionId, if (snapshot.status == 'processing' || snapshot.status == 'payment_processing') 'flutter_processing_received_at_unix_ms': receivedAt, if (snapshot.isCompleted) 'flutter_receipt_received_at_unix_ms': receivedAt, 'lifecycle_version': snapshot.lifecycleVersion})}',
+    );
     if (snapshot.session != null) {
       _upsertSession(snapshot.session!);
       if (_currentSession == null ||
@@ -340,8 +355,10 @@ class SessionProvider extends ChangeNotifier {
       if (current.cartVersion != null) {
         if (snapshot.cartVersion == null ||
             snapshot.cartVersion! <= current.cartVersion!) {
-          debugPrint('WS_CART_IGNORED reason=stale_version '
-              'current=${current.cartVersion} incoming=${snapshot.cartVersion}');
+          debugPrint(
+            'WS_CART_IGNORED reason=stale_version '
+            'current=${current.cartVersion} incoming=${snapshot.cartVersion}',
+          );
           return;
         }
       }
@@ -357,7 +374,9 @@ class SessionProvider extends ChangeNotifier {
       }
       final becomesAuthoritative =
           snapshot.isAuthoritative && !current.isAuthoritative;
-      if (snapshot.cartVersion == null && !becomesAuthoritative && incomingTime.isBefore(currentTime!)) {
+      if (snapshot.cartVersion == null &&
+          !becomesAuthoritative &&
+          incomingTime.isBefore(currentTime!)) {
         debugPrint(
           'WS_CART_IGNORED reason=older_snapshot '
           'current=${currentTime.toIso8601String()} incoming=${incomingTime.toIso8601String()} '
@@ -376,12 +395,9 @@ class SessionProvider extends ChangeNotifier {
     final trace = snapshot.latencyTrace;
     if (trace.isNotEmpty) {
       final appliedAt = DateTime.now().millisecondsSinceEpoch;
-      debugPrint('LATENCY_RECORD ${jsonEncode({
-        ...trace,
-        'cart_version': snapshot.cartVersion,
-        'flutter_applied_at_unix_ms': appliedAt,
-        'flutter_apply_ms': applyTimer.elapsedMicroseconds / 1000,
-      })}');
+      debugPrint(
+        'LATENCY_RECORD ${jsonEncode({...trace, 'cart_version': snapshot.cartVersion, 'flutter_applied_at_unix_ms': appliedAt, 'flutter_apply_ms': applyTimer.elapsedMicroseconds / 1000})}',
+      );
       final broadcastAt = trace['websocket_broadcast_at_unix_ms'];
       final triggerAt =
           trace['physical_trigger_at_unix_ms'] ??

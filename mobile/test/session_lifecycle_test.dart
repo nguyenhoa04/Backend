@@ -24,12 +24,16 @@ SessionLifecycleModel lifecycle(
   String status,
   int sequence, {
   String? paymentStatus,
+  int? version,
 }) {
   final payment = paymentStatus ?? (status == 'completed' ? 'paid' : 'unpaid');
   final hasOrder = status != 'shopping' && status != 'finalizing';
   final updated = DateTime.utc(2026, 10, 1, 0, 0, sequence).toIso8601String();
   return SessionLifecycleModel.fromJson({
     'session_id': 'session-live',
+    'lifecycle_version': version,
+    'cart_version': version,
+    'wallet_balance': '88000.00',
     'status': status,
     'session_status': status == 'completed'
         ? 'completed'
@@ -137,6 +141,66 @@ Future<GoRouter> mount(
 }
 
 void main() {
+  testWidgets(
+    'Versioned checkout processing and review never display paid receipt',
+    (tester) async {
+      final repo = FakeSessionRepository();
+      final realtime = FakeRealtimeService();
+      final provider = SessionProvider(repo: repo, realtimeService: realtime);
+      final orders = OrderProvider(
+        repo: FakeOrderRepository(lifecycle('completed', 4).order!),
+      );
+      final router = await mount(tester, provider, orders);
+      realtime.lifecycleHandler!(lifecycle('processing', 1, version: 2));
+      await tester.pump();
+      expect(find.text('Đang tính tiền...'), findsOneWidget);
+      expect(provider.lifecycle!.walletBalance, 88000);
+      realtime.lifecycleHandler!(lifecycle('shopping', 20, version: 1));
+      realtime.lifecycleHandler!(lifecycle('completed', 21, version: 2));
+      await tester.pump();
+      expect(provider.lifecycle!.status, 'processing');
+      realtime.lifecycleHandler!(lifecycle('review_required', 0, version: 3));
+      await tester.pump();
+      expect(
+        find.text('Cần kiểm tra giỏ hàng. Chưa thanh toán.'),
+        findsOneWidget,
+      );
+      expect(provider.lifecycle!.isCompleted, isFalse);
+      expect(router.routeInformationProvider.value.uri.path, '/active');
+      await tester.pumpWidget(const SizedBox.shrink());
+      router.dispose();
+    },
+  );
+
+  testWidgets(
+    'Reconnect authoritative lifecycle version replaces state and prevents rollback',
+    (tester) async {
+      final repo = FakeSessionRepository();
+      final realtime = FakeRealtimeService();
+      final provider = SessionProvider(repo: repo, realtimeService: realtime);
+      final orders = OrderProvider(
+        repo: FakeOrderRepository(lifecycle('completed', 4).order!),
+      );
+      final router = await mount(tester, provider, orders);
+      realtime.lifecycleHandler!(lifecycle('processing', 1, version: 2));
+      realtime.connected = false;
+      repo.lifecycleResponse = lifecycle('completed', 4, version: 4);
+      await provider.loadLifecycleForSession('session-live');
+      await tester.pumpAndSettle();
+      expect(provider.lifecycle!.isCompleted, isTrue);
+      expect(provider.lifecycle!.walletBalance, 88000);
+      realtime.lifecycleHandler!(lifecycle('review_required', 25, version: 3));
+      await tester.pump();
+      expect(provider.lifecycle!.lifecycleVersion, 4);
+      expect(
+        router.routeInformationProvider.value.uri.path,
+        '/orders/order-live',
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+      router.dispose();
+    },
+  );
+
   testWidgets(
     'Lifecycle progress leaves shopping only after paid completion; duplicates navigate once',
     (tester) async {
