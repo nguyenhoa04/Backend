@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session, selectinload
 from app.core.exceptions import BusinessValidationError, NotFoundError
 from app.core.config import settings
 from app.models.cabinet_inventory import CabinetInventory
+from app.models.device_event import DeviceEvent
 from app.models.product import Product
 from app.models.session_cart import SessionCart, SessionCartItem
 from app.schemas.temp_cart_telemetry import (
@@ -20,7 +21,7 @@ from app.schemas.temp_cart_telemetry import (
 
 
 class SessionCartService:
-    """Persist the latest active cart while keeping immutable cart snapshots."""
+    """Persist UI projections; derive commerce versions only from complete event groups."""
 
     def __init__(self, db: Session) -> None:
         self.db = db
@@ -37,6 +38,9 @@ class SessionCartService:
             return None
 
         cart = self._get_model(payload.session_id)
+        if cart is not None and cart.source == "pi_event":
+            # Defense in depth for callers outside the telemetry endpoint.
+            return cart
         if cart is None:
             cart = SessionCart(
                 session_id=payload.session_id,
@@ -55,7 +59,7 @@ class SessionCartService:
             self.db.flush()
 
         cart.snapshot_version = payload.snapshot_version
-        cart.cart_version += 1
+        cart.cart_version += 1  # UI projection revision, never the SESSION_FINAL commerce version.
         cart.source = source
         cart.status = "open"
         cart.total_quantity = sum(item.quantity for item in payload.items)
@@ -79,9 +83,9 @@ class SessionCartService:
         self.db.flush()
         return cart
 
-    def get_response(self, session_id: UUID) -> TempCartTelemetryResponse | None:
+    def get_response(self, session_id: UUID, *, authoritative_only: bool = False) -> TempCartTelemetryResponse | None:
         cart = self._get_model(session_id)
-        if cart is None:
+        if cart is None or (authoritative_only and cart.source != "pi_event"):
             return None
         return TempCartTelemetryResponse(
             session_id=cart.session_id,
@@ -131,6 +135,12 @@ class SessionCartService:
             self.db.add(cart)
             self.db.flush()
 
+        if cart.source != "pi_event":
+            # The first authoritative interaction replaces the fallback projection.
+            # Its quantities/prices are never a starting point for commerce truth.
+            cart.items.clear()
+            self.db.flush()
+
         item = next((item for item in cart.items if item.sku_snapshot == sku), None)
         if action == "PICKUP":
             if item is None:
@@ -166,6 +176,39 @@ class SessionCartService:
         self.db.add(cart)
         self.db.flush()
         return cart
+
+    @staticmethod
+    def authoritative_interaction_version(events: list[DeviceEvent]) -> tuple[int, bool]:
+        """Count committed CONFIRMED groups once; incomplete bundles count zero.
+
+        The event writer commits a bundle's cart mutation with its last child.
+        Callers read under the same session transaction lock as that writer.
+        The bool tells finalization to wait for remaining bundle children, even
+        when the submitted sequence list only includes the first child.
+        """
+        identities: set[str] = set()
+        groups: dict[str, list[dict]] = {}
+        for event in events:
+            body = event.payload_json or {}
+            if body.get("status") != "CONFIRMED" or body.get("event_id") != event.event_id:
+                raise BusinessValidationError("Authoritative version requires immutable CONFIRMED events.")
+            group = body.get("interaction_group_id")
+            if group:
+                groups.setdefault(group, []).append(body)
+            else:
+                identities.add(event.event_id)
+        complete = True
+        for group, children in groups.items():
+            items = (children[0].get("evidence") or {}).get("bundle_items")
+            if not isinstance(items, dict) or not items:
+                raise BusinessValidationError("Authoritative group requires its complete bundle map.")
+            if (len(children) != len(items) or set(items) != {child.get("sku_id") for child in children}
+                    or any((child.get("evidence") or {}).get("bundle_items") != items
+                           or child.get("quantity", 1) != items.get(child.get("sku_id")) for child in children)):
+                complete = False
+                continue
+            identities.add(group)
+        return len(identities), complete
 
     def validate_product_event(self, *, cabinet_id: UUID, payload: dict) -> tuple[str, Product, str, int]:
         """Validate a child before persisting it, without partially changing the cart."""

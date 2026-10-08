@@ -4,6 +4,8 @@ Repository branch: `refactor/restructure-monorepo-v2`. Firmware uses the existin
 
 Follow-up physical door/lock lifecycle fix: see [physical-door-lock-lifecycle.md](physical-door-lock-lifecycle.md). The five-second timer now applies only while waiting for a physical open; ACTIVE keeps the relay unlocked until a real debounced close.
 
+Follow-up hardware checkout version fix: see [cart-version-semantics.md](cart-version-semantics.md). SESSION_FINAL now compares authoritative CONFIRMED-group counts separately from the monotonic UI cart projection revision.
+
 ## 1. Audit: previous critical path
 
 Previously, a physical MC-38 close marked vision `door_closed`. Pi waited for pending interactions and stable shelves, requested FINAL inventory for **every active shelf** using the persistent inference worker, and passed that evidence through FinalInventoryReconciler. Only then did it send `door_closed`, `cart_ready`, and call legacy `finalize-cart`. The configured two-second finalization grace also gated that request; it was not a measured hardware latency. Backend committed the order/inventory separately from wallet/payment completion. There was no declared contiguous interaction-sequence barrier.

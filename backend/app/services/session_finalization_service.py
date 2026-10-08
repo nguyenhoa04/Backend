@@ -86,9 +86,19 @@ class SessionFinalizationService:
                 or [received[sequence] for sequence in required] != payload.interaction_event_ids):
             return self._finish(record, session, "REVIEW_REQUIRED", "interaction_stream_conflict")
         cart_service = SessionCartService(self.db)
-        cart = cart_service.get_response(session_id)
+        try:
+            authoritative_version, groups_complete = cart_service.authoritative_interaction_version(events)
+        except BusinessValidationError:
+            return self._finish(record, session, "REVIEW_REQUIRED", "interaction_stream_conflict")
+        projection = cart_service.get_response(session_id)
+        logger.info("SESSION_FINAL_CART_VERSION session=%s pi_authoritative=%s backend_authoritative=%s "
+                    "projection=%s groups_complete=%s", session_id, payload.cart_version,
+                    authoritative_version, projection.cart_version if projection else 0, groups_complete)
+        if not groups_complete:
+            return self._finish(record, session, "AWAITING_EVENTS", "missing_interaction_group")
+        cart = cart_service.get_response(session_id, authoritative_only=True)
         actual_items = {item.sku: item.quantity for item in cart.items} if cart else {}
-        if payload.cart_version != (cart.cart_version if cart else 0):
+        if payload.cart_version != authoritative_version:
             return self._finish(record, session, "REVIEW_REQUIRED", "cart_version_conflict")
         if {item.sku: item.quantity for item in payload.final_items} != actual_items:
             return self._finish(record, session, "REVIEW_REQUIRED", "authoritative_cart_conflict")

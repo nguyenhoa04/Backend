@@ -15,7 +15,7 @@ class SessionFinalRequest(BaseModel):
     final_event_id: str = Field(max_length=128)
     final_status: Literal["FAST_FINAL", "RECOVERED_FINAL", "REVIEW_REQUIRED"]
     reconcile_status: Literal["RESOLVED", "REVIEW_REQUIRED"]
-    cart_version: int = Field(strict=True, ge=0)
+    cart_version: int = Field(strict=True, ge=0, description="Number of complete committed CONFIRMED interaction groups.")
     last_interaction_sequence: int = Field(strict=True, ge=0, le=10000)
     last_interaction_event_id: str | None = None
     interaction_event_ids: list[str] = Field(max_length=10000)

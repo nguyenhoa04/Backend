@@ -20,6 +20,8 @@ class SessionCart(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         index=True,
     )
     snapshot_version: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Monotonic UI projection revision. SESSION_FINAL derives its authoritative
+    # version from complete CONFIRMED DeviceEvent groups, never this column.
     cart_version: Mapped[int] = mapped_column(Integer, default=0, server_default="0", nullable=False)
     status: Mapped[str] = mapped_column(String(20), default="open", server_default="open", nullable=False)
     source: Mapped[str] = mapped_column(String(50), default="pi", server_default="pi", nullable=False)

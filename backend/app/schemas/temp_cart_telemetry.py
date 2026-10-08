@@ -30,7 +30,7 @@ class TempCartTelemetryRequest(BaseModel):
 class TempCartTelemetryResponse(BaseModel):
     session_id: UUID
     snapshot_version: str
-    cart_version: int | None = Field(default=None, ge=0)
+    cart_version: int | None = Field(default=None, ge=0, description="Monotonic UI projection revision.")
     total_quantity: int
     subtotal: int
     updated_at: datetime

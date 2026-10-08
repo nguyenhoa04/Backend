@@ -1,6 +1,6 @@
 from uuid import UUID
 import logging
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from fastapi import APIRouter, HTTPException, Query, status
 
@@ -155,6 +155,11 @@ async def post_temp_cart(
         # The session lock is shared with product-event transactions. Once
         # events own this cart, a delayed fallback snapshot cannot overwrite it.
         db.scalar(select(ShoppingSession).where(ShoppingSession.id == payload.session_id).with_for_update())
+        # SQLite ignores FOR UPDATE. Reserve its writer before inspecting the
+        # projection, as product/final writers do, so concurrent delayed fallback
+        # delivery cannot read an old source and overwrite a committed event cart.
+        db.execute(update(ShoppingSession).where(ShoppingSession.id == payload.session_id)
+                   .values(checkout_version=ShoppingSession.checkout_version, updated_at=ShoppingSession.updated_at))
         payload = CartInventoryService(db).normalize_temp_cart(device_cabinet.id, payload)
         cart = db.scalar(select(SessionCart).where(SessionCart.session_id == payload.session_id))
         if cart is not None and cart.source == "pi_event":
