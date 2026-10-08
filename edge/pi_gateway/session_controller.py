@@ -460,7 +460,10 @@ class SessionController:
 
         if message.kind == "error":
             if getattr(self, "_checkout", None) is not None and self.session:
-                self._checkout.mark_abnormal("SENSOR_UNAVAILABLE")
+                reason = message.text if message.text in {
+                    "DOOR_OPEN_BEFORE_UNLOCK", "UNLOCK_SESSION_NOT_IDLE",
+                } else "SENSOR_UNAVAILABLE"
+                self._checkout.mark_abnormal(reason)
             self._hardware.sync_state = "failed"
             self._hardware.sync_message = message.text
             self._hardware.mark_event("hardware_error")
@@ -612,10 +615,18 @@ class SessionController:
                 self._handle_weight(weight_g)
 
     def _handle_door(self, state: str) -> None:
+        previous_state = self._hardware.door_state
+        current = self.session
+        logger.info(
+            "DOOR_EVENT_RECEIVED session=%s state=%s previous_state=%s lock_state=%s relay_state=%s "
+            "door_opened_at=%s door_closed_at=%s",
+            current.session_id if current else "none", state, previous_state,
+            self._hardware.lock_state, self._hardware.relay_state,
+            current.door_opened_at if current else None, current.door_closed_at if current else None,
+        )
         self._hardware.door_state = state
         self._hardware.mark_event(f"door_{state}")
 
-        current = self.session
         if not current:
             return
 
@@ -635,7 +646,12 @@ class SessionController:
 
         if state == "closed":
             if current.door_opened_at is None:
-                logger.info("DOOR_CLOSE_IGNORED_BEFORE_OPEN session=%s", current.session_id)
+                logger.info(
+                    "DOOR_CLOSE_IGNORED_BEFORE_OPEN session=%s state=%s previous_state=%s "
+                    "lock_state=%s relay_state=%s session_status=%s door_opened_at=%s door_closed_at=%s",
+                    current.session_id, state, previous_state, self._hardware.lock_state,
+                    self._hardware.relay_state, current.status, current.door_opened_at, current.door_closed_at,
+                )
                 return
             first_close = current.door_closed_at is None
             current.door_closed_at = current.door_closed_at or utc_now()
@@ -688,9 +704,8 @@ class SessionController:
         if current and normalized == "failed":
             self._send_device_event("unlock_failed", current.session_id, payload_json={"reason": "lock_failed"})
 
-        # esp32_node_1 has an MC-38 door sensor. Its relay re-locks after five
-        # seconds even while the door remains open, so DOOR: closed must be the
-        # authoritative close signal. Keep this path only for legacy firmware.
+        # MC-38 transitions own the commerce boundary. A no-open relay timeout
+        # or LOCK status cannot establish physical close, even with legacy configuration.
         if self._settings.lock_close_is_door_close and normalized == "locked":
             logger.warning("LOCK_CLOSE_FALLBACK_DISABLED reason=physical_door_close_required")
 

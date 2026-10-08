@@ -421,3 +421,107 @@ def test_reopening_after_final_commit_keeps_admission_gate_closed(pipeline):
     controller._maybe_finalize_session()
     assert controller.session is not None and "DOOR_REOPENED_AFTER_CLOSE" in p.checkout.abnormal
     assert controller.request_unlock() is False and "UNLOCK" not in commands
+
+
+@pytest.mark.parametrize("line,state,previous", [
+    ("DOOR: opened", "open", "closed"),
+    ("DOOR: closed", "closed", "open"),
+])
+def test_parsed_physical_door_event_logged_with_session_and_hardware(pipeline, caplog, line, state, previous):
+    from uart_parser import parse_uart_line
+    controller, _ = make_controller(pipeline)
+    if state == "closed":
+        controller._handle_uart_message(parse_uart_line("DOOR: opened"))
+    controller._hardware.door_state = previous
+    controller._hardware.lock_state = "unlocked"
+    controller._hardware.relay_state = "on"
+    with caplog.at_level("INFO", logger="session_controller"):
+        controller._handle_uart_message(parse_uart_line(line))
+    assert f"DOOR_EVENT_RECEIVED session={pipeline.session_id} state={state} previous_state={previous}" in caplog.text
+    assert "lock_state=unlocked relay_state=on" in caplog.text
+    assert controller._hardware.door_state == state
+
+
+def test_valid_parsed_open_close_starts_parallel_checkout_once(pipeline, caplog):
+    from uart_parser import parse_uart_line
+    controller, commands = make_controller(pipeline)
+    with caplog.at_level("INFO"):
+        for line in ("LOCK: unlocked", "DOOR: opened", "SESSION: started", "DOOR: closed"):
+            controller._handle_uart_message(parse_uart_line(line))
+        boundary = controller._checkout.boundary
+        closed_at = controller.session.door_closed_at
+        controller._handle_uart_message(parse_uart_line("LOCK: locked"))
+        controller._handle_uart_message(parse_uart_line("SESSION: ended"))
+        controller._handle_uart_message(parse_uart_line("DOOR: closed"))
+    assert controller.session.door_opened_at is not None and closed_at is not None
+    assert boundary is not None and controller._checkout.boundary == boundary
+    assert controller.session.door_closed_at == closed_at and controller._checkout.lock_confirmed
+    for stage in ("door_closed_detected", "lock_started", "drain_started", "final_weight_started"):
+        records = [record.message for record in caplog.records if f"stage={stage} " in record.message]
+        assert len(records) == 1
+        assert f"session={pipeline.session_id}" in records[0]
+    assert commands.count("FINAL_WEIGHT_SNAPSHOT") == 1
+    assert commands.count("STATUS") == 1
+    # Beginning checkout never emits a payable final before all branches finish.
+    assert not [item for item in pipeline.queue.list_all() if item.item_type == "session:session_final"]
+
+
+def test_close_before_open_logged_and_rejected_even_with_closed_status(pipeline, caplog):
+    from uart_parser import parse_uart_line
+    controller, commands = make_controller(pipeline)
+    controller._handle_uart_message(parse_uart_line("STATUS: door=closed;lock=locked;relay=off"))
+    with caplog.at_level("INFO", logger="session_controller"):
+        controller._handle_uart_message(parse_uart_line("DOOR: closed"))
+    assert f"DOOR_CLOSE_IGNORED_BEFORE_OPEN session={pipeline.session_id}" in caplog.text
+    assert "state=closed previous_state=closed lock_state=locked relay_state=off" in caplog.text
+    assert "door_opened_at=None door_closed_at=None" in caplog.text
+    assert controller.session.door_opened_at is None and controller.session.door_closed_at is None
+    assert controller._checkout.boundary is None and "FINAL_WEIGHT_SNAPSHOT" not in commands
+    assert not [item for item in pipeline.queue.list_all() if item.item_type in {
+        "session:session_final", "device_event:checkout_started",
+    }]
+
+
+@pytest.mark.parametrize("line", [
+    "LOCK: locked", "SESSION: ended", "RELAY: off", "STATUS: door=closed;lock=locked;relay=off",
+])
+def test_non_physical_uart_messages_cannot_close_checkout(pipeline, caplog, line):
+    from uart_parser import parse_uart_line
+    controller, commands = make_controller(pipeline)
+    # Even an unsafe legacy flag cannot turn relay state into MC-38 evidence.
+    controller._settings = replace(controller._settings, lock_close_is_door_close=True)
+    controller._handle_uart_message(parse_uart_line("DOOR: opened"))
+    with caplog.at_level("INFO"):
+        controller._handle_uart_message(parse_uart_line(line))
+    assert controller.session.door_closed_at is None and controller._checkout.boundary is None
+    assert not controller._checkout.lock_confirmed and "FINAL_WEIGHT_SNAPSHOT" not in commands
+    assert "stage=door_closed_detected" not in caplog.text and "DOOR_EVENT_RECEIVED" not in caplog.text
+    assert not [item for item in pipeline.queue.list_all() if item.item_type == "session:session_final"]
+
+
+def test_open_before_unlock_error_stays_nonpayable(pipeline):
+    from uart_parser import parse_uart_line
+    controller, commands = make_controller(pipeline)
+    controller._handle_uart_message(parse_uart_line("ERROR: DOOR_OPEN_BEFORE_UNLOCK"))
+    controller._handle_uart_message(parse_uart_line("DOOR: closed"))
+    assert controller._hardware.sync_state == "failed"
+    assert controller._hardware.sync_message == "DOOR_OPEN_BEFORE_UNLOCK"
+    assert controller._checkout.abnormal == {"DOOR_OPEN_BEFORE_UNLOCK"}
+    assert controller.session.door_opened_at is None and controller.session.door_closed_at is None
+    assert controller._checkout.boundary is None and "FINAL_WEIGHT_SNAPSHOT" not in commands
+    assert not [item for item in pipeline.queue.list_all() if item.item_type == "session:session_final"]
+
+
+def test_physical_reopen_reclose_cannot_replace_boundary_or_restore_fast_final(pipeline):
+    from uart_parser import parse_uart_line
+    controller, commands = make_controller(pipeline)
+    for line in ("DOOR: opened", "DOOR: closed", "LOCK: locked"):
+        controller._handle_uart_message(parse_uart_line(line))
+    boundary = controller._checkout.boundary
+    closed_at = controller.session.door_closed_at
+    controller._handle_uart_message(parse_uart_line("DOOR: opened"))
+    controller._handle_uart_message(parse_uart_line("DOOR: closed"))
+    assert "DOOR_REOPENED_AFTER_CLOSE" in controller._checkout.abnormal
+    assert controller._checkout.boundary == boundary and controller.session.door_closed_at == closed_at
+    assert commands.count("FINAL_WEIGHT_SNAPSHOT") == 1
+    assert controller.request_unlock() is False and "UNLOCK" not in commands

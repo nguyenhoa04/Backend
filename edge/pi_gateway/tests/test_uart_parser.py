@@ -85,3 +85,15 @@ def test_esp32_node_1_session_messages_are_supported() -> None:
     assert ended is not None
     assert ended.kind == "session"
     assert ended.text == "ended"
+
+
+def test_esp32_node_1_closed_message_is_physical_door_event() -> None:
+    message = parse_uart_line("DOOR: closed")
+    assert message is not None
+    assert message.kind == "door" and message.text == "closed"
+
+
+def test_open_before_unlock_rejection_is_error_without_door_event() -> None:
+    message = parse_uart_line("ERROR: DOOR_OPEN_BEFORE_UNLOCK")
+    assert message is not None
+    assert message.kind == "error" and message.text == "DOOR_OPEN_BEFORE_UNLOCK"
