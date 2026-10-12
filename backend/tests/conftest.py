@@ -149,3 +149,13 @@ def auth_headers_for_user():
         return {"Authorization": f"Bearer {create_access_token(str(user.id))}"}
 
     return build_headers
+
+
+@pytest.fixture
+def funded_user_factory(user_factory, client):
+    from wallet_test_helpers import fund_unlock
+    def create_user(**kwargs):
+        user = user_factory(**kwargs)
+        fund_unlock(client, user.id)
+        return user
+    return create_user

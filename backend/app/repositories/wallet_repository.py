@@ -17,7 +17,11 @@ class WalletRepository:
         return self.db.scalar(stmt)
 
     def get_by_user_id_for_update(self, user_id: UUID) -> Wallet | None:
-        stmt = select(Wallet).where(Wallet.user_id == user_id).with_for_update()
+        if self.db.get_bind().dialect.name == "sqlite":
+            from sqlalchemy import update
+            self.db.execute(update(Wallet).where(Wallet.user_id == user_id)
+                            .values(id=Wallet.id, updated_at=Wallet.updated_at).execution_options(synchronize_session=False))
+        stmt = select(Wallet).where(Wallet.user_id == user_id).with_for_update().execution_options(populate_existing=True)
         return self.db.scalar(stmt)
 
     def create(self, wallet: Wallet) -> Wallet:

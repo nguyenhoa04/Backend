@@ -8,9 +8,11 @@ import 'package:smart_vending_app/core/storage/backend_config_storage.dart';
 import 'package:smart_vending_app/core/storage/token_storage.dart';
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/session_balance_model.dart';
 
 typedef TempCartSnapshotHandler = void Function(LiveTempCartModel snapshot);
 typedef SessionLifecycleHandler = void Function(SessionLifecycleModel snapshot);
+typedef SessionBalanceHandler = void Function(SessionBalanceModel snapshot);
 
 /// Maintains one authenticated WebSocket for the cart currently shown by the
 /// app. A disconnected socket reconnects automatically with bounded backoff;
@@ -25,6 +27,7 @@ class SessionCartRealtimeService {
   String? _sessionId;
   TempCartSnapshotHandler? _onSnapshot;
   SessionLifecycleHandler? _onLifecycle;
+  SessionBalanceHandler? _onBalance;
   int _generation = 0;
   int _reconnectAttempt = 0;
   bool _authenticated = false;
@@ -42,12 +45,14 @@ class SessionCartRealtimeService {
     required String sessionId,
     required TempCartSnapshotHandler onSnapshot,
     SessionLifecycleHandler? onLifecycle,
+    SessionBalanceHandler? onBalance,
   }) {
     if (_sessionId == sessionId) {
       // Preserve an in-flight connection or reconnect backoff as well as a
       // live socket when the session list refreshes.
       _onSnapshot = onSnapshot;
       _onLifecycle = onLifecycle;
+      _onBalance = onBalance;
       return;
     }
 
@@ -55,6 +60,7 @@ class SessionCartRealtimeService {
     _sessionId = sessionId;
     _onSnapshot = onSnapshot;
     _onLifecycle = onLifecycle;
+    _onBalance = onBalance;
     final generation = _generation;
     unawaited(_connect(generation));
   }
@@ -74,6 +80,7 @@ class SessionCartRealtimeService {
     _sessionId = null;
     _onSnapshot = null;
     _onLifecycle = null;
+    _onBalance = null;
     _reconnectAttempt = 0;
   }
 
@@ -119,6 +126,7 @@ class SessionCartRealtimeService {
           'type': 'authenticate',
           'access_token': accessToken,
           'include_lifecycle': _onLifecycle != null,
+          if (_onBalance != null) 'include_balance': true,
         }),
       );
       _subscription = socket.listen(
@@ -148,6 +156,13 @@ class SessionCartRealtimeService {
         throw const FormatException('WebSocket message must be a JSON object');
       }
       final type = decoded['type'];
+      if (type == 'session.balance' || type == 'session.balance.snapshot') {
+        final balance = SessionBalanceModel.fromJson(
+          decoded['data'] as Map<String, dynamic>,
+        );
+        if (balance.sessionId == sessionId) _onBalance?.call(balance);
+        return;
+      }
       debugPrint('WS_MESSAGE_RECEIVED type=$type');
       if (type == 'temp_cart.connected') {
         _authenticated = true;

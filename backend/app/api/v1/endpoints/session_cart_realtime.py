@@ -15,6 +15,7 @@ from app.services.session_cart_realtime import session_cart_realtime
 from app.services.session_cart_service import SessionCartService
 from app.services.temp_cart_telemetry_store import temp_cart_telemetry_store
 from app.services.session_lifecycle_service import SessionLifecycleService
+from app.services.session_balance_service import SessionBalanceService
 
 
 router = APIRouter()
@@ -79,7 +80,8 @@ async def watch_session_temp_cart(
             return
 
         include_lifecycle = message.get("include_lifecycle") is True
-        await session_cart_realtime.subscribe(session_id, websocket, include_lifecycle=include_lifecycle)
+        include_balance = message.get("include_balance") is True
+        await session_cart_realtime.subscribe(session_id, websocket, include_lifecycle=include_lifecycle, include_balance=include_balance)
         await websocket.send_json(
             {"type": "temp_cart.connected", "session_id": str(session_id)}
         )
@@ -101,6 +103,11 @@ async def watch_session_temp_cart(
                 "type": "session.status.snapshot", "session_id": str(session_id),
                 "data": lifecycle.model_dump(mode="json"),
             })
+
+        if include_balance:
+            await websocket.send_json({"type": "session.balance.snapshot",
+                "data": SessionBalanceService(db).get(session_id).model_dump(mode="json")})
+        db.rollback()  # Do not retain a database read transaction for the socket lifetime.
 
         while True:
             incoming = await websocket.receive_json()

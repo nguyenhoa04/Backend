@@ -239,15 +239,34 @@ def test_final_does_not_overtake_product_or_checkout_started_ack(pipeline):
     assert p.backend.session_final_ack(p.session_id)["ack_state"] == "COMPLETED"
 
 
-def test_awaiting_events_ack_is_retried_with_same_final_id(pipeline):
+@pytest.mark.parametrize("ack_state", ["AWAITING_EVENTS", "RETRYABLE_FAILURE"])
+def test_recoverable_ack_is_retried_with_same_final_id(pipeline, ack_state):
     p = pipeline; close_with_samples(p); p.checkout.advance(10.56)
     checkout, final = p.queue.list_all(); p.backend._send_queue_item(checkout)
     p.backend._client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(202,
-        json={"ack_state": "AWAITING_EVENTS"})), base_url="http://backend/api/v1")
+        json={"ack_state": ack_state})), base_url="http://backend/api/v1")
     assert not p.backend._send_queue_item(final)
     retried = p.queue.get_by_id(final.id)
     assert retried.status == "pending" and retried.event_id == f"{p.session_id}:final"
     assert p.backend.session_final_ack(p.session_id) is None
+
+
+def test_legacy_pre_order_failure_requeues_the_same_immutable_final(pipeline):
+    p = pipeline; close_with_samples(p); p.checkout.advance(10.56)
+    checkout, final = p.queue.list_all()
+    assert p.backend._send_queue_item(checkout)
+    old = {"ack_state": "PAYMENT_FAILED", "session_id": p.session_id,
+        "final_event_id": f"{p.session_id}:final", "order_id": None}
+    p.queue.mark_sent(final.id, status_code=200, response_json=old)
+    p.backend._client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200,
+        json={**old, "ack_state": "RETRYABLE_FAILURE" if request.method == "GET" else "COMPLETED"})),
+        base_url="http://backend/api/v1")
+    p.backend._refresh_settlement(p.session_id, final.id)
+    retry = p.queue.get_by_id(final.id)
+    assert retry.status == "pending" and retry.payload == final.payload
+    assert retry.event_id == final.event_id and retry.idempotency_key == final.idempotency_key
+    assert p.backend._send_queue_item(retry)
+    assert p.backend.session_final_ack(p.session_id)["ack_state"] == "COMPLETED"
 
 
 @pytest.mark.parametrize("values", [[100, 100, 100, 100, 120], [100, 100.5, 101, 101.5, 102]])

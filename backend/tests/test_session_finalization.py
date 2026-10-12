@@ -132,13 +132,13 @@ def test_payment_failure_rolls_back_order_inventory_and_debit(checkout_case, mon
         raise BusinessValidationError("injected failure after wallet flush")
     monkeypatch.setattr(PaymentService, "complete_wallet_payment", fail_after_debit)
     response = c["final"]()
-    assert response.json()["ack_state"] == "PAYMENT_FAILED"
+    assert response.json()["ack_state"] == "RETRYABLE_FAILURE"
     db = c["db_session"]; db.expire_all()
     assert db.get(Wallet, c["wallet"].id).balance == 100000
     for model in (Order, WalletTransaction, InventoryMovement, PaymentAttempt):
         assert not list(db.scalars(select(model)))
     assert db.get(ShoppingSession, c["session"].id).status == ShoppingSessionStatus.PENDING_CHECKOUT
-    assert db.get(SessionFinalization, c["session"].id).status == "PAYMENT_FAILED"
+    assert db.get(SessionFinalization, c["session"].id).status == "RETRYABLE_FAILURE"
 
 
 def test_duplicate_sequence_and_changed_final_identity_are_rejected(checkout_case):
@@ -224,15 +224,18 @@ def test_explicit_review_final_never_creates_order_or_purchase(checkout_case):
     assert not list(db.scalars(select(Order))) and not list(db.scalars(select(WalletTransaction)))
 
 
-def test_insufficient_balance_rolls_back_entire_financial_work(checkout_case):
+def test_insufficient_balance_retains_unpaid_order_and_attempt(checkout_case):
     c = checkout_case; settings.AUTO_PAY_ON_FINALIZE = True
     c["wallet"].balance = Decimal("100"); c["db_session"].commit()
     assert c["product"]().status_code == 201; c["close"]()
     assert c["final"]().json()["ack_state"] == "PAYMENT_FAILED"
     db = c["db_session"]; db.expire_all()
     assert db.get(Wallet, c["wallet"].id).balance == 100
-    for model in (Order, WalletTransaction, InventoryMovement, PaymentAttempt):
-        assert not list(db.scalars(select(model)))
+    assert not list(db.scalars(select(WalletTransaction)))
+    assert db.scalar(select(Order)).payment_status.value == "unpaid"
+    assert db.scalar(select(PaymentAttempt)).failure_code == "insufficient_balance"
+    assert len(list(db.scalars(select(InventoryMovement)))) == 1
+    assert db.get(ShoppingSession, c["session"].id).status == ShoppingSessionStatus.PENDING_CHECKOUT
 
 
 def test_actual_missing_sequence_gap_waits_and_then_pays(checkout_case):

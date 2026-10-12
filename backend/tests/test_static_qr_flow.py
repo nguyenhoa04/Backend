@@ -19,10 +19,10 @@ def _device_headers_for(cabinet) -> dict[str, str]:
     }
 
 
-def test_request_unlock_success(client, cabinet_factory, user_factory, auth_headers_for_user):
+def test_request_unlock_success(client, cabinet_factory, funded_user_factory, auth_headers_for_user):
     """User login + scan QR tĩnh → session AUTHORIZED được tạo."""
     cabinet = cabinet_factory(cabinet_code="CAB-SQR-001")
-    user = user_factory()
+    user = funded_user_factory()
 
     response = client.post(
         "/api/v1/sessions/request-unlock",
@@ -51,9 +51,9 @@ def test_request_unlock_no_auth_returns_401(client, cabinet_factory):
     assert response.status_code == 401
 
 
-def test_request_unlock_cabinet_not_found_returns_404(client, user_factory, auth_headers_for_user):
+def test_request_unlock_cabinet_not_found_returns_404(client, funded_user_factory, auth_headers_for_user):
     """Cabinet không tồn tại → 404."""
-    user = user_factory()
+    user = funded_user_factory()
 
     response = client.post(
         "/api/v1/sessions/request-unlock",
@@ -65,12 +65,12 @@ def test_request_unlock_cabinet_not_found_returns_404(client, user_factory, auth
 
 
 def test_request_unlock_conflict_user_has_active_session(
-    client, cabinet_factory, user_factory, auth_headers_for_user
+    client, cabinet_factory, funded_user_factory, auth_headers_for_user
 ):
     """User đã có session đang chạy → 409."""
     cabinet1 = cabinet_factory(cabinet_code="CAB-SQR-003")
     cabinet2 = cabinet_factory(cabinet_code="CAB-SQR-004")
-    user = user_factory()
+    user = funded_user_factory()
     headers = auth_headers_for_user(user)
 
     # Tạo session đầu tiên
@@ -92,12 +92,12 @@ def test_request_unlock_conflict_user_has_active_session(
 
 
 def test_request_unlock_conflict_cabinet_already_busy(
-    client, cabinet_factory, user_factory, auth_headers_for_user
+    client, cabinet_factory, funded_user_factory, auth_headers_for_user
 ):
     """Cabinet đang có session active → 409."""
     cabinet = cabinet_factory(cabinet_code="CAB-SQR-005")
-    user1 = user_factory()
-    user2 = user_factory()
+    user1 = funded_user_factory()
+    user2 = funded_user_factory()
 
     # User 1 tạo session
     first = client.post(
@@ -126,11 +126,11 @@ def test_request_unlock_conflict_cabinet_already_busy(
 
 
 def test_device_pending_unlock_returns_session(
-    client, cabinet_factory, user_factory, auth_headers_for_user
+    client, cabinet_factory, funded_user_factory, auth_headers_for_user
 ):
     """Pi gọi endpoint sau khi user scan QR → nhận được session AUTHORIZED."""
     cabinet = cabinet_factory(cabinet_code="CAB-SQR-006")
-    user = user_factory()
+    user = funded_user_factory()
 
     # App tạo session
     create_resp = client.post(
@@ -179,10 +179,10 @@ def test_device_pending_unlock_no_device_auth_returns_401(client, cabinet_factor
 
 
 def test_device_current_session_recovers_shopping_session(
-    client, cabinet_factory, user_factory, auth_headers_for_user
+    client, cabinet_factory, funded_user_factory, auth_headers_for_user
 ):
     cabinet = cabinet_factory(cabinet_code="CAB-SQR-RECOVERY")
-    user = user_factory()
+    user = funded_user_factory()
     device_headers = _device_headers_for(cabinet)
 
     create_response = client.post(
@@ -225,14 +225,14 @@ def test_device_current_session_recovers_shopping_session(
 
 
 def test_device_pending_unlock_only_returns_authorized_status(
-    client, cabinet_factory, user_factory, auth_headers_for_user
+    client, cabinet_factory, funded_user_factory, auth_headers_for_user
 ):
     """
     Chỉ trả về session AUTHORIZED — không trả về session đã ACTIVE/SHOPPING/v.v.
     Đảm bảo Pi không unlock lại cabinet đang mở.
     """
     cabinet = cabinet_factory(cabinet_code="CAB-SQR-009")
-    user = user_factory()
+    user = funded_user_factory()
 
     # Tạo session qua mock endpoint (tạo session ACTIVE, không phải AUTHORIZED)
     open_resp = client.post(

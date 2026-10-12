@@ -289,17 +289,18 @@ void main() {
       );
       final router = await mount(tester, provider, orders);
       realtime.lifecycleHandler!(lifecycle('payment_processing', 2));
+      repo.lifecycleResponse = lifecycle('payment_processing', 2);
       await tester.pump(const Duration(seconds: 15));
       expect(
         repo.lifecycleReads,
-        1,
-      ); // Connected socket suppresses periodic REST.
+        2,
+      ); // Connected sockets also receive periodic authoritative resync.
       expect(provider.lifecycle!.status, 'payment_processing');
       realtime.connected = false;
       repo.lifecycleResponse = lifecycle('completed', 4);
       await tester.pump(const Duration(seconds: 15));
       await tester.pumpAndSettle();
-      expect(repo.lifecycleReads, 2);
+      expect(repo.lifecycleReads, 3);
       expect(
         router.routeInformationProvider.value.uri.path,
         '/orders/order-live',

@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator, computed_field
 
 from app.schemas.common import ORMBaseSchema
 
@@ -21,7 +21,14 @@ def _clean_optional(value: str | None) -> str | None:
     return cleaned or None
 
 
+def _whole_vnd(value: Decimal | None) -> Decimal | None:
+    if value is not None and value != value.to_integral_value():
+        raise ValueError("VND product prices must be whole amounts.")
+    return value
+
+
 class ProductCreateRequest(BaseModel):
+    _validate_price = field_validator("unit_price")(_whole_vnd)
     sku: str = Field(min_length=1, max_length=100)
     name: str = Field(min_length=1, max_length=255)
     ai_class: str | None = Field(default=None, max_length=100)
@@ -60,6 +67,7 @@ class ProductCreateRequest(BaseModel):
 
 
 class ProductUpdateRequest(BaseModel):
+    _validate_price = field_validator("unit_price")(_whole_vnd)
     sku: str | None = Field(default=None, min_length=1, max_length=100)
     name: str | None = Field(default=None, min_length=1, max_length=255)
     ai_class: str | None = Field(default=None, max_length=100)
@@ -104,6 +112,11 @@ class ProductUpdateRequest(BaseModel):
 
 
 class ProductResponse(ORMBaseSchema):
+    @computed_field
+    @property
+    def pricing_issue(self) -> str | None:
+        return "FRACTIONAL_VND_PRICE" if self.unit_price != self.unit_price.to_integral_value() else None
+
     id: UUID
     sku: str
     name: str

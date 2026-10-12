@@ -17,6 +17,8 @@ def create_user(client, email: str, phone_number: str):
         },
     )
     assert response.status_code == 201
+    from wallet_test_helpers import fund_unlock
+    fund_unlock(client, response.json()["id"])
     return response.json()
 
 

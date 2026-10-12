@@ -10,6 +10,8 @@ import 'package:smart_vending_app/core/storage/token_storage.dart';
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/session_balance_model.dart';
+import 'package:smart_vending_app/core/errors/app_exception.dart';
 import 'package:smart_vending_app/features/sessions/data/repositories/session_repository.dart';
 import 'package:smart_vending_app/features/sessions/data/services/session_cart_realtime_service.dart';
 import 'package:smart_vending_app/features/sessions/presentation/providers/session_provider.dart';
@@ -59,6 +61,16 @@ LiveTempCartModel datedSnapshot(
 });
 
 class FakeSessionRepository extends SessionRepository {
+  SessionBalanceModel? balanceResponse;
+  @override
+  Future<SessionBalanceModel> getSessionBalance(String sessionId) async {
+    final balance = balanceResponse;
+    if (balance == null) {
+      throw const ApiException(message: 'No balance', statusCode: 404);
+    }
+    return balance;
+  }
+
   int reads = 0;
   LiveTempCartModel response = snapshot(0, 0);
   Future<LiveTempCartModel>? pendingResponse;
@@ -96,6 +108,7 @@ class FakeRealtimeService extends SessionCartRealtimeService {
   String? watchedSession;
   TempCartSnapshotHandler? handler;
   SessionLifecycleHandler? lifecycleHandler;
+  SessionBalanceHandler? balanceHandler;
   bool connected = true;
 
   FakeRealtimeService()
@@ -113,10 +126,12 @@ class FakeRealtimeService extends SessionCartRealtimeService {
     required String sessionId,
     required TempCartSnapshotHandler onSnapshot,
     SessionLifecycleHandler? onLifecycle,
+    SessionBalanceHandler? onBalance,
   }) {
     watchedSession = sessionId;
     handler = onSnapshot;
     lifecycleHandler = onLifecycle;
+    balanceHandler = onBalance;
   }
 
   @override
@@ -512,7 +527,10 @@ void main() {
         1,
       ); // Snapshots are not deltas.
       await tester.pump(const Duration(seconds: 15));
-      expect(repo.reads, 1); // Healthy WS suppresses periodic REST.
+      expect(
+        repo.reads,
+        2,
+      ); // Periodic authoritative resync remains active with WS.
       realtime.handler!(snapshot(0, 2));
       await tester.pump();
       expect(find.text('Milo hop 180ml'), findsNothing);
@@ -526,7 +544,7 @@ void main() {
       repo.response = snapshot(1, 3);
       await tester.pump(const Duration(seconds: 15));
       await tester.pump();
-      expect(repo.reads, 3);
+      expect(repo.reads, 4);
       expect(find.text('Milo hop 180ml'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     },

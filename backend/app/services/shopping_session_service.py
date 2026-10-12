@@ -30,6 +30,9 @@ from app.services.session_cart_snapshot_service import SessionCartSnapshotServic
 from app.services.session_cart_service import SessionCartService
 from app.services.live_cache_service import LiveCacheService
 from app.services.state_machine import ensure_session_can_finalize
+from app.services.unlock_guard_service import UnlockGuardService
+from app.services.transaction_lock import lock_row
+from app.models.user import User
 
 
 logger = logging.getLogger(__name__)
@@ -54,15 +57,16 @@ class ShoppingSessionService:
             token=payload.token,
             cabinet_code=payload.cabinet_code,
         )
+        candidate = self.qr_access_repository.get_by_token(payload.token)
+        if candidate is not None:
+            lock_row(self.db, User, candidate.user_id)
+            self.db.refresh(candidate)
         qr_token = self.qr_access_service.validate_qr_token(validate_payload)
         cabinet = self.cabinet_repository.get_by_code(payload.cabinet_code)
         if not cabinet:
             raise NotFoundError("Cabinet not found.")
 
-        if self.has_active_session_for_user(qr_token.user_id):
-            raise ConflictError("User already has an active shopping session.")
-        if self.has_active_session_for_cabinet(cabinet.id):
-            raise ConflictError("Cabinet already has an active shopping session.")
+        UnlockGuardService(self.db).validate(qr_token.user_id, cabinet.id)
 
         session = ShoppingSession(
             session_code=f"SES-{uuid4().hex[:12].upper()}",
@@ -96,10 +100,7 @@ class ShoppingSessionService:
         if cabinet.status != CabinetStatus.ACTIVE:
             raise ConflictError("Cabinet is not available for QR access.")
 
-        if self.has_active_session_for_user(user_id):
-            raise ConflictError("User already has an active shopping session.")
-        if self.has_active_session_for_cabinet(cabinet.id):
-            raise ConflictError("Cabinet already has an active shopping session.")
+        UnlockGuardService(self.db).validate(user_id, cabinet.id)
 
         session = ShoppingSession(
             session_code=f"SES-{uuid4().hex[:12].upper()}",
@@ -131,8 +132,14 @@ class ShoppingSessionService:
         if not cabinet:
             raise NotFoundError("Cabinet not found.")
 
+        # This compatibility endpoint sends no physical unlock command.
+        lock_row(self.db, User, user_id)
+        from app.models.cabinet import Cabinet
+        lock_row(self.db, Cabinet, cabinet.id)
         if self.has_active_session_for_cabinet(cabinet.id):
             raise ConflictError("Cabinet is currently in use")
+        if self.has_active_session_for_user(user_id):
+            raise ConflictError("User already has an active shopping session.")
 
         opened_at = datetime.now(timezone.utc)
         session = ShoppingSession(

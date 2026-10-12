@@ -3,12 +3,16 @@ import 'package:flutter/material.dart';
 import 'package:smart_vending_app/core/errors/app_exception.dart';
 import 'package:smart_vending_app/features/orders/data/models/order_model.dart';
 import 'package:smart_vending_app/features/orders/data/repositories/order_repository.dart';
+import 'package:smart_vending_app/core/storage/token_storage.dart';
 
 /// Order state management.
 class OrderProvider extends ChangeNotifier {
   final OrderRepository _repo;
+  final TokenStorage _paymentStorage;
 
-  OrderProvider({required OrderRepository repo}) : _repo = repo;
+  OrderProvider({required OrderRepository repo, TokenStorage? paymentStorage})
+    : _repo = repo,
+      _paymentStorage = paymentStorage ?? TokenStorage();
 
   List<OrderModel> _orders = [];
   OrderModel? _selectedOrder;
@@ -131,20 +135,37 @@ class OrderProvider extends ChangeNotifier {
     _paymentError = null;
     notifyListeners();
     try {
-      final result = await _repo.payOrder(
-        orderId,
-        idempotencyKey:
-            'order-payment-$orderId-${DateTime.now().microsecondsSinceEpoch}',
-      );
+      final key = await _paymentStorage.getOrCreatePaymentKey(orderId);
+      final result = await _repo.payOrder(orderId, idempotencyKey: key);
+      await _clearPaymentKey(orderId);
       _upsertOrder(result.order);
       _selectedOrder = result.order;
       return true;
     } on AppException catch (e) {
+      // A recorded business rejection ends this attempt. Timeouts, network
+      // errors, server errors and in-flight conflicts reuse the durable key.
+      if ({400, 404, 422}.contains(e.statusCode) ||
+          (e.statusCode == 409 && e.errorCode != 'REQUEST_IN_PROGRESS')) {
+        await _clearPaymentKey(orderId);
+      }
       _paymentError = e.message;
+      return false;
+    } catch (_) {
+      _paymentError = 'Không thể xác nhận thanh toán. Vui lòng thử lại.';
       return false;
     } finally {
       _isPaying = false;
       notifyListeners();
+    }
+  }
+
+  Future<void> _clearPaymentKey(String orderId) async {
+    try {
+      await _paymentStorage.clearPaymentKey(orderId);
+    } catch (_) {
+      // The Backend result remains authoritative if local cleanup fails.
+      // Keeping a key can only replay its recorded result, never debit twice.
+      debugPrint('Pending payment key cleanup deferred');
     }
   }
 

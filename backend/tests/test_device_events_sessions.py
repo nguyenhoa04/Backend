@@ -51,6 +51,8 @@ def topup_wallet(client, user_id: str, amount: str):
 
 
 def create_session_from_qr(client, user_id: str, cabinet_code: str, device_headers: dict[str, str]):
+    from wallet_test_helpers import fund_unlock
+    fund_unlock(client, user_id)
     token_response = client.post(
         "/api/v1/qr-access/generate",
         json={"user_id": user_id, "cabinet_code": cabinet_code},
@@ -668,7 +670,7 @@ def test_payment_failure_does_not_incorrectly_complete_session(client, cabinet_f
     user = create_user(client, "session-pay-fail@example.com", "0905000009")
     cabinet = cabinet_factory(cabinet_code="CAB-DEV-011")
     create_wallet(client, user["id"])
-    topup_wallet(client, user["id"], "10000.00")
+    topup_wallet(client, user["id"], "50000.00")
     session = create_session_from_qr(client, user["id"], cabinet.cabinet_code, device_headers)
 
     assert create_device_event(client, str(cabinet.id), session["id"], "unlock_sent", device_headers).status_code == 201
@@ -676,7 +678,9 @@ def test_payment_failure_does_not_incorrectly_complete_session(client, cabinet_f
     assert create_device_event(client, str(cabinet.id), session["id"], "door_closed", device_headers).status_code == 201
     assert create_device_event(client, str(cabinet.id), session["id"], "cart_ready", device_headers).status_code == 201
 
-    finalize_response = finalize_cart(client, session["id"], device_headers)
+    finalize_response = client.post(f"/api/v1/sessions/{session['id']}/finalize-cart",
+        headers=with_idempotency(device_headers, "insufficient-cart"),
+        json={"items": [{"sku": "BANANA-BOX", "name": "Chuối", "unit_price": "25000", "quantity": 3}]})
     assert finalize_response.status_code == 201
     order_id = finalize_response.json()["order"]["id"]
 

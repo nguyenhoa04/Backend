@@ -1,0 +1,232 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_vending_app/core/errors/api_error_parser.dart';
+import 'package:smart_vending_app/features/sessions/data/models/session_balance_model.dart';
+import 'package:smart_vending_app/features/sessions/data/services/session_cart_realtime_service.dart';
+import 'package:smart_vending_app/features/sessions/presentation/providers/session_provider.dart';
+import 'package:smart_vending_app/features/sessions/presentation/widgets/session_balance_banner.dart';
+
+import 'session_cart_live_test.dart'
+    show FakeSessionRepository, FakeRealtimeService;
+import 'session_realtime_transport_test.dart'
+    show MemoryBackendStorage, MemoryTokenStorage;
+
+SessionBalanceModel balance(
+  int cartVersion,
+  int walletVersion, {
+  bool warning = true,
+  String session = 'session-live',
+}) => SessionBalanceModel.fromJson({
+  'session_id': session,
+  'cart_version': cartVersion,
+  'wallet_version': walletVersion,
+  'wallet_balance': warning ? '50000.00' : '70000.00',
+  'cart_total': '60000.00',
+  'shortfall_amount': warning ? '10000.00' : '0.00',
+  'insufficient_balance': warning,
+});
+
+Map<String, dynamic> data(SessionBalanceModel value) => {
+  'session_id': value.sessionId,
+  'cart_version': value.cartVersion,
+  'wallet_version': value.walletVersion,
+  'wallet_balance': value.walletBalance,
+  'cart_total': value.cartTotal,
+  'shortfall_amount': value.shortfallAmount,
+  'insufficient_balance': value.insufficientBalance,
+};
+
+void main() {
+  test(
+    'Independent cart and wallet versions reject duplicates and out-of-order events',
+    () async {
+      final repo = FakeSessionRepository();
+      final realtime = FakeRealtimeService();
+      final provider = SessionProvider(repo: repo, realtimeService: realtime);
+      try {
+        provider.watchTempCartForSession('session-live');
+        realtime.balanceHandler!(balance(2, 1));
+        expect(provider.balance!.insufficientBalance, isTrue);
+        realtime.balanceHandler!(balance(3, 1, warning: false)); // Return.
+        expect(provider.balance!.insufficientBalance, isFalse);
+        realtime.balanceHandler!(balance(2, 1));
+        realtime.balanceHandler!(
+          balance(3, 1),
+        ); // Duplicate cannot reinstate warning.
+        expect(provider.balance!.insufficientBalance, isFalse);
+        realtime.balanceHandler!(balance(4, 1)); // Pickup.
+        realtime.balanceHandler!(
+          balance(4, 2, warning: false),
+        ); // Top-up; same cart version.
+        realtime.balanceHandler!(
+          balance(5, 1),
+        ); // Newer cart, stale wallet is inconsistent.
+        realtime.balanceHandler!(
+          balance(3, 3),
+        ); // Newer wallet, stale cart is inconsistent.
+        expect(provider.balance!.cartVersion, 4);
+        expect(provider.balance!.walletVersion, 2);
+        expect(provider.balance!.insufficientBalance, isFalse);
+        expect(
+          provider.localCartVersion,
+          isNull,
+        ); // Warning updates never mutate TempCart.
+        repo.balanceResponse = balance(5, 3, warning: false);
+        realtime.connected = false;
+        await provider.loadBalanceForSession(
+          'session-live',
+          fallbackOnly: true,
+        );
+        expect(provider.balance!.cartVersion, 5);
+        realtime.balanceHandler!(balance(4, 2));
+        expect(provider.balance!.walletVersion, 3);
+        provider.watchTempCartForSession('session-other');
+        realtime.balanceHandler!(balance(99, 99));
+        expect(provider.balance, isNull);
+      } finally {
+        provider.dispose();
+      }
+    },
+  );
+
+  test(
+    'Socket reconnect recovers a missed top-up with unchanged cart version',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      final sockets = <WebSocket>[];
+      final warned = Completer<void>();
+      final recovered = Completer<void>();
+      var connections = 0;
+      final listener = server.listen((request) async {
+        final attempt = ++connections;
+        final socket = await WebSocketTransformer.upgrade(request);
+        sockets.add(socket);
+        socket.listen((raw) {
+          final message = jsonDecode(raw.toString());
+          if (message['type'] != 'authenticate') return;
+          expect(message['include_balance'], isTrue);
+          socket.add(jsonEncode({'type': 'temp_cart.connected'}));
+          socket.add(
+            jsonEncode({
+              'type': 'session.balance.snapshot',
+              'data': data(balance(4, attempt, warning: attempt == 1)),
+            }),
+          );
+          if (attempt == 2) {
+            socket.add(
+              jsonEncode({
+                'type': 'session.balance',
+                'data': data(balance(4, 1)),
+              }),
+            );
+            socket.add(
+              jsonEncode({
+                'type': 'session.balance',
+                'data': data(balance(4, 2)),
+              }),
+            );
+          }
+        });
+      });
+      final service = SessionCartRealtimeService(
+        tokenStorage: MemoryTokenStorage(),
+        backendConfigStorage: MemoryBackendStorage(
+          'http://127.0.0.1:${server.port}',
+        ),
+      );
+      final provider = SessionProvider(
+        repo: FakeSessionRepository(),
+        realtimeService: service,
+      );
+      provider.addListener(() {
+        if (provider.balance?.walletVersion == 1 && !warned.isCompleted) {
+          warned.complete();
+        }
+        if (provider.balance?.walletVersion == 2 && !recovered.isCompleted) {
+          recovered.complete();
+        }
+      });
+      try {
+        provider.watchTempCartForSession('session-live');
+        await warned.future.timeout(const Duration(seconds: 4));
+        await sockets.first.close();
+        await recovered.future.timeout(const Duration(seconds: 6));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        expect(provider.balance!.insufficientBalance, isFalse);
+        expect(provider.balance!.cartVersion, 4);
+        expect(connections, 2);
+      } finally {
+        provider.dispose();
+        for (final socket in sockets) {
+          await socket.close();
+        }
+        await listener.cancel();
+        await server.close(force: true);
+      }
+    },
+  );
+
+  testWidgets(
+    'Banner renders authoritative amounts and disappears without dialogs',
+    (tester) async {
+      Future<void> show(SessionBalanceModel value) => tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SessionBalanceBanner(balance: value, onTopUp: () {}),
+          ),
+        ),
+      );
+      await show(balance(1, 1));
+      expect(
+        find.text('Số dư ví không đủ cho giỏ hàng tạm tính.'),
+        findsOneWidget,
+      );
+      expect(find.textContaining('50.000'), findsOneWidget);
+      expect(find.textContaining('60.000'), findsOneWidget);
+      expect(find.textContaining('10.000'), findsOneWidget);
+      expect(find.byType(AlertDialog), findsNothing);
+      await show(balance(1, 2, warning: false));
+      expect(find.textContaining('Số dư ví không đủ'), findsNothing);
+    },
+  );
+
+  test(
+    'Unlock error codes render Vietnamese instructions and Backend thresholds',
+    () {
+      for (final code in [
+        'INSUFFICIENT_BALANCE_TO_UNLOCK',
+        'WALLET_NOT_FOUND',
+        'UNPAID_ORDER_EXISTS',
+      ]) {
+        final request = RequestOptions(path: '/sessions/request-unlock');
+        final parsed = ApiErrorParser.parse(
+          DioException(
+            requestOptions: request,
+            type: DioExceptionType.badResponse,
+            response: Response(
+              requestOptions: request,
+              statusCode: 409,
+              data: {
+                'error': {
+                  'code': code,
+                  'message': 'backend message',
+                  'details': {'balance': '49999', 'required': '60000'},
+                },
+              },
+            ),
+          ),
+        );
+        expect(parsed.errorCode, code);
+        expect(parsed.message, contains('nạp tiền'));
+        if (code == 'INSUFFICIENT_BALANCE_TO_UNLOCK') {
+          expect(parsed.message, contains('60000'));
+        }
+      }
+    },
+  );
+}

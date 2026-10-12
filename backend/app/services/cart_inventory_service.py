@@ -141,6 +141,9 @@ class CartInventoryService:
             raise BusinessValidationError(f"SKU is not configured for this cabinet: {sku}.")
         if not inventory_item.product.is_active:
             raise BusinessValidationError(f"Product is inactive for SKU: {sku}.")
+        price = inventory_item.product.unit_price
+        if price != price.to_integral_value():
+            raise BusinessValidationError(f"Legacy fractional VND price for SKU {sku} requires catalog review.")
         return inventory_item
 
     @staticmethod

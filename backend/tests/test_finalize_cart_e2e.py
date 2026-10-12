@@ -61,6 +61,8 @@ def topup_wallet(client, user_id: str, amount: str):
 
 
 def create_session_from_qr(client, user_id: str, cabinet_code: str, device_headers: dict[str, str]):
+    from wallet_test_helpers import fund_unlock
+    fund_unlock(client, user_id)
     token_response = client.post(
         "/api/v1/qr-access/generate",
         json={"user_id": user_id, "cabinet_code": cabinet_code},
@@ -171,7 +173,7 @@ def test_finalize_cart_then_payment_happy_path_end_to_end(client, cabinet_factor
         email="finalize-e2e-happy@example.com",
         phone="0916000001",
     )
-    topup_wallet(client, user["id"], "100000.00")
+    topup_wallet(client, user["id"], "50000.00")
 
     finalize_response = finalize_cart(client, session["id"], device_headers, "finalize-e2e-happy")
     order = finalize_response.json()["order"]
@@ -230,7 +232,7 @@ def test_finalize_cart_auto_pays_when_demo_flag_enabled(
         email="finalize-e2e-auto-pay@example.com",
         phone="0916000021",
     )
-    topup_wallet(client, user["id"], "100000.00")
+    topup_wallet(client, user["id"], "50000.00")
 
     finalize_response = finalize_cart(client, session["id"], device_headers, "finalize-e2e-auto-pay")
     order = finalize_response.json()["order"]
@@ -263,7 +265,7 @@ def test_finalize_cart_idempotent_retry_does_not_duplicate_side_effects(client, 
         email="finalize-e2e-idempotent@example.com",
         phone="0916000002",
     )
-    topup_wallet(client, user["id"], "100000.00")
+    topup_wallet(client, user["id"], "50000.00")
 
     first_response = finalize_cart(client, session["id"], device_headers, "finalize-e2e-idempotent")
     second_response = finalize_cart(client, session["id"], device_headers, "finalize-e2e-idempotent")
@@ -353,9 +355,8 @@ def test_finalize_payment_with_insufficient_balance_has_no_purchase_ledger(
         email="finalize-e2e-insufficient@example.com",
         phone="0916000004",
     )
-    topup_wallet(client, user["id"], "10000.00")
 
-    finalize_response = finalize_cart(client, session["id"], device_headers, "finalize-e2e-insufficient")
+    finalize_response = finalize_cart(client, session["id"], device_headers, "finalize-e2e-insufficient", payload=finalize_payload(quantity=3))
     order_id = finalize_response.json()["order"]["id"]
     wallet = db_session.query(Wallet).filter(Wallet.user_id == UUID(user["id"])).one()
     order = db_session.query(Order).filter(Order.id == UUID(order_id)).one()
@@ -370,7 +371,7 @@ def test_finalize_payment_with_insufficient_balance_has_no_purchase_ledger(
     )
 
     assert finalize_response.status_code == 201
-    assert Decimal(wallet.balance) == Decimal("10000.00")
+    assert Decimal(wallet.balance) == Decimal("50000.00")
     assert purchase_entries == []
     assert order.status == OrderStatus.CONFIRMED
     assert order.payment_status == OrderPaymentStatus.UNPAID

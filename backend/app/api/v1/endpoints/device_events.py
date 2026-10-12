@@ -112,6 +112,8 @@ async def create_device_event(
                 except (KeyError, ValueError):
                     pass
             await session_cart_realtime.broadcast(snapshot, trace=trace)
+            from app.services.session_balance_service import SessionBalanceService
+            await session_cart_realtime.broadcast_balance(SessionBalanceService(db).get(payload.session_id))
     elif payload.session_id and payload.event_type.value != "product_interaction":
         lifecycle = SessionLifecycleService(db).get(payload.session_id)
         if payload.event_type.value == "checkout_started":

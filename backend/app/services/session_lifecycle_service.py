@@ -66,7 +66,8 @@ class SessionLifecycleService:
                     failure_code = "unresolved_physical_events"
                     failure_reason = hardware.get("sync_message")
         final = self.db.get(SessionFinalization, session_id)
-        if final and final.status in {"REVIEW_REQUIRED", "PAYMENT_FAILED", "AWAITING_EVENTS"}:
+        if (final and not failure_code and (order is None or order.payment_status != OrderPaymentStatus.PAID)
+                and final.status in {"REVIEW_REQUIRED", "PAYMENT_FAILED", "AWAITING_EVENTS"}):
             failure_code = final.status.lower()
             failure_reason = (final.response_json or {}).get("reason")
         return SessionLifecycleResponse(

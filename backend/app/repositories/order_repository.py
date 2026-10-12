@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.models.order import Order
+from app.services.transaction_lock import lock_row
 
 
 class OrderRepository:
@@ -34,6 +35,7 @@ class OrderRepository:
         return self.db.scalar(stmt)
 
     def get_by_id_for_update(self, order_id: UUID) -> Order | None:
+        lock_row(self.db, Order, order_id)
         stmt = (
             select(Order)
             .options(
@@ -41,7 +43,7 @@ class OrderRepository:
                 joinedload(Order.shopping_session),
             )
             .where(Order.id == order_id)
-            .with_for_update()
+            .with_for_update(of=Order)
             .execution_options(populate_existing=True)
         )
         return self.db.scalar(stmt)

@@ -26,6 +26,8 @@ def create_user(client, email: str, phone_number: str):
 
 
 def create_session(client, user_id: str, cabinet_code: str, device_headers: dict[str, str]):
+    from wallet_test_helpers import fund_unlock
+    fund_unlock(client, user_id)
     token_response = client.post(
         "/api/v1/qr-access/generate",
         json={"cabinet_code": cabinet_code},

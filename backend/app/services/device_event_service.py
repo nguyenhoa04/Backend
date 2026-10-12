@@ -279,8 +279,26 @@ class DeviceEventService:
                 raise ConflictError("door_closed is only valid after the cabinet has been unlocked or shopping.")
             transition_session(session, ShoppingSessionStatus.PENDING_CHECKOUT)
             session.closed_at = now
+            from app.models.session_cart import SessionCart
+            from app.models.order import Order, OrderPaymentStatus
+            events = list(self.db.scalars(select(DeviceEvent).where(
+                DeviceEvent.session_id == session.id,
+                DeviceEvent.event_type == DeviceEventType.PRODUCT_INTERACTION)))
+            try:
+                _, groups_complete = SessionCartService.authoritative_interaction_version(events)
+            except BusinessValidationError:
+                groups_complete = False
+            cart = self.db.scalar(select(SessionCart).where(SessionCart.session_id == session.id))
+            unpaid_order = self.db.scalar(select(Order.id).where(Order.session_id == session.id,
+                Order.payment_status.in_([OrderPaymentStatus.UNPAID, OrderPaymentStatus.FAILED])))
+            unresolved = self.db.scalar(select(DeviceEvent.id).where(
+                DeviceEvent.session_id == session.id, DeviceEvent.event_type == DeviceEventType.DOOR_CLOSED,
+                DeviceEvent.payload_json["uncertain_events"].as_integer() > 0).limit(1))
+            backend_empty = (cart is None or (cart.total_quantity == 0 and cart.subtotal == 0))
             if (payload_json and payload_json.get("empty_cart") is True
-                    and payload_json.get("uncertain_events", 0) == 0):
+                    and payload_json.get("uncertain_events", 0) == 0
+                    and backend_empty and groups_complete and unpaid_order is None and unresolved is None
+                    and session.checkout_state not in {"review_required", "awaiting_events", "processing", "finalizing"}):
                 transition_session(session, ShoppingSessionStatus.COMPLETED)
                 session.completed_at = now
             return

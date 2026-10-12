@@ -12,6 +12,7 @@ from fastapi import WebSocket
 
 from app.schemas.temp_cart_telemetry import TempCartTelemetryResponse
 from app.schemas.session_lifecycle import SessionLifecycleResponse
+from app.schemas.session_balance import SessionBalanceResponse
 
 logger = logging.getLogger(__name__)
 BACKEND_CLOCK_ID = str(uuid4())
@@ -29,13 +30,16 @@ class SessionCartRealtimeService:
     def __init__(self) -> None:
         self._connections: dict[UUID, set[WebSocket]] = defaultdict(set)
         self._lifecycle_connections: dict[UUID, set[WebSocket]] = defaultdict(set)
+        self._balance_connections: dict[UUID, set[WebSocket]] = defaultdict(set)
         self._lock = asyncio.Lock()
 
-    async def subscribe(self, session_id: UUID, websocket: WebSocket, *, include_lifecycle: bool = False) -> None:
+    async def subscribe(self, session_id: UUID, websocket: WebSocket, *, include_lifecycle: bool = False, include_balance: bool = False) -> None:
         async with self._lock:
             self._connections[session_id].add(websocket)
             if include_lifecycle:
                 self._lifecycle_connections[session_id].add(websocket)
+            if include_balance:
+                self._balance_connections[session_id].add(websocket)
 
     async def unsubscribe(self, session_id: UUID, websocket: WebSocket) -> None:
         async with self._lock:
@@ -43,6 +47,11 @@ class SessionCartRealtimeService:
             if subscribers is None:
                 return
             subscribers.discard(websocket)
+            balance = self._balance_connections.get(session_id)
+            if balance is not None:
+                balance.discard(websocket)
+                if not balance:
+                    self._balance_connections.pop(session_id, None)
             lifecycle = self._lifecycle_connections.get(session_id)
             if lifecycle is not None:
                 lifecycle.discard(websocket)
@@ -102,9 +111,15 @@ class SessionCartRealtimeService:
             "data": snapshot.model_dump(mode="json"),
         }, lifecycle_only=True)
 
-    async def _broadcast_event(self, session_id: UUID, event: dict, *, lifecycle_only: bool = False) -> int:
+    async def broadcast_balance(self, snapshot: SessionBalanceResponse) -> None:
+        await self._broadcast_event(snapshot.session_id, {
+            "type": "session.balance", "session_id": str(snapshot.session_id),
+            "data": snapshot.model_dump(mode="json"),
+        }, balance_only=True)
+
+    async def _broadcast_event(self, session_id: UUID, event: dict, *, lifecycle_only: bool = False, balance_only: bool = False) -> int:
         async with self._lock:
-            registry = self._lifecycle_connections if lifecycle_only else self._connections
+            registry = self._balance_connections if balance_only else self._lifecycle_connections if lifecycle_only else self._connections
             subscribers = tuple(registry.get(session_id, ()))
         disconnected: list[WebSocket] = []
         async def deliver(websocket):
@@ -116,6 +131,10 @@ class SessionCartRealtimeService:
 
         for websocket in disconnected:
             await self.unsubscribe(session_id, websocket)
+            try:
+                await asyncio.wait_for(websocket.close(code=1013, reason="Resynchronize session state"), timeout=0.25)
+            except Exception:
+                pass
         return len(subscribers)
 
 

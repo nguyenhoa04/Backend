@@ -44,6 +44,9 @@ class BackendClient:
         self._queue = queue or DurableQueue(settings.queue_db_path)
         self._resolved_cabinet_id = settings.cabinet_id
         self._wake_sync = None
+        self._settlement_lock = threading.Lock()
+        self._settlement_inflight: set[str] = set()
+        self._settlement_last_poll: dict[str, float] = {}
 
     def set_sync_waker(self, callback) -> None:
         self._wake_sync = callback
@@ -255,7 +258,37 @@ class BackendClient:
 
     def session_final_ack(self, session_id: str) -> dict | None:
         item = self._queue.get_latest_by_idempotency_key(f"{session_id}:final")
-        return item.ack_response if item and item.status == "sent" else None
+        ack = item.ack_response if item and item.status == "sent" else None
+        if ack and ack.get("ack_state") in {"PAYMENT_FAILED", "PAYMENT_REQUIRED"}:
+            # Network work stays off the UART polling thread. SENT outbox rows
+            # remain durable; their immutable payload is never reconciled again.
+            with self._settlement_lock:
+                if (session_id not in self._settlement_inflight
+                        and time.monotonic() - self._settlement_last_poll.get(session_id, 0) >= 1):
+                    self._settlement_inflight.add(session_id)
+                    self._settlement_last_poll[session_id] = time.monotonic()
+                    threading.Thread(target=self._refresh_settlement, args=(session_id, item.id), daemon=True,
+                        name="settlement-recovery").start()
+        return ack
+
+    def _refresh_settlement(self, session_id: str, item_id: int) -> None:
+        try:
+            ack = self._request("GET", f"/sessions/{session_id}/session-final")
+            if (ack and ack.get("session_id") == session_id
+                    and ack.get("final_event_id") == f"{session_id}:final"):
+                if ack.get("ack_state") == "COMPLETED":
+                    self._queue.mark_sent(item_id, status_code=200, response_json=ack)
+                elif ack.get("ack_state") == "RETRYABLE_FAILURE":
+                    # Recover a historical pre-order failure by replaying the
+                    # existing durable final, never by reconciling a second time.
+                    self._queue.mark_failed(item_id, error="recoverable_pre_order_failure", retry_delay_seconds=0)
+                    if self._wake_sync is not None:
+                        self._wake_sync()
+        except Exception:
+            logger.exception("Settlement recovery failed | session=%s", session_id)
+        finally:
+            with self._settlement_lock:
+                self._settlement_inflight.discard(session_id)
 
     def send_hardware_status(self, status: HardwareStatus) -> bool:
         payload = status.to_hardware_status_payload()
@@ -466,8 +499,8 @@ class BackendClient:
 
         if response.is_success:
             response_json = _safe_json(response)
-            if item.item_type == "session:session_final" and response_json.get("ack_state") == "AWAITING_EVENTS":
-                self._queue.mark_failed(item.id, error="AWAITING_EVENTS", retry_delay_seconds=self._retry_delay(item))
+            if item.item_type == "session:session_final" and response_json.get("ack_state") in {"AWAITING_EVENTS", "RETRYABLE_FAILURE"}:
+                self._queue.mark_failed(item.id, error=response_json["ack_state"], retry_delay_seconds=self._retry_delay(item))
                 return False
             self._queue.mark_sent(item.id, status_code=response.status_code, response_json=response_json)
             if item.item_type in {"device_event:checkout_started", "device_event:unlock_sent", "device_event:door_opened"}:

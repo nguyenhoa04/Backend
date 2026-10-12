@@ -87,6 +87,9 @@ class SessionCartService:
         cart = self._get_model(session_id)
         if cart is None or (authoritative_only and cart.source != "pi_event"):
             return None
+        if cart.subtotal != cart.subtotal.to_integral_value() or any(
+                item.unit_price != item.unit_price.to_integral_value() for item in cart.items):
+            raise BusinessValidationError("Legacy fractional VND cart prices require catalog review; no amount was truncated.")
         return TempCartTelemetryResponse(
             session_id=cart.session_id,
             snapshot_version=cart.snapshot_version,
@@ -228,6 +231,8 @@ class SessionCartService:
         product = self.db.scalar(select(Product).where(Product.sku == sku))
         if product is None or not product.is_active:
             raise NotFoundError(f"Active product not found for SKU: {sku}.")
+        if action == "PICKUP" and product.unit_price != product.unit_price.to_integral_value():
+            raise BusinessValidationError(f"Legacy fractional VND price for SKU {sku} requires catalog review.")
         inventory = self.db.scalar(
             select(CabinetInventory).where(
                 CabinetInventory.cabinet_id == cabinet_id,

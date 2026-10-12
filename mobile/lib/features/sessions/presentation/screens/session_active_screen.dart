@@ -10,6 +10,7 @@ import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_m
 import 'package:smart_vending_app/shared/presentation/product_visuals.dart';
 import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
+import 'package:smart_vending_app/features/sessions/presentation/widgets/session_balance_banner.dart';
 
 class SessionActiveScreen extends ConsumerStatefulWidget {
   final OpenCabinetSessionModel session;
@@ -45,11 +46,18 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
           .read(sessionProvider)
           .watchTempCartForSession(widget.session.sessionId);
       _loadTempCart();
+      ref.read(sessionProvider).loadBalanceForSession(widget.session.sessionId);
       ref
           .read(sessionProvider)
           .loadLifecycleForSession(widget.session.sessionId);
       _cartPollTimer = Timer.periodic(const Duration(seconds: 15), (_) {
-        _loadTempCart(fallbackOnly: true);
+        _loadTempCart(); // Bounded resync also covers an apparently healthy socket.
+        ref
+            .read(sessionProvider)
+            .loadBalanceForSession(
+              widget.session.sessionId,
+              fallbackOnly: true,
+            );
         ref
             .read(sessionProvider)
             .loadLifecycleForSession(
@@ -136,6 +144,12 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
               const SizedBox(height: 16),
             ],
             _TempCartPanel(cart: cart, formatMoney: _formatMoney),
+            SessionBalanceBanner(
+              balance: sessions.balance?.sessionId == widget.session.sessionId
+                  ? sessions.balance
+                  : null,
+              onTopUp: () => context.push('/topup'),
+            ),
             if (sessions.error != null) ...[
               const SizedBox(height: 12),
               Text(

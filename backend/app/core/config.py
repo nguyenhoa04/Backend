@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     AUTO_CREATE_TABLES: bool = False
     AUTO_PAY_ON_FINALIZE: bool = True
     DEFAULT_CURRENCY: str = "VND"
+    MIN_WALLET_BALANCE_TO_UNLOCK: int = Field(default=50000, ge=0)
     REDIS_ENABLED: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_CONNECT_TIMEOUT_SECONDS: float = 1.0

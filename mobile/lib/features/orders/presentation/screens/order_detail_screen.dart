@@ -50,17 +50,16 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
     final orders = ref.read(orderProvider);
     if (refresh) {
       await orders.refreshOrder(widget.orderId);
-      return;
+    } else {
+      await orders.loadOrder(
+        widget.orderId,
+        silent: orders.selectedOrder?.id == widget.orderId,
+      );
     }
-
-    await orders.loadOrder(
-      widget.orderId,
-      silent: orders.selectedOrder?.id == widget.orderId,
-    );
     if (!mounted) return;
     final userId = ref.read(authProvider).user?.id;
-    if (userId != null && ref.read(walletProvider).wallet == null) {
-      await ref.read(walletProvider).loadWallet(userId);
+    if (userId != null) {
+      await ref.read(walletProvider).loadWallet(userId, silent: refresh);
     }
   }
 

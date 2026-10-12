@@ -110,6 +110,8 @@ def topup_wallet(client, user_id: str, amount: str, key: str) -> dict:
 
 def create_session_from_qr(client, user_id: str, cabinet_code: str, device_headers: dict) -> dict:
     """QR flow cũ (dùng chung cơ chế)."""
+    from wallet_test_helpers import fund_unlock
+    fund_unlock(client, user_id)
     token_resp = client.post(
         "/api/v1/qr-access/generate",
         json={"user_id": user_id, "cabinet_code": cabinet_code},

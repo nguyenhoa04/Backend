@@ -17,6 +17,7 @@ from app.repositories.user_repository import UserRepository
 from app.repositories.wallet_repository import WalletRepository
 from app.repositories.wallet_transaction_repository import WalletTransactionRepository
 from app.schemas.wallet import WalletReconciliationMismatch, WalletReconciliationResult
+from app.services.transaction_lock import lock_row
 
 
 class WalletService:
@@ -135,6 +136,8 @@ class WalletService:
         self.db.commit()
         self.db.refresh(wallet)
         self.db.refresh(transaction)
+        from app.services.session_balance_service import SessionBalanceService
+        SessionBalanceService(self.db).publish_for_user_from_thread(user_id)
         return wallet, transaction
 
     def _reconcile_wallet(self, wallet: Wallet) -> WalletReconciliationMismatch | None:
@@ -309,8 +312,13 @@ class WalletService:
         description: str | None,
         metadata_json: dict | None,
     ) -> WalletTransaction:
+        wallet = lock_row(self.db, Wallet, wallet.id)
+        if wallet is None:
+            raise NotFoundError("Wallet not found.")
         self._validate_wallet_for_money_movement(wallet)
         self._validate_amount(amount)
+        if wallet.currency == "VND" and amount != amount.to_integral_value():
+            raise BusinessValidationError("VND amounts must be whole numbers.")
 
         balance_before = wallet.balance
         if direction == WalletTransactionDirection.DEBIT:

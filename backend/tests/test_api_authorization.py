@@ -18,6 +18,8 @@ def with_idempotency(headers: dict[str, str], key: str) -> dict[str, str]:
 
 
 def create_session(client, user: User, cabinet, device_headers_for_cabinet):
+    from wallet_test_helpers import fund_unlock
+    fund_unlock(client, user.id)
     token_response = client.post(
         "/api/v1/qr-access/generate",
         json={"cabinet_code": cabinet.cabinet_code},

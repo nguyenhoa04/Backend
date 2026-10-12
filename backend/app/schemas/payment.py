@@ -14,6 +14,10 @@ class PaymentRequest(BaseModel):
     description: str | None = Field(default=None, max_length=255)
 
 
+class LegacyDebtRepairRequest(BaseModel):
+    reason: str = Field(min_length=5, max_length=1000)
+
+
 class PaymentResponse(BaseModel):
     message: str
     order: OrderResponse

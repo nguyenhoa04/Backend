@@ -10,6 +10,7 @@ import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_m
 import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/session_balance_model.dart';
 import 'package:smart_vending_app/features/sessions/data/repositories/session_repository.dart';
 import 'package:smart_vending_app/features/sessions/data/services/session_cart_realtime_service.dart';
 
@@ -29,6 +30,7 @@ class SessionProvider extends ChangeNotifier {
   CabinetLiveTelemetryModel? _liveTelemetry;
   LiveTempCartModel? _liveTempCart;
   SessionLifecycleModel? _lifecycle;
+  SessionBalanceModel? _balance;
   String? _watchedLifecycleSessionId;
   bool _isLoading = false;
   bool _isRefreshing = false;
@@ -43,6 +45,7 @@ class SessionProvider extends ChangeNotifier {
   LiveTempCartModel? get liveTempCart => _liveTempCart;
   int? get localCartVersion => _liveTempCart?.cartVersion;
   SessionLifecycleModel? get lifecycle => _lifecycle;
+  SessionBalanceModel? get balance => _balance;
   bool get isLoading => _isLoading;
   bool get isRefreshing => _isRefreshing;
   bool get hasLoaded => _hasLoaded;
@@ -191,11 +194,29 @@ class SessionProvider extends ChangeNotifier {
     _watchRealtimeSession(sessionId);
   }
 
+  Future<void> loadBalanceForSession(
+    String sessionId, {
+    bool fallbackOnly = false,
+  }) async {
+    try {
+      final snapshot = await _repo.getSessionBalance(sessionId);
+      _setBalance(snapshot);
+    } on AppException {
+      // Keep the last authoritative value while disconnected.
+    }
+  }
+
+  void _setBalance(SessionBalanceModel snapshot) {
+    if (snapshot.sessionId != _watchedLifecycleSessionId) return;
+    if (_balance != null && !snapshot.isNewerThan(_balance!)) return;
+    _balance = snapshot;
+    notifyListeners();
+  }
+
   Future<void> loadLifecycleForSession(
     String sessionId, {
     bool fallbackOnly = false,
   }) async {
-    if (fallbackOnly && _hasRealtimeCart(sessionId)) return;
     try {
       final snapshot = await _repo.getSessionLifecycle(sessionId);
       if (_watchedLifecycleSessionId != sessionId) return;
@@ -240,6 +261,7 @@ class SessionProvider extends ChangeNotifier {
     _liveTelemetry = null;
     _liveTempCart = null;
     _lifecycle = null;
+    _balance = null;
     _watchedLifecycleSessionId = null;
     _isLoading = false;
     _isRefreshing = false;
@@ -280,7 +302,10 @@ class SessionProvider extends ChangeNotifier {
   }
 
   void _watchRealtimeSession(String sessionId) {
-    if (_watchedLifecycleSessionId != sessionId) _lifecycle = null;
+    if (_watchedLifecycleSessionId != sessionId) {
+      _lifecycle = null;
+      _balance = null;
+    }
     _watchedLifecycleSessionId = sessionId;
     final realtimeService = _realtimeService;
     if (realtimeService == null) return;
@@ -302,6 +327,7 @@ class SessionProvider extends ChangeNotifier {
         _setLifecycle(snapshot);
         notifyListeners();
       },
+      onBalance: _setBalance,
     );
   }
 

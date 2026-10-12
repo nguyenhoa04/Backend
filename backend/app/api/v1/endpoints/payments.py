@@ -17,6 +17,7 @@ from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.payment import (
     PaymentAttemptListResponse,
     PaymentRequest,
+    LegacyDebtRepairRequest,
     PaymentResponse,
     RefundRequest,
     RefundResponse,
@@ -26,6 +27,24 @@ from app.services.session_lifecycle_service import SessionLifecycleService
 
 
 router = APIRouter()
+
+
+@router.post("/orders/{order_id}/repair-for-settlement", summary="Audit and repair a closed legacy debt session")
+def repair_legacy_debt(order_id: UUID, payload: LegacyDebtRepairRequest, db: DBSessionDep,
+                       current_user: CurrentAdminUserDep, request: Request,
+                       idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None):
+    record = begin_idempotent_request(db, key=idempotency_key, method=request.method,
+        path=request.url.path, body=payload)
+    if isinstance(record, JSONResponse):
+        return record
+    try:
+        response = PaymentService(db).repair_legacy_debt_for_settlement(order_id,
+            reason=payload.reason, actor_id=current_user.id)
+    except (NotFoundError, ConflictError, BusinessValidationError) as exc:
+        db.rollback()
+        raise HTTPException(status_code=404 if isinstance(exc, NotFoundError) else 409, detail=str(exc)) from exc
+    # The existing idempotency record is the durable administrative audit trail.
+    return complete_idempotent_request(db, record, response_body=response, status_code=200)
 
 
 @router.post(

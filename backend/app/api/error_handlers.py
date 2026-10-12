@@ -2,6 +2,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from app.core.exceptions import UnlockValidationError
 
 
 def _build_error_payload(
@@ -68,6 +69,12 @@ async def unhandled_exception_handler(_: Request, exc: Exception) -> JSONRespons
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    async def unlock_error_handler(_: Request, exc: UnlockValidationError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content=jsonable_encoder(
+            _build_error_payload(status_code=exc.status_code, message=str(exc),
+                                 code=exc.code, details=exc.details)))
+
+    app.add_exception_handler(UnlockValidationError, unlock_error_handler)
     app.add_exception_handler(HTTPException, http_exception_handler)
     app.add_exception_handler(RequestValidationError, request_validation_exception_handler)
     app.add_exception_handler(Exception, unhandled_exception_handler)

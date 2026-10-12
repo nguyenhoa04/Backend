@@ -2,139 +2,206 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
-
 import 'package:smart_vending_app/features/auth/data/models/user_model.dart';
 
-/// Persists JWT credentials and the current user summary.
-///
-/// Secure storage is preferred. If the platform build is missing the
-/// required entitlement during local desktop demos, this falls back to a
-/// temp-file store so development flows can still complete.
+/// Atomic credential records and independently persisted payment attempts.
+/// The existing desktop-demo fallback is an atomic journal, never a partial
+/// secure-storage snapshot. Operations serialize across TokenStorage instances.
 class TokenStorage {
   static const _storage = FlutterSecureStorage();
-  static const _keyAccessToken = 'access_token';
-  static const _keyRefreshToken = 'refresh_token';
-  static const _keyUser = 'current_user';
-  static const _keyUserId = 'user_id';
-  static final File _fallbackFile = File(
-    '${Directory.systemTemp.path}/smart_vending_auth.json',
-  );
+  static const _authRecord = 'auth_session_v2';
+  static const _paymentAttempts = 'pending_payment_attempts';
+  static const _authKeys = [
+    'access_token',
+    'refresh_token',
+    'current_user',
+    'user_id',
+  ];
+  static Future<void> _operations = Future<void>.value();
+  final File? _injectedFallback;
+  TokenStorage({File? fallbackFile}) : _injectedFallback = fallbackFile;
+  File get _fallback =>
+      _injectedFallback ??
+      File('${Directory.systemTemp.path}/smart_vending_auth.json');
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final result = _operations.then((_) => action());
+    _operations = result.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    return result;
+  }
 
   Future<void> saveSession({
     required String accessToken,
     required String refreshToken,
     required UserModel user,
-  }) async {
-    await _writeAll({
-      _keyAccessToken: accessToken,
-      _keyRefreshToken: refreshToken,
-      _keyUser: jsonEncode(user.toJson()),
-      _keyUserId: user.id,
-    });
-  }
+  }) => _serialized(
+    () => _writeAuth({
+      'access_token': accessToken,
+      'refresh_token': refreshToken,
+      'current_user': jsonEncode(user.toJson()),
+      'user_id': user.id,
+    }),
+  );
 
   Future<void> updateTokens({
     required String accessToken,
     required String refreshToken,
-  }) async {
+  }) => _serialized(() async {
     final values = await _readAll();
-    values[_keyAccessToken] = accessToken;
-    values[_keyRefreshToken] = refreshToken;
-    await _writeAll(values);
-  }
+    values['access_token'] = accessToken;
+    values['refresh_token'] = refreshToken;
+    await _writeAuth(values);
+  });
 
-  Future<void> saveUser(UserModel user) async {
+  Future<void> saveUser(UserModel user) => _serialized(() async {
     final values = await _readAll();
-    values[_keyUser] = jsonEncode(user.toJson());
-    values[_keyUserId] = user.id;
-    await _writeAll(values);
-  }
+    values['current_user'] = jsonEncode(user.toJson());
+    values['user_id'] = user.id;
+    await _writeAuth(values);
+  });
 
-  Future<String?> getAccessToken() async {
-    return (await _readAll())[_keyAccessToken];
-  }
-
-  Future<String?> getRefreshToken() async {
-    return (await _readAll())[_keyRefreshToken];
-  }
-
-  Future<UserModel?> getUser() async {
-    final raw = (await _readAll())[_keyUser];
-    if (raw == null || raw.isEmpty) return null;
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map<String, dynamic>) return null;
-    return UserModel.fromJson(decoded);
-  }
-
-  Future<void> saveUserId(String userId) async {
+  Future<String?> getAccessToken() =>
+      _serialized(() async => (await _readAll())['access_token']);
+  Future<String?> getRefreshToken() =>
+      _serialized(() async => (await _readAll())['refresh_token']);
+  Future<UserModel?> getUser() => _serialized(() async {
+    final raw = (await _readAll())['current_user'];
+    return raw == null || raw.isEmpty
+        ? null
+        : UserModel.fromJson(jsonDecode(raw) as Map<String, dynamic>);
+  });
+  Future<void> saveUserId(String userId) => _serialized(() async {
     final values = await _readAll();
-    values[_keyUserId] = userId;
-    await _writeAll(values);
-  }
-
-  Future<String?> getUserId() async {
+    values['user_id'] = userId;
+    await _writeAuth(values);
+  });
+  Future<String?> getUserId() => _serialized(() async {
     final values = await _readAll();
-    final userJson = values[_keyUser];
-    if (userJson != null && userJson.isNotEmpty) {
-      final decoded = jsonDecode(userJson);
-      if (decoded is Map<String, dynamic>) {
-        return decoded['id'] as String?;
+    final user = values['current_user'];
+    return user == null
+        ? values['user_id']
+        : (jsonDecode(user) as Map)['id'] as String?;
+  });
+
+  Future<void> clearAll() => _serialized(() async {
+    // A single empty auth record prevents partially deleted legacy tokens from
+    // reappearing. Pending order keys survive logout/auth refresh failures.
+    await _writeAuth({});
+    for (final key in _authKeys) {
+      try {
+        await _storage.delete(key: key);
+      } catch (_) {
+        /* Auth tombstone wins. */
       }
     }
-    return values[_keyUserId];
+  });
+
+  Future<Map<String, String>> _journal() async {
+    final file = _fallback;
+    if (!await file.exists()) return {};
+    final raw = await file.readAsString();
+    if (raw.trim().isEmpty) return {};
+    return (jsonDecode(raw) as Map).map(
+      (key, value) => MapEntry(key.toString(), value.toString()),
+    );
   }
 
-  Future<void> clearAll() async {
-    try {
-      await _storage.delete(key: _keyAccessToken);
-      await _storage.delete(key: _keyRefreshToken);
-      await _storage.delete(key: _keyUser);
-      await _storage.delete(key: _keyUserId);
-    } catch (_) {
-      // Ignore and clear fallback storage below.
-    }
-
-    if (await _fallbackFile.exists()) {
-      await _fallbackFile.delete();
-    }
+  Future<void> _saveJournal(Map<String, String> values) async {
+    final file = _fallback;
+    final temporary = File('${file.path}.next');
+    await temporary.writeAsString(jsonEncode(values), flush: true);
+    await temporary.rename(file.path);
   }
 
+  // Unknown credentials must not be treated as absent during read/modify/write.
+  Future<String?> _secureRead(String key) => _storage.read(key: key);
   Future<Map<String, String>> _readAll() async {
+    final journal = await _journal();
+    final auth = journal[_authRecord] ?? await _secureRead(_authRecord);
+    final values = <String, String>{};
+    if (auth != null) {
+      values.addAll(
+        (jsonDecode(auth) as Map).map(
+          (key, value) => MapEntry(key.toString(), value.toString()),
+        ),
+      );
+    } else {
+      // Read old installs without rewriting credentials or financial data.
+      for (final key in _authKeys) {
+        final value = journal[key] ?? await _secureRead(key);
+        if (value != null) values[key] = value;
+      }
+    }
+    return values;
+  }
+
+  Future<Map<String, dynamic>> _readAttempts() async {
+    final journal = await _journal();
+    // An unreadable secure namespace is not an empty namespace. Abort before
+    // HTTP rather than manufacture a replacement for an uncertain request.
+    final raw =
+        journal[_paymentAttempts] ?? await _storage.read(key: _paymentAttempts);
+    return Map<String, dynamic>.from(jsonDecode(raw ?? '{}') as Map);
+  }
+
+  Future<void> _writeAuth(Map<String, String> values) => _writeRecord(
+    _authRecord,
+    jsonEncode(
+      Map.fromEntries(
+        values.entries.where((entry) => _authKeys.contains(entry.key)),
+      ),
+    ),
+  );
+
+  Future<void> _writeRecord(String key, String value) async {
+    final journal = await _journal();
+    // If a previous write fell back, journal the replacement before touching
+    // secure storage. A crash during migration cannot revive the older value.
+    if (journal.containsKey(key)) {
+      journal[key] = value;
+      await _saveJournal(journal);
+    }
     try {
-      final secureValues = <String, String>{};
-      for (final key in [
-        _keyAccessToken,
-        _keyRefreshToken,
-        _keyUser,
-        _keyUserId,
-      ]) {
-        final value = await _storage.read(key: key);
-        if (value != null && value.isNotEmpty) {
-          secureValues[key] = value;
+      await _storage.write(
+        key: key,
+        value: value,
+      ); // One atomic namespace write.
+    } catch (_) {
+      journal[key] = value;
+      if (key == _authRecord) {
+        for (final legacy in _authKeys) {
+          journal.remove(legacy);
         }
       }
-      if (secureValues.isNotEmpty) {
-        return secureValues;
-      }
-    } catch (_) {
-      // Fall through to temp-file fallback.
+      await _saveJournal(journal);
+      return;
     }
-
-    if (!await _fallbackFile.exists()) return {};
-    final raw = await _fallbackFile.readAsString();
-    if (raw.trim().isEmpty) return {};
-    final decoded = jsonDecode(raw);
-    if (decoded is! Map<String, dynamic>) return {};
-    return decoded.map((key, value) => MapEntry(key, value.toString()));
-  }
-
-  Future<void> _writeAll(Map<String, String> values) async {
-    try {
-      for (final entry in values.entries) {
-        await _storage.write(key: entry.key, value: entry.value);
+    journal.remove(key);
+    if (key == _authRecord) {
+      for (final legacy in _authKeys) {
+        journal.remove(legacy);
       }
-    } catch (_) {
-      await _fallbackFile.writeAsString(jsonEncode(values), flush: true);
+    }
+    if (journal.isNotEmpty || await _fallback.exists()) {
+      await _saveJournal(journal);
     }
   }
+
+  Future<String> getOrCreatePaymentKey(String orderId) => _serialized(() async {
+    final attempts = await _readAttempts();
+    if (attempts[orderId] case final String key) return key;
+    final key =
+        'order-payment-$orderId-${DateTime.now().microsecondsSinceEpoch}';
+    attempts[orderId] = key;
+    await _writeRecord(_paymentAttempts, jsonEncode(attempts));
+    return key;
+  });
+  Future<void> clearPaymentKey(String orderId) => _serialized(() async {
+    final attempts = await _readAttempts();
+    attempts.remove(orderId);
+    await _writeRecord(_paymentAttempts, jsonEncode(attempts));
+  });
 }

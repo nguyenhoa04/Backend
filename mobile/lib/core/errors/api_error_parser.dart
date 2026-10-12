@@ -63,6 +63,27 @@ class ApiErrorParser {
       message = data.trim();
     }
 
+    if (statusCode == 409 &&
+        message ==
+            'Request with this Idempotency-Key is already being processed.') {
+      errorCode = 'REQUEST_IN_PROGRESS';
+    }
+
+    if (errorCode == 'INSUFFICIENT_BALANCE_TO_UNLOCK') {
+      final details =
+          (data['error'] as Map<String, dynamic>)['details']
+              as Map<String, dynamic>?;
+      final required = details?['required'] ?? '50000';
+      final balance = details?['balance'] ?? '0';
+      message =
+          'Số dư ví: $balance VND. Cần tối thiểu $required VND để mở tủ. Vui lòng nạp tiền vào ví rồi thử lại.';
+    } else if (errorCode == 'WALLET_NOT_FOUND') {
+      message = 'Bạn chưa có ví. Vui lòng tạo ví và nạp tiền trước khi mở tủ.';
+    } else if (errorCode == 'UNPAID_ORDER_EXISTS') {
+      message =
+          'Bạn còn đơn hàng chưa thanh toán. Vui lòng nạp tiền và thanh toán đơn hàng trước khi mở tủ.';
+    }
+
     return ApiException(
       message: message,
       errorCode: errorCode,

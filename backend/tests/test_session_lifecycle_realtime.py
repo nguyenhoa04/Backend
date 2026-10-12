@@ -23,10 +23,18 @@ def prepare(client, cabinet_factory, device_headers_for_cabinet, user_factory, d
     seed_demo_inventory(db_session, cabinet)
     user = user_factory()
     create_wallet(client, str(user.id))
-    if balance:
-        topup_wallet(client, str(user.id), str(balance), f"fund-{user.id}")
+    topup_wallet(client, str(user.id), str(max(balance, 50000)), f"fund-{user.id}")
     headers = device_headers_for_cabinet(cabinet)
     session = open_shopping_session(client, cabinet, str(user.id), headers)
+    if balance < 50000:
+        from decimal import Decimal
+        from app.services.wallet_service import WalletService
+        service = WalletService(db_session)
+        wallet = service.get_wallet_by_user_id(user.id)
+        service.debit_wallet(wallet=wallet, amount=Decimal(50000 - balance),
+            transaction_type=WalletTransactionType.DEBIT, transaction_code_prefix="OTHER",
+            description="Concurrent wallet spending after unlock")
+        db_session.commit()
     return cabinet, user, headers, session
 
 

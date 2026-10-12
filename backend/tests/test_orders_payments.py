@@ -55,6 +55,8 @@ def topup_wallet(client, user_id: str, amount: str):
 
 
 def create_session(client, cabinet_code: str, user_id: str, device_headers: dict[str, str]):
+    from wallet_test_helpers import fund_unlock
+    fund_unlock(client, user_id)
     token_response = client.post(
         "/api/v1/qr-access/generate",
         json={"user_id": user_id, "cabinet_code": cabinet_code},
@@ -216,7 +218,7 @@ def test_insufficient_balance_should_fail(client, cabinet_factory, device_header
     user = create_user(client, "payment-insufficient@example.com", "0904000005")
     cabinet = cabinet_factory(cabinet_code="CAB-PAY-002")
     create_wallet(client, user["id"])
-    topup_wallet(client, user["id"], "10000.00")
+    topup_wallet(client, user["id"], "50000.00")
     session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
     order = create_order(client, session["id"], user["id"]).json()
 
@@ -306,7 +308,7 @@ def test_insufficient_payment_can_be_retried_after_topup(
     user = create_user(client, "payment-failed-capture@example.com", "0904000012")
     cabinet = cabinet_factory(cabinet_code="CAB-PAY-006")
     create_wallet(client, user["id"])
-    topup_wallet(client, user["id"], "10000.00")
+    topup_wallet(client, user["id"], "50000.00")
     session = create_session(client, cabinet.cabinet_code, user["id"], device_headers)
     order = create_order(client, session["id"], user["id"]).json()
 
