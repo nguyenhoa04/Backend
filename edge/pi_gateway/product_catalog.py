@@ -37,8 +37,8 @@ PRODUCT_CATALOG = {
         "ai_class": "pocky",
         "name": "Pocky dâu 38g",
         "unit_price": 12_000,
-        "unit_weight_grams": 48.0,
-        "tolerance_grams": 7.0,
+        "unit_weight_grams": 54.0,
+        "tolerance_grams": 5.0,
     },
     "nabati_cheese_50g": {
         "sku": "nabati_cheese_50g",
