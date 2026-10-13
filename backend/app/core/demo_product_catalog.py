@@ -38,7 +38,7 @@ DEMO_PRODUCTS: Final[tuple[DemoProductDefinition, ...]] = (
     {
         "sku": "pocky_strawberry_38g", "ai_class": "pocky",
         "name": "Pocky dâu 38g", "unit_price": Decimal("12000.00"),
-        "unit_weight_grams": 48.0, "tolerance_grams": 7.0,
+        "unit_weight_grams": 54.0, "tolerance_grams": 5.0,
         "expected_shelf": "shelf_2", "initial_quantity": 1, "unit": "box",
     },
     {
