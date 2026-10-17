@@ -9,12 +9,10 @@ from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.device_event import DeviceEvent, DeviceEventType
-from app.models.order import Order, OrderPaymentStatus
-from app.models.wallet_transaction import WalletTransaction, WalletTransactionDirection, WalletTransactionStatus, WalletTransactionType
-from app.repositories.wallet_transaction_repository import WalletTransactionRepository
+from app.models.order import Order
+from app.models.wallet_transaction import WalletTransaction, WalletTransactionType
 from app.models.session_finalization import SessionFinalization
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
-from app.repositories.wallet_repository import WalletRepository
 from app.schemas.order import OrderCreateFromCartRequest, OrderItemInput
 from app.services.order_service import OrderService
 from app.services.payment_service import PaymentService
@@ -32,14 +30,14 @@ class SessionFinalizationService:
 
     def current_ack(self, session_id, *, cabinet_id=None):
         """Project settlement without overwriting the immutable evidence/receipt."""
-        session = self.db.get(ShoppingSession, session_id)
-        record = self.db.get(SessionFinalization, session_id)
+        from app.services.settlement_receipt_service import SettlementReceiptService
+        projection = SettlementReceiptService(self.db).get(session_id)
+        session, record, order = projection.session, projection.final, projection.order
         if session is None or record is None:
             raise NotFoundError("Session finalization not found.")
         if cabinet_id is not None and session.cabinet_id != cabinet_id:
             raise ConflictError("Final session does not belong to the authenticated cabinet.")
-        response = dict(record.response_json or self._receipt(record, session))
-        order = self.db.scalar(select(Order).where(Order.session_id == session_id))
+        response = dict(record.response_json or self._receipt(record, session, projection=projection))
         if record.status == "PAYMENT_FAILED" and order is None:
             # Old versions sealed pre-order processing errors as payment failures.
             # Recover only an actual pre-order failure; orphan settlement evidence
@@ -53,35 +51,14 @@ class SessionFinalizationService:
                 response.update(ack_state="RETRYABLE_FAILURE", historical_ack_state=record.status)
             else:
                 response.update(ack_state="REVIEW_REQUIRED", reason="orphan_settlement_requires_review")
-        settled = False
-        if record.status not in {"REVIEW_REQUIRED", "AWAITING_EVENTS", "RETRYABLE_FAILURE"} and order:
-            transactions = WalletTransactionRepository(self.db)
-            purchase = transactions.get_purchase_by_order_id(order.id)
-            paid_or_settled = order.payment_status == OrderPaymentStatus.PAID
-            if order.payment_status == OrderPaymentStatus.REFUNDED:
-                refund = transactions.get_by_order_and_type(order.id, WalletTransactionType.REFUND)
-                paid_or_settled = bool(refund and purchase
-                    and refund.status == WalletTransactionStatus.COMPLETED
-                    and refund.direction == WalletTransactionDirection.CREDIT
-                    and refund.amount == order.final_amount and refund.user_id == order.user_id
-                    and refund.wallet_id == purchase.wallet_id)
-            if (session.status == ShoppingSessionStatus.COMPLETED
-                    and paid_or_settled and purchase
-                    and purchase.status == WalletTransactionStatus.COMPLETED
-                    and purchase.direction == WalletTransactionDirection.DEBIT
-                    and purchase.amount == order.final_amount and purchase.user_id == order.user_id):
-                settled = True
-                response.update(ack_state="COMPLETED", payment_status=order.payment_status.value, reason=None)
-                if record.status != "COMPLETED":
-                    response["historical_ack_state"] = record.status
-                wallet = WalletRepository(self.db).get_by_user_id(session.user_id)
-                response["wallet_balance"] = str(wallet.balance) if wallet else None
-        if not order and record.status == "COMPLETED" and session.status == ShoppingSessionStatus.COMPLETED:
-            from app.models.session_cart import SessionCart
-            cart = self.db.scalar(select(SessionCart).where(SessionCart.session_id == session_id))
-            settled = (not (record.payload_json or {}).get("final_items")
-                and (cart is None or (cart.total_quantity == 0 and cart.subtotal == 0)))
-        if response.get("ack_state") == "COMPLETED" and not settled:
+        response.update(projection.fields)
+        response["payment_status"] = order.payment_status.value if order else None
+        response["wallet_balance"] = str(projection.wallet.balance) if projection.wallet else None
+        if projection.settled:
+            response.update(ack_state="COMPLETED", reason=None)
+            if record.status != "COMPLETED":
+                response["historical_ack_state"] = record.status
+        elif (projection.review and record.status not in {"REVIEW_REQUIRED", "AWAITING_EVENTS", "RETRYABLE_FAILURE"}) or response.get("ack_state") == "COMPLETED":
             response.update(ack_state="REVIEW_REQUIRED", reason="settlement_evidence_inconsistent")
         return response
 
@@ -177,6 +154,14 @@ class SessionFinalizationService:
             return self._finish(record, session, "REVIEW_REQUIRED", "unresolved_physical_events")
         if self.db.scalar(select(Order).where(Order.session_id == session_id)) is not None:
             return self._finish(record, session, "REVIEW_REQUIRED", "existing_order_from_another_finalization")
+        if settings.DEBT_SETTLEMENT_ENABLED:
+            from app.services.terms_acceptance_service import TermsAcceptanceService
+            try:
+                TermsAcceptanceService(self.db).require_current(session.user_id)
+            except ConflictError:
+                # Keep the immutable Pi final retryable so the user can accept
+                # terms through the independent authenticated API, then retry it.
+                return self._finish(record, session, "RETRYABLE_FAILURE", "terms_acceptance_required")
         payment_savepoint = self.db.begin_nested()
         try:
             if not actual_items:
@@ -198,7 +183,10 @@ class SessionFinalizationService:
                 session.checkout_state = "pending_checkout"
                 session.checkout_version += 1
             self.db.flush()
-            if settings.AUTO_PAY_ON_FINALIZE:
+            if settings.AUTO_PAY_ON_FINALIZE and settings.DEBT_SETTLEMENT_ENABLED:
+                from app.services.session_settlement_service import SessionSettlementService
+                result = SessionSettlementService(self.db).settle_verified_order(order, session, record)
+            elif settings.AUTO_PAY_ON_FINALIZE:
                 try:
                     PaymentService(self.db).complete_wallet_payment(order.id,
                         idempotency_key=f"session-payment:{session_id}", commit=False)
@@ -224,6 +212,9 @@ class SessionFinalizationService:
             # Roll back financial work while retaining the outer final/session
             # reservation. A concurrent retry cannot pay between rollback and
             # the durable nonpayable failure ACK.
+            if not payment_savepoint.is_active:
+                self.db.rollback()
+                raise
             payment_savepoint.rollback()
             return self._finish(record, session, "RETRYABLE_FAILURE", str(exc))
         except IntegrityError as exc:
@@ -233,13 +224,15 @@ class SessionFinalizationService:
             self.db.rollback()
             raise
 
-    def _receipt(self, record, session, reason=None):
-        wallet = WalletRepository(self.db).get_by_user_id(session.user_id)
-        order = self.db.scalar(select(Order).where(Order.session_id == session.id))
+    def _receipt(self, record, session, reason=None, *, projection=None):
+        from app.services.settlement_receipt_service import SettlementReceiptService
+        projection = projection or SettlementReceiptService(self.db).get(session.id)
+        wallet, order = projection.wallet, projection.order
         return {"ack_state": record.status, "final_event_id": record.final_event_id,
                 "session_id": str(session.id), "order_id": str(order.id) if order else None,
                 "payment_status": order.payment_status.value if order else None,
-                "wallet_balance": str(wallet.balance) if wallet else None, "reason": reason}
+                "wallet_balance": str(wallet.balance) if wallet else None, "reason": reason,
+                **projection.fields}
 
     def _finish(self, record, session, status, reason):
         record.status = status
@@ -249,7 +242,10 @@ class SessionFinalizationService:
         if session.checkout_state != phase:
             session.checkout_state = phase
             session.checkout_version += 1
+        self.db.flush()  # Projection must observe all staged financial/session rows.
         response = self._receipt(record, session, reason)
+        if status == "COMPLETED" and response["settlement_state"] not in {"FULLY_PAID", "SETTLED_WITH_DEBT"}:
+            raise ConflictError("Completed settlement is missing valid durable evidence.")
         history = list((record.response_json or {}).get("failure_history", []))
         if status == "RETRYABLE_FAILURE":
             failure = {"status": status, "reason": reason}

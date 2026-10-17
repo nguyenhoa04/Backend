@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -109,6 +109,23 @@ class WalletService:
         amount: Decimal,
         description: str | None = None,
         idempotency_key: str | None = None,
+        *,
+        commit: bool = True,
+    ) -> tuple[Wallet, WalletTransaction]:
+        """With commit=False the API owns the single financial/idempotency commit."""
+        try:
+            result = self._topup_wallet(user_id, amount, description, idempotency_key)
+            if commit:
+                self.db.commit()
+                self.publish_balance(user_id)
+                self.publish_settlements(result[1])
+            return result
+        except Exception:
+            self.db.rollback()
+            raise
+
+    def _topup_wallet(
+        self, user_id: UUID, amount: Decimal, description: str | None, idempotency_key: str | None,
     ) -> tuple[Wallet, WalletTransaction]:
         wallet = self.wallet_repository.get_by_user_id_for_update(user_id)
         if not wallet:
@@ -120,8 +137,29 @@ class WalletService:
             wallet_id=wallet.id,
         )
         if existing_transaction:
+            if existing_transaction.amount != amount:
+                raise ConflictError("Idempotency key is already used with a different top-up amount.")
             return wallet, existing_transaction
 
+        from app.services.debt_service import DebtService
+        # The wallet lock also serializes checkout debt creation. Read/validate
+        # debt before crediting, even when new debt creation has been disabled.
+        allocations = DebtService(self.db).plan_for_topup(wallet, amount)
+        repayment_enabled = bool(allocations) or settings.DEBT_SETTLEMENT_ENABLED
+        if repayment_enabled:
+            if not idempotency_key or len(idempotency_key) > 128:
+                raise BusinessValidationError("Debt-aware top-ups require a stable idempotency key of at most 128 characters.")
+            if wallet.currency == "VND":
+                from app.services.debt_service import whole_vnd
+                incoming = whole_vnd(amount)
+                balance = whole_vnd(wallet.balance)
+                if incoming + balance > 9999999999:
+                    raise BusinessValidationError("Top-up exceeds the wallet ledger amount range.")
+
+        metadata = {"source": "mock_topup"}
+        if repayment_enabled:
+            metadata.update(debt_settlement_enabled=settings.DEBT_SETTLEMENT_ENABLED,
+                            debt_repayment_enabled=True, debt_allocations=allocations)
         transaction = self.credit_wallet(
             wallet=wallet,
             amount=amount,
@@ -131,14 +169,33 @@ class WalletService:
             reference_type="wallet_topup",
             reference_id=wallet.id,
             description=description or "Mock wallet top-up",
-            metadata_json={"source": "mock_topup"},
+            metadata_json=metadata,
         )
-        self.db.commit()
-        self.db.refresh(wallet)
-        self.db.refresh(transaction)
+        if repayment_enabled:
+            DebtService(self.db).repay_from_topup(wallet, transaction)
+        return wallet, transaction
+
+    def publish_balance(self, user_id: UUID) -> None:
         from app.services.session_balance_service import SessionBalanceService
         SessionBalanceService(self.db).publish_for_user_from_thread(user_id)
-        return wallet, transaction
+
+    def publish_settlements(self, topup: WalletTransaction) -> None:
+        """Call only after commit; completed sessions also need repayment events."""
+        import logging
+        from sqlalchemy import select
+        from app.models.debt import Debt
+        from app.models.debt_repayment import DebtRepayment
+        from app.services.session_lifecycle_service import SessionLifecycleService
+        try:
+            sessions = set(self.db.scalars(select(Debt.session_id)
+                .join(DebtRepayment, DebtRepayment.debt_id == Debt.id)
+                .join(WalletTransaction, WalletTransaction.id == DebtRepayment.wallet_transaction_id)
+                .where(WalletTransaction.reference_id == topup.id, Debt.user_id == topup.user_id,
+                       Debt.session_id.is_not(None))))
+            for session_id in sessions:
+                SessionLifecycleService(self.db).publish_from_thread(session_id)
+        except Exception:
+            logging.getLogger(__name__).exception("SETTLEMENT_BROADCAST failed topup=%s", topup.id)
 
     def _reconcile_wallet(self, wallet: Wallet) -> WalletReconciliationMismatch | None:
         latest_transaction = self.wallet_transaction_repository.get_latest_by_wallet_id(wallet.id)
@@ -329,6 +386,14 @@ class WalletService:
             balance_after = balance_before + amount
 
         now = datetime.now(timezone.utc)
+        # Wallet locking serializes writers; monotonic timestamps make the last
+        # balance deterministic even at equal clock ticks or after clock skew.
+        latest = self.wallet_transaction_repository.get_latest_by_wallet_id(wallet.id)
+        if latest is not None:
+            previous = latest.created_at
+            if previous.tzinfo is None:
+                previous = previous.replace(tzinfo=timezone.utc)
+            now = max(now, previous + timedelta(microseconds=1))
         self.wallet_repository.update_balance(wallet, balance_after)
         transaction = WalletTransaction(
             wallet_id=wallet.id,

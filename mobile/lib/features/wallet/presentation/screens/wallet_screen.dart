@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/features/debt/presentation/widgets/debt_summary_card.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -42,6 +43,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     final userId = ref.read(authProvider).user?.id;
     if (userId != null) {
       ref.read(walletProvider).loadWallet(userId);
+      ref.read(debtProvider).refresh();
     }
   }
 
@@ -49,6 +51,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
     final userId = ref.read(authProvider).user?.id;
     if (userId != null) {
       ref.read(walletProvider).loadWallet(userId, silent: true);
+      ref.read(debtProvider).refresh();
     }
   }
 
@@ -103,6 +106,8 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                   ),
                   const SizedBox(height: 24),
 
+                  const DebtSummaryCard(),
+                  const SizedBox(height: 16),
                   // ── Transaction list ──────────────────
                   Row(
                     children: [
@@ -263,6 +268,7 @@ class _TransactionTile extends StatelessWidget {
         return (icon: Icons.replay_rounded, color: Colors.blue, sign: '+');
       case 'purchase':
       case 'debit':
+      case 'debt_repayment':
         return (icon: Icons.arrow_upward_rounded, color: Colors.red, sign: '-');
       default:
         return (icon: Icons.swap_horiz_rounded, color: Colors.orange, sign: '');

@@ -9,6 +9,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 revision: str = "20260511_0006"
@@ -17,7 +18,9 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-idempotency_key_status = sa.Enum("processing", "completed", name="idempotency_key_status")
+idempotency_key_status = postgresql.ENUM(
+    "processing", "completed", name="idempotency_key_status", create_type=False,
+)
 
 
 def upgrade() -> None:

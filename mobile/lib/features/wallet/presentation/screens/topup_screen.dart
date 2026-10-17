@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:smart_vending_app/features/debt/presentation/widgets/debt_summary_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -17,8 +19,27 @@ class TopUpScreen extends ConsumerStatefulWidget {
 class _TopUpScreenState extends ConsumerState<TopUpScreen> {
   final _amountCtrl = TextEditingController();
   final _descCtrl = TextEditingController();
-  final _presets = <double>[50000, 100000, 200000, 500000];
-  double? _selectedPreset;
+  final _presets = <int>[50000, 100000, 200000, 500000];
+  int? _selectedPreset;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final userId = ref.read(authProvider).user?.id;
+      if (userId == null) return;
+      final wallet = ref.read(walletProvider);
+      await wallet.restorePendingTopup(userId);
+      if (!mounted) return;
+      if (wallet.pendingTopup case final pending?) {
+        setState(() {
+          _amountCtrl.text = pending.amount.toString();
+          _descCtrl.text = pending.description ?? '';
+        });
+      }
+      ref.read(debtProvider).refresh();
+    });
+  }
 
   @override
   void dispose() {
@@ -29,9 +50,9 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
 
   // ── Helpers ──────────────────────────────────────────────────
 
-  double? _currentAmount() {
+  int? _currentAmount() {
     if (_selectedPreset != null) return _selectedPreset;
-    final parsed = double.tryParse(_amountCtrl.text.replaceAll(',', ''));
+    final parsed = int.tryParse(_amountCtrl.text.replaceAll(',', ''));
     return (parsed != null && parsed > 0) ? parsed : null;
   }
 
@@ -54,7 +75,9 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
         final fmt = NumberFormat('#,###', 'vi_VN');
         return AlertDialog(
           title: const Text('Confirm Top-Up'),
-          content: Text('Add ${fmt.format(amount)} VND to your wallet?'),
+          content: Text(
+            'Nạp ${fmt.format(amount)} VND? Tiền nạp sẽ trả công nợ trước; phần còn lại vào ví khi tính năng công nợ được bật.',
+          ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
@@ -68,7 +91,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
         );
       },
     );
-    if (confirmed != true) return;
+    if (confirmed != true || !mounted) return;
 
     final description = _descCtrl.text.trim().isEmpty
         ? null
@@ -81,13 +104,50 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
     if (!mounted) return;
 
     if (success) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Top-up successful! ✅'),
-          backgroundColor: Colors.green.shade600,
+      final wp = ref.read(walletProvider);
+      // Refresh current projections after the immutable top-up receipt is saved.
+      await Future.wait([
+        wp.loadWallet(userId, silent: true),
+        ref.read(debtProvider).refresh(),
+        ref.read(orderProvider).refreshOrders(userId: userId),
+        ref.read(sessionProvider).refresh(userId: userId),
+      ]);
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Nạp tiền thành công'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Tiền đã nạp: ${formatVnd(amount)}'),
+                Text(
+                  wp.lastTopupDebtApplied == null
+                      ? 'Đang cập nhật phân bổ trả nợ. Xem lịch sử công nợ để xác nhận.'
+                      : 'Đã trả nợ: ${formatVnd(wp.lastTopupDebtApplied!)}',
+                ),
+                if (wp.lastTopupWalletBalance != null)
+                  Text(
+                    'Số dư ví sau giao dịch: ${formatVnd(wp.lastTopupWalletBalance!)}',
+                  ),
+                if (ref.read(debtProvider).error != null)
+                  const Text(
+                    'Giao dịch đã thành công. Thông tin công nợ sẽ được cập nhật khi kết nối lại.',
+                  ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Đóng'),
+            ),
+          ],
         ),
       );
-      context.pop(); // Return to wallet screen.
+      if (mounted) context.pop();
     }
     // Error is shown inline (watched rebuild).
   }
@@ -122,26 +182,44 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                       color: theme.colorScheme.primary,
                     ),
                     const SizedBox(width: 12),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Current Balance',
-                          style: theme.textTheme.bodySmall,
-                        ),
-                        Text(
-                          '${currencyFmt.format(wp.wallet!.balance)} ${wp.wallet!.currency}',
-                          style: theme.textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Current Balance',
+                            style: theme.textTheme.bodySmall,
                           ),
-                        ),
-                      ],
+                          Text(
+                            '${currencyFmt.format(wp.wallet!.balance)} ${wp.wallet!.currency}',
+                            style: theme.textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ],
                 ),
               ),
             const SizedBox(height: 24),
 
+            const DebtSummaryCard(),
+            if (wp.pendingTopup != null) ...[
+              Text(
+                'Có yêu cầu nạp ${formatVnd(wp.pendingTopup!.amount)} chưa được xác nhận. Vui lòng thử lại cùng yêu cầu.',
+              ),
+              TextButton(
+                onPressed: wp.isTopUpLoading
+                    ? null
+                    : () => setState(() {
+                        _selectedPreset = null;
+                        _amountCtrl.text = wp.pendingTopup!.amount.toString();
+                        _descCtrl.text = wp.pendingTopup!.description ?? '';
+                      }),
+                child: const Text('Khôi phục yêu cầu đang chờ'),
+              ),
+            ],
             // ── Preset chips ────────────────────────────────
             Text(
               'Quick Select',
@@ -182,6 +260,15 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
             TextFormField(
               controller: _amountCtrl,
               keyboardType: TextInputType.number,
+              inputFormatters: [
+                TextInputFormatter.withFunction(
+                  (oldValue, newValue) =>
+                      RegExp(r'^\d*$').hasMatch(newValue.text)
+                      ? newValue
+                      : oldValue,
+                ),
+              ],
+              enabled: !wp.isTopUpLoading,
               decoration: const InputDecoration(
                 labelText: 'Amount (VND)',
                 prefixIcon: Icon(Icons.monetization_on_outlined),
@@ -197,6 +284,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
             // ── Description (optional) ──────────────────────
             TextFormField(
               controller: _descCtrl,
+              enabled: !wp.isTopUpLoading,
               decoration: const InputDecoration(
                 labelText: 'Note (optional)',
                 prefixIcon: Icon(Icons.note_outlined),

@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
-from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError, UnlockValidationError
 from app.models.device_event import DeviceEventType
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
 from app.models.order import OrderPaymentStatus
@@ -53,6 +53,11 @@ class ShoppingSessionService:
         self.live_cache_service = LiveCacheService()
 
     def create_session_from_valid_token(self, payload: ShoppingSessionCreate) -> ShoppingSession:
+        if settings.DEBT_SETTLEMENT_ENABLED:
+            # Dynamic QR already locks the owner before calling the common guard.
+            # Acquire policy first here too: policy -> user -> cabinet -> wallet -> debts.
+            from app.services.terms_document_service import TermsDocumentService
+            TermsDocumentService(self.db).lock_policy(shared=True)
         validate_payload = QrAccessTokenValidateRequest(
             token=payload.token,
             cabinet_code=payload.cabinet_code,
@@ -121,7 +126,24 @@ class ShoppingSessionService:
 
     def get_authorized_session_for_cabinet(self, cabinet_id: UUID) -> ShoppingSession | None:
         """Pi polling: lấy session AUTHORIZED đang chờ unlock cho cabinet này."""
-        return self.session_repository.get_authorized_by_cabinet_id(cabinet_id)
+        # Discover the owner first, then use the same user -> cabinet -> wallet ->
+        # debt -> session lock order as QR authorization and top-up processing.
+        session = self.session_repository.get_authorized_by_cabinet_id(cabinet_id)
+        if session is None:
+            return None
+        try:
+            UnlockGuardService(self.db).validate(
+                session.user_id, session.cabinet_id, ignore_session_id=session.id,
+            )
+        except (UnlockValidationError, ConflictError, NotFoundError, BusinessValidationError):
+            session.status = ShoppingSessionStatus.CANCELLED
+            session.cancel_reason = "Authorization eligibility changed before unlock."
+            self.db.commit()
+            return None
+        locked_session = self.session_repository.get_authorized_by_cabinet_id(cabinet_id, for_update=True)
+        if locked_session is None or locked_session.id != session.id or locked_session.user_id != session.user_id:
+            return None
+        return locked_session
 
     def get_active_session_for_cabinet(self, cabinet_id: UUID) -> ShoppingSession | None:
         """Return the cabinet session that a restarted gateway must recover."""
@@ -131,6 +153,12 @@ class ShoppingSessionService:
         cabinet = self.cabinet_repository.get_by_code(cabinet_code)
         if not cabinet:
             raise NotFoundError("Cabinet not found.")
+
+        UnlockGuardService(self.db).validate(
+            user_id, cabinet.id, check_existing_sessions=False,
+            require_wallet=settings.DEBT_SETTLEMENT_ENABLED,
+            require_minimum=settings.DEBT_SETTLEMENT_ENABLED,
+        )
 
         # This compatibility endpoint sends no physical unlock command.
         lock_row(self.db, User, user_id)

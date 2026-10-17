@@ -9,6 +9,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 # revision identifiers, used by Alembic.
@@ -18,11 +19,12 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-registration_qr_token_status = sa.Enum(
+registration_qr_token_status = postgresql.ENUM(
     "active",
     "revoked",
     "expired",
     name="registration_qr_token_status",
+    create_type=False,
 )
 
 

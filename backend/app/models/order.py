@@ -17,6 +17,7 @@ class OrderStatus(str, enum.Enum):
 
 class OrderPaymentStatus(str, enum.Enum):
     UNPAID = "unpaid"
+    PARTIALLY_PAID = "partially_paid"
     PAID = "paid"
     FAILED = "failed"
     REFUNDED = "refunded"

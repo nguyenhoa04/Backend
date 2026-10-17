@@ -93,6 +93,8 @@ class AuthProvider extends ChangeNotifier {
     required String fullName,
     required String password,
     String? phoneNumber,
+    String? termsVersion,
+    String? displayedContentHash,
   }) async {
     _setLoading(true);
     _error = null;
@@ -102,6 +104,8 @@ class AuthProvider extends ChangeNotifier {
         fullName: fullName,
         password: password,
         phoneNumber: phoneNumber,
+        termsVersion: termsVersion,
+        displayedContentHash: displayedContentHash,
       );
       _user = session.user;
       await _tokenStorage.saveSession(

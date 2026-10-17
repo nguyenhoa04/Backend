@@ -6,6 +6,11 @@ from app.models.cabinet_refill_log import CabinetRefillLog
 from app.models.cabinet_refill_log_item import CabinetRefillLogItem
 from app.models.base import Base
 from app.models.device_event import DeviceEvent
+from app.models.debt import Debt
+from app.models.debt_repayment import DebtRepayment
+from app.models.debt_reminder_event import DebtReminderEvent
+from app.models.terms_acceptance import TermsAcceptance
+from app.models.verified_terms import TermsDocument, TermsPolicyState, TermsConsentEvidence
 from app.models.device_telemetry_raw import DeviceTelemetryRaw
 from app.models.idempotency_key import IdempotencyKey
 from app.models.inventory_movement import InventoryMovement
@@ -43,6 +48,13 @@ __all__ = [
     "OrderItem",
     "PaymentAttempt",
     "DeviceEvent",
+    "Debt",
+    "DebtRepayment",
+    "DebtReminderEvent",
+    "TermsAcceptance",
+    "TermsDocument",
+    "TermsPolicyState",
+    "TermsConsentEvidence",
     "DeviceTelemetryRaw",
     "SessionCartSnapshot",
     "IdempotencyKey",

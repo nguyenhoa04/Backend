@@ -9,6 +9,7 @@ from app.core.exceptions import BusinessValidationError, ConflictError, NotFound
 from app.models.order import Order, OrderPaymentStatus, OrderStatus
 from app.models.order_item import OrderItem
 from app.models.inventory_movement import InventoryMovement
+from app.models.cabinet_inventory import CabinetInventory
 from app.models.shopping_session import ShoppingSessionStatus
 from app.repositories.order_repository import OrderRepository
 from app.repositories.session_repository import SessionRepository
@@ -16,6 +17,7 @@ from app.repositories.user_repository import UserRepository
 from app.schemas.order import OrderCreateFromCartRequest
 from app.services.cart_inventory_service import CartInventoryService
 from app.services.state_machine import ensure_session_can_create_order, transition_session
+from app.services.transaction_lock import lock_row
 
 
 class OrderService:
@@ -54,6 +56,10 @@ class OrderService:
                     raise ConflictError("Idempotency key is already used for a different shopping session.")
                 return existing_idempotent_order
 
+        if settings.DEBT_SETTLEMENT_ENABLED:
+            from app.services.terms_acceptance_service import TermsAcceptanceService
+            TermsAcceptanceService(self.db).require_current(user.id)
+
         existing_order = self.order_repository.get_by_session_id(session.id)
         if existing_order:
             raise ConflictError("An order already exists for this shopping session.")
@@ -62,6 +68,16 @@ class OrderService:
             session.cabinet_id,
             payload.items,
         )
+        if settings.DEBT_SETTLEMENT_ENABLED and not commit:
+            # Different sessions can sell the same cabinet stock concurrently.
+            # Lock in deterministic order and recheck after waiting for writers.
+            locked = []
+            for item, quantity in sorted(inventory_reservations, key=lambda pair: str(pair[0].id)):
+                item = lock_row(self.db, CabinetInventory, item.id)
+                if item is None or item.quantity < quantity:
+                    raise ConflictError("Insufficient cabinet stock after concurrent checkout.")
+                locked.append((item, quantity))
+            inventory_reservations = locked
         if preserve_unit_prices:
             authoritative = {item.sku_snapshot: item.unit_price for item in payload.items}
             resolved_items = [item.model_copy(update={"unit_price": authoritative[item.sku_snapshot]}) for item in resolved_items]

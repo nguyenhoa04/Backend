@@ -21,6 +21,7 @@ class SessionCartRealtimeService {
   final TokenStorage _tokenStorage;
   final BackendConfigStorage _backendConfigStorage;
 
+  VoidCallback? onConnected;
   WebSocket? _socket;
   StreamSubscription<dynamic>? _subscription;
   Timer? _reconnectTimer;
@@ -166,6 +167,7 @@ class SessionCartRealtimeService {
       debugPrint('WS_MESSAGE_RECEIVED type=$type');
       if (type == 'temp_cart.connected') {
         _authenticated = true;
+        onConnected?.call();
         debugPrint('WS_CONNECTED session=$sessionId');
         return;
       }

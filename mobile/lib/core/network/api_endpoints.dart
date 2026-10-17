@@ -25,6 +25,14 @@ class ApiEndpoints {
   static String walletTransactions(String walletId) =>
       '/wallets/$walletId/transactions';
 
+  // ── Debt and purchase terms ─────────────────────────────────
+  static const String debtSummary = '/debts/summary';
+  static const String debts = '/debts';
+  static String debt(String debtId) => '/debts/$debtId';
+  static const String debtRepayments = '/debts/repayments';
+  static const String currentTerms = '/terms/current';
+  static const String termsAcceptance = '/terms/acceptance';
+
   // ── Registration QR ─────────────────────────────────────────
   static const String validateRegistrationQr = '/registration-qr/validate';
 

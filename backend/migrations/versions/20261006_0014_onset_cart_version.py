@@ -14,7 +14,7 @@ depends_on: Union[str, Sequence[str], None] = None
 def upgrade() -> None:
     connection = op.get_bind()
     rows = connection.execute(sa.text(
-        "SELECT id, payload_json FROM device_events WHERE event_type = 'product_interaction'"
+        "SELECT id, payload_json FROM device_events WHERE CAST(event_type AS TEXT) = 'product_interaction'"
     )).fetchall()
     seen = set()
     identities = []

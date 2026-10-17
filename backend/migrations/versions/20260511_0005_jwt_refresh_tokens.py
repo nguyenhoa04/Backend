@@ -23,7 +23,10 @@ def upgrade() -> None:
         op.execute("ALTER TYPE user_role RENAME VALUE 'customer' TO 'user'")
         op.execute("ALTER TYPE user_role ADD VALUE IF NOT EXISTS 'operator'")
 
-    op.execute("UPDATE users SET role = 'user' WHERE role = 'customer'")
+    else:
+        # Native enum rename already updates PostgreSQL values and defaults.
+        # Comparing it with the removed label is invalid even on an empty table.
+        op.execute("UPDATE users SET role = 'user' WHERE role = 'customer'")
 
     with op.batch_alter_table("users") as batch_op:
         batch_op.alter_column(
@@ -50,11 +53,19 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    bind = op.get_bind()
+    if bind.execute(sa.text("SELECT 1 FROM users WHERE CAST(role AS TEXT) = 'operator' LIMIT 1")).first():
+        raise RuntimeError("Operator users require the current role semantics; downgrade refused.")
+    if bind.dialect.name == "postgresql":
+        # Rename before using the old label. Retain the unused additive operator
+        # label instead of rebuilding the type or remapping any user's role.
+        op.execute("ALTER TYPE user_role RENAME VALUE 'user' TO 'customer'")
+    else:
+        op.execute("UPDATE users SET role = 'customer' WHERE role = 'user'")
+
     op.drop_index(op.f("ix_refresh_tokens_user_id"), table_name="refresh_tokens")
     op.drop_index(op.f("ix_refresh_tokens_token_hash"), table_name="refresh_tokens")
     op.drop_table("refresh_tokens")
-
-    op.execute("UPDATE users SET role = 'customer' WHERE role = 'user'")
 
     with op.batch_alter_table("users") as batch_op:
         batch_op.alter_column(
@@ -63,7 +74,3 @@ def downgrade() -> None:
             server_default="customer",
             existing_nullable=False,
         )
-
-    bind = op.get_bind()
-    if bind.dialect.name == "postgresql":
-        op.execute("ALTER TYPE user_role RENAME VALUE 'user' TO 'customer'")

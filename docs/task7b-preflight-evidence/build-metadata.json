@@ -1,0 +1,55 @@
+{
+  "artifacts": [
+    {
+      "bytes": 208432,
+      "path": "firmware/esp32_node_1/build/esp32_node.bin",
+      "provenance": "local candidate only; deployed identity UNVERIFIED",
+      "sha256": "cb1717bdd50f0a3ef77d695199ca9a9ae4869a3c875231021ab6cd919ce7b9f0"
+    },
+    {
+      "bytes": 3712212,
+      "path": "firmware/esp32_node_1/build/esp32_node.elf",
+      "provenance": "local candidate only; deployed identity UNVERIFIED",
+      "sha256": "a1a7cba90911eeae73297800e6a059400319214eca8cb8c6fe69efb6879dc025"
+    },
+    {
+      "bytes": 208432,
+      "path": "firmware/esp32_node_1/build_macos/esp32_node.bin",
+      "provenance": "local candidate only; deployed identity UNVERIFIED",
+      "sha256": "99212da4965fe4a1e271e9509c30b0994a4504cc7f2042c3e3b29bbc082b2978"
+    },
+    {
+      "bytes": 3712420,
+      "path": "firmware/esp32_node_1/build_macos/esp32_node.elf",
+      "provenance": "local candidate only; deployed identity UNVERIFIED",
+      "sha256": "0956e57c20335249556680651db477a069b2850bfc7e379d92bb33cfa04f8c46"
+    }
+  ],
+  "firmware_gitlink": "160000 commit 03450219a433771e9b96d2fe265592d272ed4eeb\tfirmware",
+  "limits": [
+    "Dirty trees are not identified by HEAD alone.",
+    "Ignored/unavailable files and external model paths are not assumed.",
+    "SDK/toolchains, installed wheels, OS libraries, physical calibration/NVS and deployed binaries are not certified by this source digest.",
+    "Generated artifacts are excluded from source identity; listed candidate binaries may be stale.",
+    "Private configuration must be reviewed separately without publishing secrets."
+  ],
+  "physical_pi_revision": "UNVERIFIED: collect this manifest on the actual Pi before approval",
+  "pi_revision": "edge/pi_gateway is in the root repository; root HEAD plus its dirty source entries apply",
+  "repositories": {
+    "firmware": {
+      "available": true,
+      "branch": "feat/calibration-store",
+      "dirty": true,
+      "head": "03450219a433771e9b96d2fe265592d272ed4eeb",
+      "status_sha256": "603f2bb09aa990744bc00e442425e9d348dc88134a6e692179d85c79df111826"
+    },
+    "root": {
+      "available": true,
+      "branch": "feat/wallet-balance-guard-realtime",
+      "dirty": true,
+      "head": "b2930c2d16a483f1fe10f0885e6c65e74c85c56f",
+      "status_sha256": "2584f9c1d13576ce78157ccc7bf2151d46712485259eea9b1a8b24ae815c8e7f"
+    }
+  },
+  "source_sha256": "c6c8a5272a0f75f8b439f88c908132b5078d4879d87621dfa78e8dc58d9f0eda"
+}

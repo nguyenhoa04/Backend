@@ -182,18 +182,48 @@ void main() {
         ),
       );
       await show(balance(1, 1));
+      expect(find.text('Top Up Wallet'), findsOneWidget);
       expect(
-        find.text('Số dư ví không đủ cho giỏ hàng tạm tính.'),
+        find.text('Additional Top-up Required: 10,000 VND'),
         findsOneWidget,
       );
-      expect(find.textContaining('50.000'), findsOneWidget);
-      expect(find.textContaining('60.000'), findsOneWidget);
-      expect(find.textContaining('10.000'), findsOneWidget);
+      expect(find.textContaining('50,000'), findsOneWidget);
+      expect(find.textContaining('60,000'), findsOneWidget);
+      expect(find.textContaining('10,000'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       await show(balance(1, 2, warning: false));
-      expect(find.textContaining('Số dư ví không đủ'), findsNothing);
+      expect(find.textContaining('Additional Top-up Required'), findsNothing);
     },
   );
+
+  testWidgets('Banner trusts backend shortfall and warning flag', (
+    tester,
+  ) async {
+    Future<void> show({required bool warning}) => tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SessionBalanceBanner(
+            balance: SessionBalanceModel(
+              sessionId: 'session-live',
+              cartVersion: 1,
+              walletVersion: 1,
+              walletBalance: 50000,
+              cartTotal: 60000,
+              // Intentionally distinct: the widget must not subtract amounts.
+              shortfallAmount: 12345,
+              insufficientBalance: warning,
+            ),
+            onTopUp: () {},
+          ),
+        ),
+      ),
+    );
+    await show(warning: true);
+    expect(find.text('Additional Top-up Required: 12,345 VND'), findsOneWidget);
+    await show(warning: false);
+    expect(find.textContaining('Additional Top-up Required'), findsNothing);
+    expect(find.text('Top Up Wallet'), findsNothing);
+  });
 
   test(
     'Unlock error codes render Vietnamese instructions and Backend thresholds',

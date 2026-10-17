@@ -1,0 +1,12 @@
+{
+  "consistent_snapshot": "pg_dump --serializable-deferrable",
+  "persistent_stores_touched": false,
+  "postgres": "PASS",
+  "postgres_tables": 33,
+  "private_postgres_stopped": true,
+  "restore_identity": "task7b_restore_d737d49a37fd",
+  "restored_roles_grants": "Not certified; no-owner/no-acl TEST restore",
+  "scope": "DISPOSABLE TEST ONLY",
+  "sqlite_backup_restore": "PASS",
+  "sqlite_tables": 33
+}

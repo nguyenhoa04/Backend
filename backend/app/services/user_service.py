@@ -14,7 +14,13 @@ class UserService:
         self.db = db
         self.user_repository = UserRepository(db)
 
-    def create_user(self, payload: UserCreateRequest) -> User:
+    def create_user(self, payload: UserCreateRequest, *, commit: bool = True) -> User:
+        proof = None
+        if payload.terms_version is not None or payload.displayed_content_hash is not None:
+            from app.services.terms_acceptance_service import TermsAcceptanceService
+            proof = TermsAcceptanceService(self.db).prepare(payload.terms_version, payload.displayed_content_hash)
+            # Lock policy before creating the user; no fetch under this lock.
+            TermsAcceptanceService(self.db).registry.lock_policy()
         existing_user = self.user_repository.get_by_email(payload.email)
         if existing_user:
             raise ConflictError("A user with this email already exists.")
@@ -31,8 +37,15 @@ class UserService:
             password_hash=create_password_hash(payload.password),
         )
         self.user_repository.create(user)
-        self.db.commit()
-        self.db.refresh(user)
+        if payload.terms_version is not None:
+            from app.services.terms_acceptance_service import TermsAcceptanceService
+            TermsAcceptanceService(self.db).record(
+                user.id, payload.terms_version, source="registration", commit=False,
+                displayed_content_hash=payload.displayed_content_hash, verified=proof,
+            )
+        if commit:
+            self.db.commit()
+            self.db.refresh(user)
         return user
 
     def get_user_by_id(self, user_id: UUID) -> User | None:

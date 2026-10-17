@@ -18,10 +18,12 @@ import 'package:smart_vending_app/features/sessions/data/services/session_cart_r
 class SessionProvider extends ChangeNotifier {
   final SessionRepository _repo;
   final SessionCartRealtimeService? _realtimeService;
+  final Future<void> Function()? onFinancialRefresh;
 
   SessionProvider({
     required SessionRepository repo,
     SessionCartRealtimeService? realtimeService,
+    this.onFinancialRefresh,
   }) : _repo = repo,
        _realtimeService = realtimeService;
 
@@ -36,6 +38,7 @@ class SessionProvider extends ChangeNotifier {
   bool _isRefreshing = false;
   bool _hasLoaded = false;
   String? _error;
+  AppException? unlockError;
   Timer? _pollTimer;
   String? _pollingUserId;
 
@@ -59,16 +62,29 @@ class SessionProvider extends ChangeNotifier {
 
   Future<OpenCabinetSessionModel> openCabinet(String cabinetId) async {
     _error = null;
-    return _repo.openCabinet(cabinetId);
+    unlockError = null;
+    try {
+      return await _repo.openCabinet(cabinetId);
+    } on AppException catch (error) {
+      unlockError = error;
+      notifyListeners();
+      rethrow;
+    }
   }
 
   Future<SessionModel?> requestUnlock(String cabinetCode) async {
     _error = null;
-    final session = await _repo.requestUnlock(cabinetCode);
-    if (session != null) {
-      mergeSession(session);
+    unlockError = null;
+    try {
+      final session = await _repo.requestUnlock(cabinetCode);
+      if (session != null) mergeSession(session);
+      notifyListeners();
+      return session;
+    } on AppException catch (error) {
+      unlockError = error;
+      notifyListeners();
+      rethrow;
     }
-    return session;
   }
 
   Future<void> loadSessions({String? userId, bool silent = false}) async {
@@ -88,6 +104,7 @@ class SessionProvider extends ChangeNotifier {
       _syncRealtimeCart();
       await _refreshTelemetry(silent: true);
       await _refreshTempCart(silent: true);
+      await _refreshCheckoutState();
       _hasLoaded = true;
     } on AppException catch (e) {
       if (!silent) {
@@ -119,6 +136,7 @@ class SessionProvider extends ChangeNotifier {
       _syncRealtimeCart();
       await _refreshTelemetry(silent: true);
       await _refreshTempCart(silent: true);
+      await _refreshCheckoutState();
       _hasLoaded = true;
     } on AppException catch (e) {
       if (!silent) {
@@ -239,11 +257,12 @@ class SessionProvider extends ChangeNotifier {
     _pollingUserId = userId;
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(interval, (_) async {
-      if (_realtimeService?.isConnected ?? false) return;
-      await loadSessions(userId: _pollingUserId, silent: true);
-
-      if (_currentSession != null) {
-        await loadSession(_currentSession!.id, silent: true);
+      if (!(_realtimeService?.isConnected ?? false)) {
+        await loadSessions(userId: _pollingUserId, silent: true);
+      } else {
+        // Recover missed balance/lifecycle events even if the socket looks
+        // healthy. Independent version guards keep delayed REST data safe.
+        await _refreshCheckoutState();
       }
     });
   }
@@ -254,6 +273,7 @@ class SessionProvider extends ChangeNotifier {
   }
 
   void clear() {
+    unlockError = null;
     stopPolling();
     _realtimeService?.stop();
     _sessions = [];
@@ -294,6 +314,7 @@ class SessionProvider extends ChangeNotifier {
 
   void _syncRealtimeCart() {
     final session = _currentSession;
+    _selectWatchedSession(session?.id);
     if (session == null || !session.isActive) {
       _realtimeService?.stop();
       return;
@@ -302,11 +323,7 @@ class SessionProvider extends ChangeNotifier {
   }
 
   void _watchRealtimeSession(String sessionId) {
-    if (_watchedLifecycleSessionId != sessionId) {
-      _lifecycle = null;
-      _balance = null;
-    }
-    _watchedLifecycleSessionId = sessionId;
+    _selectWatchedSession(sessionId);
     final realtimeService = _realtimeService;
     if (realtimeService == null) return;
 
@@ -314,6 +331,11 @@ class SessionProvider extends ChangeNotifier {
         _liveTempCart?.sessionId != sessionId) {
       _liveTempCart = null;
     }
+    realtimeService.onConnected = () {
+      unawaited(_refreshCheckoutState());
+      final refresh = onFinancialRefresh;
+      if (refresh != null) unawaited(refresh());
+    };
     realtimeService.watchSession(
       sessionId: sessionId,
       onSnapshot: (snapshot) {
@@ -329,6 +351,23 @@ class SessionProvider extends ChangeNotifier {
       },
       onBalance: _setBalance,
     );
+  }
+
+  void _selectWatchedSession(String? sessionId) {
+    if (_watchedLifecycleSessionId == sessionId) return;
+    _lifecycle = null;
+    _balance = null;
+    _liveTempCart = null;
+    _watchedLifecycleSessionId = sessionId;
+  }
+
+  Future<void> _refreshCheckoutState() async {
+    final sessionId = _currentSession?.id;
+    if (sessionId == null) return;
+    await Future.wait([
+      loadBalanceForSession(sessionId),
+      loadLifecycleForSession(sessionId),
+    ]);
   }
 
   void _setLifecycle(SessionLifecycleModel snapshot) {
@@ -348,6 +387,8 @@ class SessionProvider extends ChangeNotifier {
       if (_lifecycle!.isCompleted && !snapshot.isCompleted) return;
     }
     _lifecycle = snapshot;
+    final refresh = onFinancialRefresh;
+    if (refresh != null) unawaited(refresh());
     final receivedAt = DateTime.now().millisecondsSinceEpoch;
     debugPrint(
       'CHECKOUT_RECORD ${jsonEncode({...?snapshot.trace, 'session_id': snapshot.sessionId, if (snapshot.status == 'processing' || snapshot.status == 'payment_processing') 'flutter_processing_received_at_unix_ms': receivedAt, if (snapshot.isCompleted) 'flutter_receipt_received_at_unix_ms': receivedAt, 'lifecycle_version': snapshot.lifecycleVersion})}',

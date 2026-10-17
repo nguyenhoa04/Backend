@@ -17,6 +17,8 @@ import '../features/auth/presentation/providers/auth_provider.dart';
 import '../features/demo/data/repositories/demo_backend_repository.dart';
 import '../features/demo/data/services/demo_api_service.dart';
 import '../features/demo/presentation/providers/demo_provider.dart';
+import '../features/debt/data/repositories/debt_repository.dart';
+import '../features/debt/presentation/providers/debt_provider.dart';
 import '../features/orders/data/repositories/order_repository.dart';
 import '../features/orders/presentation/providers/order_provider.dart';
 import '../features/qr_scan/data/repositories/registration_qr_repository.dart';
@@ -46,6 +48,7 @@ final _adminProductRepo = AdminProductRepository(api: _apiClient);
 final _adminUserRepo = AdminUserRepository(api: _apiClient);
 final _inventoryMovementRepo = InventoryMovementRepository(api: _apiClient);
 final _walletRepo = WalletRepository(api: _apiClient);
+final _debtRepo = DebtRepository(api: _apiClient);
 final _registrationQrRepo = RegistrationQrRepository(api: _apiClient);
 final _sessionRepo = SessionRepository(api: _apiClient);
 final _sessionCartRealtimeService = SessionCartRealtimeService(
@@ -91,9 +94,14 @@ final walletProvider = ChangeNotifierProvider<WalletProvider>(
   (_) => WalletProvider(repo: _walletRepo),
 );
 
+final debtProvider = ChangeNotifierProvider<DebtProvider>(
+  (_) => DebtProvider(repository: _debtRepo),
+);
+
 /// Session state.
 final sessionProvider = ChangeNotifierProvider<SessionProvider>(
-  (_) => SessionProvider(
+  (ref) => SessionProvider(
+    onFinancialRefresh: () => ref.read(debtProvider).refresh(),
     repo: _sessionRepo,
     realtimeService: _sessionCartRealtimeService,
   ),
@@ -101,7 +109,7 @@ final sessionProvider = ChangeNotifierProvider<SessionProvider>(
 
 /// Order state.
 final orderProvider = ChangeNotifierProvider<OrderProvider>(
-  (_) => OrderProvider(repo: _orderRepo),
+  (_) => OrderProvider(repo: _orderRepo, debtRepository: _debtRepo),
 );
 
 /// QR scan state — ephemeral, no repository needed.

@@ -9,6 +9,7 @@ from typing import Sequence, Union
 
 from alembic import op
 import sqlalchemy as sa
+from sqlalchemy.dialects import postgresql
 
 
 # revision identifiers, used by Alembic.
@@ -18,10 +19,12 @@ branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
 
 
-user_status = sa.Enum("active", "inactive", "blocked", name="user_status")
-cabinet_status = sa.Enum("active", "inactive", "maintenance", name="cabinet_status")
-qr_access_token_status = sa.Enum("valid", "used", "expired", "revoked", name="qr_access_token_status")
-shopping_session_status = sa.Enum(
+# Explicit checked creation in upgrade owns these types; table hooks must not
+# issue a second CREATE TYPE on PostgreSQL. SQLite retains VARCHAR semantics.
+user_status = postgresql.ENUM("active", "inactive", "blocked", name="user_status", create_type=False)
+cabinet_status = postgresql.ENUM("active", "inactive", "maintenance", name="cabinet_status", create_type=False)
+qr_access_token_status = postgresql.ENUM("valid", "used", "expired", "revoked", name="qr_access_token_status", create_type=False)
+shopping_session_status = postgresql.ENUM(
     "active",
     "created",
     "authorized",
@@ -32,10 +35,11 @@ shopping_session_status = sa.Enum(
     "cancelled",
     "failed",
     name="shopping_session_status",
+    create_type=False,
 )
-order_status = sa.Enum("draft", "confirmed", "completed", "cancelled", name="order_status")
-order_payment_status = sa.Enum("unpaid", "paid", "failed", "refunded", name="order_payment_status")
-device_event_type = sa.Enum(
+order_status = postgresql.ENUM("draft", "confirmed", "completed", "cancelled", name="order_status", create_type=False)
+order_payment_status = postgresql.ENUM("unpaid", "paid", "failed", "refunded", name="order_payment_status", create_type=False)
+device_event_type = postgresql.ENUM(
     "unlock_sent",
     "unlock_failed",
     "door_opened",
@@ -44,20 +48,23 @@ device_event_type = sa.Enum(
     "device_online",
     "device_offline",
     name="device_event_type",
+    create_type=False,
 )
-wallet_transaction_type = sa.Enum(
+wallet_transaction_type = postgresql.ENUM(
     "topup",
     "debit",
     "refund",
     "adjustment",
     name="wallet_transaction_type",
+    create_type=False,
 )
-wallet_transaction_status = sa.Enum(
+wallet_transaction_status = postgresql.ENUM(
     "pending",
     "completed",
     "failed",
     "canceled",
     name="wallet_transaction_status",
+    create_type=False,
 )
 
 

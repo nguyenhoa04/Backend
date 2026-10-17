@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/features/sessions/presentation/widgets/settlement_receipt.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -134,6 +135,9 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   Widget build(BuildContext context) {
     final orders = ref.watch(orderProvider);
     final wallet = ref.watch(walletProvider);
+    final receipt = orders.selectedReceipt?.orderId == widget.orderId
+        ? orders.selectedReceipt
+        : null;
     final selectedOrder = orders.selectedOrder;
     final order = selectedOrder != null && selectedOrder.id == widget.orderId
         ? selectedOrder
@@ -178,7 +182,30 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                       formatMoney: (amount) => _formatMoney(order, amount),
                       dateTimeFormat: _dateTimeFormat,
                     ),
-                    if (order.paymentStatus == 'unpaid' ||
+                    if (receipt != null) SettlementReceipt(lifecycle: receipt),
+                    if (receipt?.status == 'review_required' ||
+                        receipt?.settlementState == 'REVIEW_REQUIRED') ...[
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Đơn hàng cần được xác minh trước khi thanh toán. Vui lòng liên hệ hỗ trợ.',
+                      ),
+                    ] else if (const {
+                          'unpaid',
+                          'partially_paid',
+                          'failed',
+                        }.contains(order.paymentStatus) &&
+                        (order.paymentStatus == 'partially_paid' ||
+                            receipt?.isDebtBacked == true ||
+                            !orders.canRetryPayment(order))) ...[
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Thanh toán qua nạp ví / công nợ. Vui lòng xác nhận công nợ trước khi thử thanh toán.',
+                      ),
+                      OutlinedButton(
+                        onPressed: _openTopUp,
+                        child: const Text('Nạp tiền / Trả nợ'),
+                      ),
+                    ] else if (order.paymentStatus == 'unpaid' ||
                         order.paymentStatus == 'failed') ...[
                       const SizedBox(height: 16),
                       _PaymentActionCard(

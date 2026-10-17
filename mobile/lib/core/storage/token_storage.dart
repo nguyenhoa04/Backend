@@ -4,6 +4,27 @@ import 'dart:io';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:smart_vending_app/features/auth/data/models/user_model.dart';
 
+class PendingTopUp {
+  final String key;
+  final int amount;
+  final String? description;
+  const PendingTopUp({
+    required this.key,
+    required this.amount,
+    this.description,
+  });
+  Map<String, dynamic> toJson() => {
+    'key': key,
+    'amount': amount,
+    'description': description,
+  };
+  factory PendingTopUp.fromJson(Map<String, dynamic> json) => PendingTopUp(
+    key: json['key'] as String,
+    amount: json['amount'] as int,
+    description: json['description'] as String?,
+  );
+}
+
 /// Atomic credential records and independently persisted payment attempts.
 /// The existing desktop-demo fallback is an atomic journal, never a partial
 /// secure-storage snapshot. Operations serialize across TokenStorage instances.
@@ -11,6 +32,7 @@ class TokenStorage {
   static const _storage = FlutterSecureStorage();
   static const _authRecord = 'auth_session_v2';
   static const _paymentAttempts = 'pending_payment_attempts';
+  static const _topupAttempts = 'pending_wallet_topups';
   static const _authKeys = [
     'access_token',
     'refresh_token',
@@ -203,5 +225,46 @@ class TokenStorage {
     final attempts = await _readAttempts();
     attempts.remove(orderId);
     await _writeRecord(_paymentAttempts, jsonEncode(attempts));
+  });
+
+  Future<Map<String, dynamic>> _readTopups() async {
+    final journal = await _journal();
+    final raw =
+        journal[_topupAttempts] ?? await _storage.read(key: _topupAttempts);
+    return Map<String, dynamic>.from(jsonDecode(raw ?? '{}') as Map);
+  }
+
+  Future<PendingTopUp?> getPendingTopup(String userId) => _serialized(() async {
+    final raw = (await _readTopups())[userId];
+    return raw == null
+        ? null
+        : PendingTopUp.fromJson(Map<String, dynamic>.from(raw as Map));
+  });
+
+  Future<PendingTopUp> getOrCreateTopup(
+    String userId,
+    int amount,
+    String? description,
+  ) => _serialized(() async {
+    final attempts = await _readTopups();
+    final existing = attempts[userId];
+    if (existing != null) {
+      return PendingTopUp.fromJson(Map<String, dynamic>.from(existing as Map));
+    }
+    final attempt = PendingTopUp(
+      key: 'wallet-topup-$userId-${DateTime.now().microsecondsSinceEpoch}',
+      amount: amount,
+      description: description,
+    );
+    attempts[userId] = attempt.toJson();
+    await _writeRecord(_topupAttempts, jsonEncode(attempts));
+    return attempt;
+  });
+
+  Future<void> clearTopup(String userId, String key) => _serialized(() async {
+    final attempts = await _readTopups();
+    if ((attempts[userId] as Map?)?['key'] != key) return;
+    attempts.remove(userId);
+    await _writeRecord(_topupAttempts, jsonEncode(attempts));
   });
 }

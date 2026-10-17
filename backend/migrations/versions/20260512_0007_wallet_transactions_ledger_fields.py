@@ -81,14 +81,17 @@ def upgrade() -> None:
             """
         )
     )
-    op.execute(
-        sa.text(
-            """
-            UPDATE wallet_transactions
-            SET direction = CASE
+    direction = """CASE
                 WHEN transaction_type IN ('topup', 'refund', 'adjustment') THEN 'credit'
                 ELSE 'debit'
-            END
+            END"""
+    if bind.dialect.name == "postgresql":
+        direction = f"CAST({direction} AS wallet_transaction_direction)"
+    op.execute(
+        sa.text(
+            f"""
+            UPDATE wallet_transactions
+            SET direction = {direction}
             WHERE direction IS NULL
             """
         )

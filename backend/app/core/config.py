@@ -1,5 +1,6 @@
 from functools import lru_cache
 from pathlib import Path
+from typing import Annotated
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -26,6 +27,16 @@ class Settings(BaseSettings):
     AUTO_PAY_ON_FINALIZE: bool = True
     DEFAULT_CURRENCY: str = "VND"
     MIN_WALLET_BALANCE_TO_UNLOCK: int = Field(default=50000, ge=0)
+    # Financial behavior and the separately installed daily job are both opt-in.
+    DEBT_SETTLEMENT_ENABLED: bool = False
+    DEBT_PROCESSING_JOB_ENABLED: bool = False
+    PURCHASE_TERMS_VERSION: str = Field(default="2026-10-v1", min_length=1, max_length=64)
+    PURCHASE_TERMS_DOCUMENT_SHA256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
+    PURCHASE_TERMS_DOCUMENT_URL: str | None = None
+    DEBT_WRITE_OFF_DAYS: int = Field(default=30, ge=1)
+    DEBT_REMINDER_DAYS: list[Annotated[int, Field(gt=0, strict=True)]] = Field(
+        default_factory=lambda: [1, 3, 7], min_length=1,
+    )
     REDIS_ENABLED: bool = False
     REDIS_URL: str = "redis://localhost:6379/0"
     REDIS_CONNECT_TIMEOUT_SECONDS: float = 1.0

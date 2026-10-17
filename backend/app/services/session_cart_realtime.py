@@ -7,6 +7,7 @@ import time
 import json
 from collections import defaultdict
 from uuid import UUID
+from weakref import WeakValueDictionary
 
 from fastapi import WebSocket
 
@@ -32,6 +33,8 @@ class SessionCartRealtimeService:
         self._lifecycle_connections: dict[UUID, set[WebSocket]] = defaultdict(set)
         self._balance_connections: dict[UUID, set[WebSocket]] = defaultdict(set)
         self._lock = asyncio.Lock()
+        self._lifecycle_locks: WeakValueDictionary[UUID, asyncio.Lock] = WeakValueDictionary()
+        self._lifecycle_positions: dict[WebSocket, tuple[int | None, str]] = {}
 
     async def subscribe(self, session_id: UUID, websocket: WebSocket, *, include_lifecycle: bool = False, include_balance: bool = False) -> None:
         async with self._lock:
@@ -47,6 +50,7 @@ class SessionCartRealtimeService:
             if subscribers is None:
                 return
             subscribers.discard(websocket)
+            self._lifecycle_positions.pop(websocket, None)
             balance = self._balance_connections.get(session_id)
             if balance is not None:
                 balance.discard(websocket)
@@ -94,6 +98,34 @@ class SessionCartRealtimeService:
             )
 
     async def broadcast_lifecycle(self, snapshot: SessionLifecycleResponse) -> None:
+        # Serialize snapshot/live sends per session; each socket also remembers
+        # its last durable revision so late publishers cannot regress state.
+        async with self._lifecycle_locks.setdefault(snapshot.session_id, asyncio.Lock()):
+            await self._broadcast_lifecycle(snapshot)
+
+    async def subscribe_lifecycle_snapshot(self, session_id, websocket, snapshot_factory):
+        async with self._lifecycle_locks.setdefault(session_id, asyncio.Lock()):
+            snapshot = snapshot_factory()
+            async with self._lock:
+                self._lifecycle_connections[session_id].add(websocket)
+            await asyncio.wait_for(self._send_lifecycle(websocket, {
+                "type": "session.status.snapshot", "session_id": str(session_id),
+                "data": snapshot.model_dump(mode="json"),
+            }), timeout=0.25)
+
+    async def _send_lifecycle(self, websocket, event):
+        data = event["data"]
+        version, timestamp = data.get("lifecycle_version"), data["updated_at"]
+        previous = self._lifecycle_positions.get(websocket)
+        if previous:
+            old_version, old_timestamp = previous
+            if ((old_version is not None and (version is None or version <= old_version))
+                    or (old_version is None and version is None and timestamp <= old_timestamp)):
+                return
+        await websocket.send_json(event)
+        self._lifecycle_positions[websocket] = version, timestamp
+
+    async def _broadcast_lifecycle(self, snapshot: SessionLifecycleResponse) -> None:
         if snapshot.trace:
             stage = "websocket_receipt_broadcast" if snapshot.status == "completed" else "websocket_processing_broadcast"
             snapshot.trace = {**snapshot.trace, "session_id": str(snapshot.session_id),
@@ -124,7 +156,8 @@ class SessionCartRealtimeService:
         disconnected: list[WebSocket] = []
         async def deliver(websocket):
             try:
-                await asyncio.wait_for(websocket.send_json(event), timeout=0.25)
+                send = self._send_lifecycle(websocket, event) if lifecycle_only else websocket.send_json(event)
+                await asyncio.wait_for(send, timeout=0.25)
             except Exception:
                 disconnected.append(websocket)
         await asyncio.gather(*(deliver(websocket) for websocket in subscribers))

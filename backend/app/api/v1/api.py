@@ -10,12 +10,14 @@ from app.api.v1.endpoints import (
     device,
     device_telemetry,
     device_events,
+    debts,
     live,
     orders,
     payments,
     qr_access,
     registration_qr,
     session_cart_realtime,
+    terms,
     sessions,
     users,
     wallets,
@@ -35,6 +37,8 @@ api_router.include_router(admin_users.router, prefix="/admin/users", tags=["Admi
 api_router.include_router(cabinets.router, prefix="/cabinets", tags=["Cabinets"])
 api_router.include_router(users.router, prefix="/users", tags=["Users"])
 api_router.include_router(wallets.router, prefix="/wallets", tags=["Wallets"])
+api_router.include_router(debts.router, prefix="/debts", tags=["Debts"])
+api_router.include_router(terms.router, prefix="/terms", tags=["Terms Acceptance"])
 api_router.include_router(qr_access.router, prefix="/qr-access", tags=["QR Access"])
 api_router.include_router(registration_qr.router, prefix="/registration-qr", tags=["Registration QR"])
 api_router.include_router(sessions.router, prefix="/sessions", tags=["Shopping Sessions"])

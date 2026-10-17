@@ -17,6 +17,7 @@ from app.repositories.wallet_transaction_repository import WalletTransactionRepo
 from app.services.state_machine import capture_payment, complete_session, refund_payment
 from app.services.wallet_service import WalletService
 from app.models.session_finalization import SessionFinalization
+from app.models.debt import Debt
 from app.models.device_event import DeviceEvent, DeviceEventType
 from app.services.state_machine import ensure_session_can_finalize
 from sqlalchemy import select
@@ -98,9 +99,16 @@ class PaymentService:
         idempotency_key: str | None = None,
         commit: bool = True,
     ):
+        # Check before the order lock: top-up repayment locks wallet -> debt ->
+        # order. Debt-backed orders must never enter the full-order debit path,
+        # even with the feature later disabled or the original partial key.
+        self._ensure_not_debt_backed(order_id)
         order = self.order_repository.get_by_id_for_update(order_id)
         if not order:
             raise NotFoundError("Order not found.")
+        self._ensure_not_debt_backed(order_id)
+        if order.payment_status == OrderPaymentStatus.PARTIALLY_PAID:
+            raise ConflictError("Partially paid orders must be repaid through wallet top-ups.")
 
         if idempotency_key:
             existing_transaction = self.wallet_transaction_repository.get_by_idempotency_key(idempotency_key)
@@ -258,6 +266,10 @@ class PaymentService:
             self.db.rollback()
             raise ConflictError("Payment failed due to a database conflict.") from exc
         return order, transaction, wallet.balance
+
+    def _ensure_not_debt_backed(self, order_id):
+        if self.db.scalar(select(Debt.id).where(Debt.order_id == order_id)):
+            raise ConflictError("This order is settled through debt repayment; top up the wallet instead of paying the full order again.")
 
     def list_payment_attempts(self, order_id: UUID):
         order = self.order_repository.get_by_id(order_id)

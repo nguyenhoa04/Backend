@@ -25,6 +25,17 @@ services:
       REFRESH_TOKEN_EXPIRE_DAYS: "30"
       QR_TOKEN_TTL_MINUTES: "5"
       AUTO_PAY_ON_FINALIZE: "true"
+      MIN_WALLET_BALANCE_TO_UNLOCK: "${MIN_WALLET_BALANCE_TO_UNLOCK:-50000}"
+      # Debt settlement and the separately installed daily job stay opt-in.
+      DEBT_SETTLEMENT_ENABLED: "${DEBT_SETTLEMENT_ENABLED:-false}"
+      DEBT_PROCESSING_JOB_ENABLED: "${DEBT_PROCESSING_JOB_ENABLED:-false}"
+      DEBT_REMINDER_DAYS: "${DEBT_REMINDER_DAYS:-[1,3,7]}"
+      DEBT_WRITE_OFF_DAYS: "${DEBT_WRITE_OFF_DAYS:-30}"
+      PURCHASE_TERMS_VERSION: "${PURCHASE_TERMS_VERSION:-2026-10-v1}"
+      # Pass through configured values; omit unset optional fields. An empty
+      # default for the SHA-256 would fail the Backend's hash validation.
+      PURCHASE_TERMS_DOCUMENT_URL:
+      PURCHASE_TERMS_DOCUMENT_SHA256:
       PI_SHARED_API_KEY: "${PI_SHARED_API_KEY:-demo-pi-key}"
       DEFAULT_CURRENCY: "VND"
       # Redis (disabled by default — enable via the 'redis' profile below)

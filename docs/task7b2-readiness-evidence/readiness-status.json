@@ -1,0 +1,201 @@
+{
+  "task": "7B.2 PREPARATION ONLY",
+  "branch": "feat/wallet-balance-guard-realtime",
+  "head": "b2930c2d16a483f1fe10f0885e6c65e74c85c56f",
+  "source_manifest_sha256": "e2e7c42df517c6f991e6c7fa3d5dc016449edf296713e695ec65e56681de7a58",
+  "verified_source_entries": 619,
+  "deployed_identities_verified": false,
+  "physical_execution": "NOT RUN",
+  "fault_injection": "NOT RUN",
+  "debt_creation_enabled": false,
+  "scheduler_enabled": false,
+  "real_terms_approved": false,
+  "trusted_test_terms_host": null,
+  "profiles": {
+    "baseline": {
+      "workspace": "/private/tmp/task7b-ready-baseline-f31f1128f6",
+      "profile": "baseline",
+      "minimum_balance": 50000,
+      "creation_enabled": false,
+      "scheduler_enabled": false,
+      "backend_started": false,
+      "hardware_executed": false,
+      "terms_registered": false,
+      "scope": "NEW DISPOSABLE TEST DATABASE ONLY",
+      "terms_bundle": {
+        "scope": "TEST ONLY - NOT LEGAL TERMS",
+        "sha256": "dfd9cba7a5815c2e945f6bf1162fc5bc954dce48175480fad92663ebfb2fb1c4",
+        "bytes": 998,
+        "encoding": "utf8-plain-text-v1",
+        "relative_url": "/terms/dfd9cba7a5815c2e945f6bf1162fc5bc954dce48175480fad92663ebfb2fb1c4.txt",
+        "document_version": "TEST-ONLY-17376e714e914772907f393e0c646d06",
+        "trusted_host": null,
+        "registered": false,
+        "approved_legal_terms": false
+      },
+      "qr_sha256": "7a7e5a64bbddf62f665f2c6e28b5f5747fd6f2193481b2da6643cc4527a3b999",
+      "qr_scanned": false
+    },
+    "optional-12000": {
+      "workspace": "/private/tmp/task7b-ready-optional-12000-f31f1128f6",
+      "profile": "optional-12000",
+      "minimum_balance": 12000,
+      "creation_enabled": false,
+      "scheduler_enabled": false,
+      "backend_started": false,
+      "hardware_executed": false,
+      "terms_registered": false,
+      "scope": "NEW DISPOSABLE TEST DATABASE ONLY",
+      "terms_bundle": {
+        "scope": "TEST ONLY - NOT LEGAL TERMS",
+        "sha256": "dfd9cba7a5815c2e945f6bf1162fc5bc954dce48175480fad92663ebfb2fb1c4",
+        "bytes": 998,
+        "encoding": "utf8-plain-text-v1",
+        "relative_url": "/terms/dfd9cba7a5815c2e945f6bf1162fc5bc954dce48175480fad92663ebfb2fb1c4.txt",
+        "document_version": "TEST-ONLY-40627f5dd1d34e39b2eaeeb7cd60babb",
+        "trusted_host": null,
+        "registered": false,
+        "approved_legal_terms": false
+      },
+      "qr_sha256": "9427e82b9b760cfec97c03e42ce374fb2c6ec43c3763996eb4faef081dd8c2aa",
+      "qr_scanned": false
+    }
+  },
+  "backend_backup_rehearsal": {
+    "consistent_snapshot": "pg_dump --serializable-deferrable",
+    "persistent_stores_touched": false,
+    "postgres": "PASS",
+    "postgres_tables": 33,
+    "private_postgres_stopped": true,
+    "restore_identity": "task7b_restore_d065bdc321c0",
+    "restored_roles_grants": "Not certified; no-owner/no-acl TEST restore",
+    "scope": "DISPOSABLE TEST ONLY",
+    "sqlite_backup_restore": "PASS",
+    "sqlite_tables": 33
+  },
+  "pi_backup_rehearsal": {
+    "scope": "NEW DISPOSABLE Pi FIXTURE ONLY; never sent",
+    "directory": "/private/tmp/task7b-pi-backup-7b2-6c00d5a136",
+    "tables": {
+      "delivery_commit_receipts": {
+        "rows": 2,
+        "sha256": "b541ae92cd5b5b098a1dd30e1a123977e926a7fed7d110a8558606b08c0a5854"
+      },
+      "edge_checkout_state": {
+        "rows": 1,
+        "sha256": "090103728fb7d0679abaeb213d2aa350719d59b87abbeb0e313a304e4aa248d6"
+      },
+      "edge_session_final": {
+        "rows": 1,
+        "sha256": "c1abb477dda0a1ebb2f624fc8f4aab7e4b70588300041c0b515b8db9d9277c9a"
+      },
+      "fusion_event_ledger": {
+        "rows": 1,
+        "sha256": "6d23f8a7f045e50239441be6791a9b6e2f35eb1490cdcd7d679ee793c7f8581e"
+      },
+      "outbox_queue": {
+        "rows": 2,
+        "sha256": "f673bb9dbc5a594c31d65b2d2fa118ac47e1c2da28b47533d662ba00ae9f5e34"
+      },
+      "session_vision_state": {
+        "rows": 1,
+        "sha256": "79f8f6c4562e8d96d58daab133b378b571bc6b784a859daf844e948480de1da8"
+      }
+    },
+    "backup_restore_equal": true,
+    "active_session_state_preserved": true,
+    "hardware_or_sender_started": false
+  },
+  "unresolved": [
+    "deployed Pi/Backend/Flutter/model and flashed ESP32 identity",
+    "dedicated VLAN/firewall/host/device/service identities",
+    "trusted TEST HTTPS URL and reachability from Backend and phone",
+    "TEST registry publication/consent after URL validation",
+    "qualified operator cabinet-securing and power/relay/door safety confirmation",
+    "actual-store coordinated backup boundary, identities and restore signoff",
+    "separate physical/fault approval; genuine legal evidence before real activation"
+  ],
+  "preparation_checks": {
+    "existing_preflight_tool_tests": {
+      "passed": 10,
+      "failed": 0,
+      "duration_seconds": 16.572
+    },
+    "bash_blocks_syntax_passed": 11,
+    "python_heredocs_parsed": 5,
+    "wrappers_syntax_passed": 2,
+    "manifest_components_local_comparison_passed": 4,
+    "csv_rows_not_run": 76,
+    "csv_scenarios_not_run": 19,
+    "source_manifest_unchanged": true,
+    "nginx_and_live_tls": "NOT VALIDATED; host/certificate/Nginx unavailable",
+    "deployed_linux_proc_checks": "NOT EXECUTED; host/PID/config unavailable",
+    "csv_columns": 32,
+    "explicit_scenario_pass_fail_criteria": true
+  },
+  "fixture_checks": {
+    "baseline": {
+      "identity_integrity": "PASS",
+      "counts": {
+        "users": 8,
+        "wallets": 8,
+        "cabinets": 1,
+        "cabinet_inventory": 4,
+        "wallet_transactions": 0,
+        "orders": 0,
+        "debts": 0,
+        "terms_documents": 0,
+        "terms_consent_evidence": 0,
+        "shopping_sessions": 0
+      },
+      "minimum_balance": 50000,
+      "wrapper_sha256": "e7a5140eb834e9d227fce124d42958d2a9ecb34e25766957aa9ab6d3b2f71190",
+      "wrapper_syntax": "PASS",
+      "runtime_started": false
+    },
+    "optional-12000": {
+      "identity_integrity": "PASS",
+      "counts": {
+        "users": 8,
+        "wallets": 8,
+        "cabinets": 1,
+        "cabinet_inventory": 4,
+        "wallet_transactions": 0,
+        "orders": 0,
+        "debts": 0,
+        "terms_documents": 0,
+        "terms_consent_evidence": 0,
+        "shopping_sessions": 0
+      },
+      "minimum_balance": 12000,
+      "wrapper_sha256": "e7a5140eb834e9d227fce124d42958d2a9ecb34e25766957aa9ab6d3b2f71190",
+      "wrapper_syntax": "PASS",
+      "runtime_started": false
+    }
+  },
+  "validated_regression_baseline": {
+    "source": "Task 7B.1; not rerun in this preparation-only task",
+    "backend_pi_passed": 1320,
+    "backend_pi_skipped": 1,
+    "flutter_passed": 103,
+    "flutter_skipped": 1,
+    "flutter_analyze": "PASS"
+  },
+  "preservation": {
+    "modified_existing_files": [
+      "docs/task7b-physical-e2e-preflight.md",
+      "docs/task7b-physical-evidence.csv"
+    ],
+    "new_files": [
+      "docs/task7b2-readiness-evidence/build-metadata.json",
+      "docs/task7b2-readiness-evidence/readiness-status.json",
+      "docs/task7b2-readiness-evidence/source-manifest.json",
+      "docs/task7b2-readiness-evidence/source-manifest.sha256"
+    ],
+    "all_other_preexisting_file_hashes_preserved": true,
+    "head_unchanged": true,
+    "firmware_status_unchanged": true,
+    "manifest_619_entries_unchanged": true,
+    "persistent_databases_and_env_preserved": true
+  }
+}

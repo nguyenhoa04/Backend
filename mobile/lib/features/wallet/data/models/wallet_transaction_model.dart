@@ -1,3 +1,5 @@
+import 'package:smart_vending_app/core/money/vnd.dart';
+
 /// Client‑side wallet transaction.
 class WalletTransactionModel {
   final String id;
@@ -10,6 +12,8 @@ class WalletTransactionModel {
   final double amount;
   final double balanceBefore;
   final double balanceAfter;
+  final int? balanceAfterVnd;
+  final int? amountVnd;
   final String? description;
   final DateTime createdAt;
   final DateTime updatedAt;
@@ -25,6 +29,8 @@ class WalletTransactionModel {
     required this.amount,
     required this.balanceBefore,
     required this.balanceAfter,
+    this.balanceAfterVnd,
+    this.amountVnd,
     this.description,
     required this.createdAt,
     required this.updatedAt,
@@ -42,6 +48,8 @@ class WalletTransactionModel {
       amount: double.parse(json['amount'].toString()),
       balanceBefore: double.parse(json['balance_before'].toString()),
       balanceAfter: double.parse(json['balance_after'].toString()),
+      balanceAfterVnd: wholeVndOrNull(json['balance_after']),
+      amountVnd: wholeVndOrNull(json['amount']),
       description: json['description'] as String?,
       createdAt: DateTime.parse(json['created_at'] as String),
       updatedAt: DateTime.parse(json['updated_at'] as String),

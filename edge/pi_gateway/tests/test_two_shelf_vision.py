@@ -450,7 +450,7 @@ def test_shelf_1_pickup_uses_only_shelf_1_burst(tmp_path) -> None:
     ]
     vision = coordinator(tmp_path, responses)
     capture_baseline(vision)
-    weight = event("shelf_1", -48.0)
+    weight = event("shelf_1", -54.0)
     vision.submit_weight_event(weight)
 
     candidate = vision.poll_interactions()[0]
@@ -484,7 +484,7 @@ def test_return_uses_positive_delta_and_count_increase(tmp_path) -> None:
     ]
     vision = coordinator(tmp_path, responses)
     capture_baseline(vision)
-    weight = event("shelf_1", 48.0)
+    weight = event("shelf_1", 54.0)
     vision.submit_weight_event(weight)
 
     candidate = vision.poll_interactions()[0]
@@ -495,7 +495,7 @@ def test_return_uses_positive_delta_and_count_increase(tmp_path) -> None:
 
 
 def test_wrong_shelf_return_is_confirmed_with_placement_warning() -> None:
-    weight = event("shelf_2", 48.0)
+    weight = event("shelf_2", 54.0)
     candidate = VisionCandidate(
         candidate_id="wrong-shelf-return",
         action=EventAction.RETURN,
@@ -655,7 +655,7 @@ def test_final_inventory_reconciliation_corrects_missed_pickup(tmp_path) -> None
     processor.start_session("session-1")
     # Force the unmatched weight to expire into durable unresolved evidence.
     fusion_engine = processor._fusion
-    fusion_engine.ingest_weight(event("shelf_1", -48.0))
+    fusion_engine.ingest_weight(event("shelf_1", -54.0))
     processor.expire(23.0)
 
     reconciler = FinalInventoryReconciler(CATALOG, SHELVES)
@@ -695,13 +695,14 @@ def test_restart_recovers_baseline_cart_and_pending_backend_replay(tmp_path) -> 
         on_confirmed=lambda session_id, result: False,
     )
     processor.start_session("session-1")
-    weight = event("shelf_1", -48.0)
+    weight = event("shelf_1", -54.0)
     candidate = VisionCandidate(
         "pickup", EventAction.PICKUP, 0, "pocky", 0.95,
         "shelf_1", None, ("shelf_1",), 20.0, 1,
     )
     processor.handle_weight(weight)
-    processor.handle_vision(candidate)
+    committed = processor.handle_vision(candidate)
+    assert len(committed) == 1 and committed[0].status == FusionStatus.CONFIRMED
 
     recovered_vision = coordinator(tmp_path, {})
     assert recovered_vision.start_session("session-1") is True
@@ -948,7 +949,8 @@ def test_single_shelf_session_baseline_pickup_recovery_and_checkout(monkeypatch,
     vision.submit_weight_event(event("shelf_2", -345))
     assert not vision.has_pending_interactions
     for ordinal in range(3):
-        controller._handle_weight(452, timestamp_monotonic=now + 0.2 + ordinal * 0.1)
+        # A single calibrated Pocky pickup changes the 500 g fixture to 446 g.
+        controller._handle_weight(446, timestamp_monotonic=now + 0.2 + ordinal * 0.1)
     controller._advance_vision_workflow()
     assert processor.cart.quantity_of("pocky_strawberry_38g") == 1
     assert len(delivered) == 1

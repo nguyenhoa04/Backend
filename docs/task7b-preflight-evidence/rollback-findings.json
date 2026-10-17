@@ -1,0 +1,15 @@
+{
+  "assessment": "NO-GO",
+  "negative_fixture": "PAID order plus OPEN debt is DB-permitted but financially inconsistent; not a normal settled order",
+  "negative_fixture_guard_allowed": true,
+  "normal_debt_backed_order_still_blocked_by": "UNPAID_ORDER_EXISTS",
+  "normal_debt_persists": true,
+  "owner_scoped_rest_queryable": true,
+  "remaining_debt": 10000,
+  "remediation_requires_approval": "Decouple new-debt creation from existing-debt guard and repayment; preserve locks, ledger/idempotency and zero-debt legacy behavior.",
+  "repayable_via_current_topup_api_with_flag_off": false,
+  "repayment_allocations": 0,
+  "scope": "TEST ONLY; flags never enabled",
+  "unconditional_outstanding_debt_guard_with_flag_off": false,
+  "wallet_after_flag_off_topup": 50000
+}

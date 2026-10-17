@@ -13,11 +13,11 @@ from app.models.payment_attempt import PaymentAttemptStatus
 from app.repositories.order_repository import OrderRepository
 from app.repositories.payment_attempt_repository import PaymentAttemptRepository
 from app.repositories.session_repository import SessionRepository
-from app.repositories.wallet_repository import WalletRepository
 from app.models.session_cart import SessionCart
 from app.models.session_finalization import SessionFinalization
 from app.schemas.session_lifecycle import SessionLifecycleResponse
 from app.services.session_cart_realtime import session_cart_realtime
+from app.services.settlement_receipt_service import SettlementReceiptService
 
 
 logger = logging.getLogger(__name__)
@@ -70,15 +70,24 @@ class SessionLifecycleService:
                 and final.status in {"REVIEW_REQUIRED", "PAYMENT_FAILED", "AWAITING_EVENTS"}):
             failure_code = final.status.lower()
             failure_reason = (final.response_json or {}).get("reason")
+        projection = SettlementReceiptService(self.db).get(session_id)
+        session, order = projection.session, projection.order
+        projected_status = session.checkout_state or status
+        if projection.settled:
+            failure_code = failure_reason = None
+            projected_status = "completed"
+        if projection.review:
+            projected_status = "review_required"
         return SessionLifecycleResponse(
-            session_id=session_id, status=session.checkout_state or status, session_status=session.status.value,
+            session_id=session_id, status=projected_status, session_status=session.status.value,
             order_id=order.id if order else None, order_code=order.order_code if order else None,
             final_amount=order.final_amount if order else session.total_amount,
             payment_status=order.payment_status.value if order else None,
+            **projection.fields,
             failure_code=failure_code, failure_reason=failure_reason,
             updated_at=datetime.now(timezone.utc), session=session, order=order,
             lifecycle_version=session.checkout_version or None,
-            wallet_balance=(wallet.balance if (wallet := WalletRepository(self.db).get_by_user_id(session.user_id)) else None),
+            wallet_balance=projection.wallet.balance if projection.wallet else None,
             cart_version=(cart.cart_version if (cart := self.db.scalar(select(SessionCart).where(SessionCart.session_id == session_id))) else 0),
         )
 

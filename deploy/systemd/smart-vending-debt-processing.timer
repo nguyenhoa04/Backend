@@ -1,0 +1,10 @@
+[Unit]
+Description=Smart Vending 09:00 Vietnam debt processing (not installed/enabled by default)
+
+[Timer]
+OnCalendar=*-*-* 09:00:00 Asia/Ho_Chi_Minh
+Persistent=true
+Unit=smart-vending-debt-processing.service
+
+[Install]
+WantedBy=timers.target

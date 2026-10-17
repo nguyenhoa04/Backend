@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/features/debt/presentation/widgets/unlock_error_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -80,6 +81,7 @@ class QrResultScreen extends ConsumerWidget {
                 tone: AppInlineMessageTone.info,
               ),
             ],
+            if (auth.isLoggedIn) const UnlockErrorCard(),
             if (scanState.error != null) ...[
               const SizedBox(height: 16),
               AppInlineMessage(message: scanState.error!),

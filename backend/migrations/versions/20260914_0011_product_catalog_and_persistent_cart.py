@@ -26,7 +26,40 @@ def _timestamps() -> list[sa.Column]:
     ]
 
 
+WALLET_FOREIGN_KEYS = (
+    ("fk_wallet_transactions_user_id_users", "user_id", "users", "CASCADE"),
+    ("fk_wallet_transactions_session_id_shopping_sessions", "session_id", "shopping_sessions", "SET NULL"),
+)
+
+
+def _missing_wallet_foreign_keys(bind):
+    """Reuse 0007's constraints (including equivalent legacy names), fail closed."""
+    inspector = sa.inspect(bind)
+    existing = inspector.get_foreign_keys("wallet_transactions")
+    missing = []
+    for name, column, target, ondelete in WALLET_FOREIGN_KEYS:
+        candidates = [fk for fk in existing
+                      if fk.get("name") == name or column in fk["constrained_columns"]]
+        for fk in candidates:
+            options = fk.get("options") or {}
+            if (fk["constrained_columns"] != [column]
+                    or fk["referred_table"] != target
+                    or fk["referred_columns"] != ["id"]
+                    or fk.get("referred_schema") not in (None, inspector.default_schema_name)
+                    or (options.get("ondelete") or "NO ACTION").upper() != ondelete
+                    or (options.get("onupdate") or "NO ACTION").upper() != "NO ACTION"
+                    or options.get("deferrable")
+                    or (options.get("initially") or "IMMEDIATE").upper() != "IMMEDIATE"):
+                raise RuntimeError(f"Conflicting wallet foreign key {name}; migration refused.")
+        if not candidates:
+            missing.append((name, column, target, ondelete))
+    return missing
+
+
 def upgrade() -> None:
+    # Validate before any DDL, particularly for SQLite's nontransactional DDL.
+    bind = op.get_bind()
+    missing_wallet_foreign_keys = _missing_wallet_foreign_keys(bind)
     op.create_table(
         "products",
         sa.Column("id", sa.Uuid(), nullable=False),
@@ -129,22 +162,12 @@ def upgrade() -> None:
         )
     op.create_index("ix_order_items_product_id", "order_items", ["product_id"])
 
-    # Columns were introduced earlier, but their FK constraints were missing.
-    with op.batch_alter_table("wallet_transactions") as batch_op:
-        batch_op.create_foreign_key(
-            "fk_wallet_transactions_user_id_users",
-            "users",
-            ["user_id"],
-            ["id"],
-            ondelete="CASCADE",
-        )
-        batch_op.create_foreign_key(
-            "fk_wallet_transactions_session_id_shopping_sessions",
-            "shopping_sessions",
-            ["session_id"],
-            ["id"],
-            ondelete="SET NULL",
-        )
+    # 0007 already creates these FKs on the standard path. Repair only genuinely
+    # missing legacy constraints, preserving equivalent existing definitions.
+    if missing_wallet_foreign_keys:
+        with op.batch_alter_table("wallet_transactions") as batch_op:
+            for name, column, target, ondelete in missing_wallet_foreign_keys:
+                batch_op.create_foreign_key(name, target, [column], ["id"], ondelete=ondelete)
 
     op.create_table(
         "cabinet_shelves",
@@ -287,11 +310,8 @@ def downgrade() -> None:
     op.drop_table("session_carts")
     op.drop_table("cabinet_slots")
     op.drop_table("cabinet_shelves")
-    with op.batch_alter_table("wallet_transactions") as batch_op:
-        batch_op.drop_constraint(
-            "fk_wallet_transactions_session_id_shopping_sessions", type_="foreignkey"
-        )
-        batch_op.drop_constraint("fk_wallet_transactions_user_id_users", type_="foreignkey")
+    # Wallet ownership/session FKs belong to 0007 and must survive this downgrade,
+    # including legacy missing constraints repaired during this upgrade.
     op.drop_index("ix_order_items_product_id", table_name="order_items")
     with op.batch_alter_table("order_items") as batch_op:
         batch_op.drop_constraint("fk_order_items_product_id_products", type_="foreignkey")

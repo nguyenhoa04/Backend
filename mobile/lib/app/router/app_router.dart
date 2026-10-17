@@ -31,6 +31,8 @@ import 'package:smart_vending_app/features/sessions/presentation/screens/session
 import 'package:smart_vending_app/features/wallet/presentation/screens/topup_screen.dart';
 import 'package:smart_vending_app/features/wallet/presentation/screens/wallet_screen.dart';
 import 'home_screen.dart';
+import 'package:smart_vending_app/features/debt/presentation/screens/debt_screen.dart';
+import 'package:smart_vending_app/features/debt/presentation/screens/terms_screen.dart';
 
 /// Application route configuration with auth-aware redirect.
 class AppRouter {
@@ -107,6 +109,13 @@ class AppRouter {
         GoRoute(
           path: '/demo/history',
           builder: (_, __) => const DemoHistoryScreen(),
+        ),
+        GoRoute(path: '/terms', builder: (_, __) => const TermsScreen()),
+        GoRoute(path: '/debts', builder: (_, __) => const DebtScreen()),
+        GoRoute(
+          path: '/debts/:debtId',
+          builder: (_, state) =>
+              DebtScreen(debtId: state.pathParameters['debtId']),
         ),
         GoRoute(path: '/wallet', builder: (_, __) => const WalletScreen()),
         GoRoute(path: '/topup', builder: (_, __) => const TopUpScreen()),

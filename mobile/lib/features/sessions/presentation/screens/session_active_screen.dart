@@ -11,6 +11,8 @@ import 'package:smart_vending_app/shared/presentation/product_visuals.dart';
 import 'package:smart_vending_app/features/sessions/data/models/open_cabinet_session_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
 import 'package:smart_vending_app/features/sessions/presentation/widgets/session_balance_banner.dart';
+import 'package:smart_vending_app/features/sessions/presentation/widgets/session_checkout_status.dart';
+import 'package:smart_vending_app/features/sessions/presentation/widgets/cart_count_badge.dart';
 
 class SessionActiveScreen extends ConsumerStatefulWidget {
   final OpenCabinetSessionModel session;
@@ -123,7 +125,9 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
         ? sessions.lifecycle
         : null;
     _navigateOnCompletion(lifecycle);
-    final cart = sessions.liveTempCart;
+    final cart = sessions.liveTempCart?.sessionId == widget.session.sessionId
+        ? sessions.liveTempCart
+        : null;
     final shortSessionId = widget.session.sessionId.length <= 8
         ? widget.session.sessionId
         : widget.session.sessionId.substring(0, 8);
@@ -140,7 +144,7 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
             ),
             const SizedBox(height: 20),
             if (lifecycle != null && lifecycle.status != 'shopping') ...[
-              _LifecyclePanel(lifecycle: lifecycle),
+              SessionCheckoutStatus(lifecycle: lifecycle),
               const SizedBox(height: 16),
             ],
             _TempCartPanel(cart: cart, formatMoney: _formatMoney),
@@ -175,59 +179,6 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
   }
 
   String _formatMoney(double value) => _moneyFormat.format(value);
-}
-
-class _LifecyclePanel extends StatelessWidget {
-  final SessionLifecycleModel lifecycle;
-  const _LifecyclePanel({required this.lifecycle});
-
-  @override
-  Widget build(BuildContext context) {
-    final failed = lifecycle.status == 'payment_failed';
-    final pending = lifecycle.status == 'pending_checkout';
-    final message = switch (lifecycle.status) {
-      'finalizing' => 'Checking cart...',
-      'processing' => 'Đang tính tiền...',
-      'awaiting_events' => 'Đang đồng bộ giỏ hàng...',
-      'review_required' => 'Cần kiểm tra giỏ hàng. Chưa thanh toán.',
-      'stuck_open' => 'Cửa mở quá lâu. Vui lòng đóng cửa.',
-      'door_open_warning' => 'Vui lòng đóng cửa khi mua hàng xong.',
-      'payment_processing' => 'Processing payment...',
-      'payment_failed' => 'Payment failed',
-      'pending_checkout' => 'Cart finalized — payment required',
-      'completed' =>
-        lifecycle.isCompleted
-            ? 'Payment completed'
-            : 'Payment confirmation pending',
-      _ => lifecycle.status,
-    };
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(message, style: Theme.of(context).textTheme.titleMedium),
-            if (lifecycle.failureReason != null) Text(lifecycle.failureReason!),
-            if (lifecycle.isCompleted && lifecycle.walletBalance != null)
-              Text(
-                'Số dư ví: ${lifecycle.walletBalance!.toStringAsFixed(0)} VND',
-              ),
-            if ((failed || pending) && lifecycle.orderId != null) ...[
-              TextButton(
-                onPressed: () => context.push('/orders/${lifecycle.orderId}'),
-                child: const Text('Review order / Retry payment'),
-              ),
-              TextButton(
-                onPressed: () => context.push('/topup'),
-                child: const Text('Top up wallet'),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 class _SessionHeader extends StatelessWidget {
@@ -333,7 +284,18 @@ class _TempCartPanel extends StatelessWidget {
                     ),
                   ),
                 ),
-                _CartCountBadge(count: cart?.totalQuantity ?? 0),
+                Flexible(
+                  child: CartCountBadge(
+                    productTypes:
+                        cart?.items
+                            .where((item) => item.quantity > 0)
+                            .map((item) => item.sku)
+                            .toSet()
+                            .length ??
+                        0,
+                    totalQuantity: cart?.totalQuantity ?? 0,
+                  ),
+                ),
               ],
             ),
             const SizedBox(height: 16),
@@ -519,34 +481,6 @@ class _ItemMetaChip extends StatelessWidget {
   }
 }
 
-class _CartCountBadge extends StatelessWidget {
-  final int count;
-
-  const _CartCountBadge({required this.count});
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
-    return Container(
-      constraints: const BoxConstraints(minWidth: 34, minHeight: 28),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Text(
-        count.toString(),
-        textAlign: TextAlign.center,
-        style: theme.textTheme.labelLarge?.copyWith(
-          color: theme.colorScheme.onPrimaryContainer,
-          fontWeight: FontWeight.w800,
-        ),
-      ),
-    );
-  }
-}
-
 class _EmptyCartState extends StatelessWidget {
   final ThemeData theme;
 
@@ -570,7 +504,7 @@ class _EmptyCartState extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Waiting for loadcell pickup detection.',
+              'Pick up a product to add it to your cart.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

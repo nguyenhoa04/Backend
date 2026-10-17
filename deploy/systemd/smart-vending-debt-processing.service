@@ -1,0 +1,14 @@
+[Unit]
+Description=Smart Vending daily debt processing (opt-in)
+After=network-online.target smart-vending-backend.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=REPLACE_WITH_USER
+WorkingDirectory=REPLACE_WITH_PROJECT_DIR/backend
+EnvironmentFile=REPLACE_WITH_PROJECT_DIR/.env
+ExecStart=REPLACE_WITH_PROJECT_DIR/.venv313/bin/python -B -m app.cli.debt_daily
+UMask=0077
+NoNewPrivileges=true
+TimeoutStartSec=30min

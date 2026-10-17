@@ -3,8 +3,14 @@ class AppException implements Exception {
   final String message;
   final String? errorCode;
   final int? statusCode;
+  final Map<String, dynamic>? details;
 
-  const AppException({required this.message, this.errorCode, this.statusCode});
+  const AppException({
+    required this.message,
+    this.errorCode,
+    this.statusCode,
+    this.details,
+  });
 
   @override
   String toString() => 'AppException($statusCode): [$errorCode] $message';
@@ -16,6 +22,7 @@ class ApiException extends AppException {
     required super.message,
     super.errorCode,
     super.statusCode,
+    super.details,
   });
 }
 

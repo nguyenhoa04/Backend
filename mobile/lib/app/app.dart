@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,38 +19,59 @@ class SmartVendingApp extends ConsumerStatefulWidget {
   ConsumerState<SmartVendingApp> createState() => _SmartVendingAppState();
 }
 
-class _SmartVendingAppState extends ConsumerState<SmartVendingApp> {
+class _SmartVendingAppState extends ConsumerState<SmartVendingApp>
+    with WidgetsBindingObserver {
   ProviderSubscription<AuthProvider>? _authSubscription;
+  String? _userId;
+  Timer? _debtTimer;
 
   @override
   void initState() {
     super.initState();
 
+    WidgetsBinding.instance.addObserver(this);
     _authSubscription = ref.listenManual(authProvider, (previous, next) {
-      final wasLoggedIn = previous?.isLoggedIn ?? false;
-      final isLoggedIn = next.isLoggedIn;
-
-      if (!wasLoggedIn && isLoggedIn && next.user != null) {
-        // New and restored sessions should always have a wallet ready.
-        Future.microtask(
-          () => ref.read(walletProvider).ensureWallet(next.user!.id),
-        );
-      }
-
-      if (wasLoggedIn && !isLoggedIn) {
+      final userId = next.isLoggedIn ? next.user?.id : null;
+      if (userId == _userId) return;
+      final hadUser = _userId != null;
+      _userId = userId;
+      _debtTimer?.cancel();
+      if (hadUser) {
         ref.read(walletProvider).reset();
+        ref.read(debtProvider).reset();
         ref.read(qrScanProvider).clear();
         ref.read(sessionProvider).clear();
         ref.read(orderProvider).clear();
         ref.read(demoProvider).reset();
       }
-    });
+      if (userId != null) {
+        Future.microtask(() async {
+          await ref.read(walletProvider).ensureWallet(userId);
+          if (mounted && _userId == userId) {
+            await ref.read(debtProvider).refresh();
+          }
+        });
+        _debtTimer = Timer.periodic(const Duration(seconds: 15), (_) {
+          if (mounted && _userId == userId) ref.read(debtProvider).refresh();
+        });
+      }
+    }, fireImmediately: true);
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _debtTimer?.cancel();
     _authSubscription?.close();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _userId != null) {
+      ref.read(debtProvider).refresh();
+      ref.read(walletProvider).loadWallet(_userId!, silent: true);
+    }
   }
 
   @override

@@ -49,6 +49,8 @@ class AuthRepository {
     required String fullName,
     required String password,
     String? phoneNumber,
+    String? termsVersion,
+    String? displayedContentHash,
   }) async {
     final response = await _api.post(
       ApiEndpoints.authRegister,
@@ -57,6 +59,9 @@ class AuthRepository {
         'full_name': fullName,
         'password': password,
         if (phoneNumber != null) 'phone_number': phoneNumber,
+        if (termsVersion != null) 'terms_version': termsVersion,
+        if (displayedContentHash != null)
+          'displayed_content_hash': displayedContentHash,
       },
     );
     return AuthSession.fromJson(response.data as Map<String, dynamic>);

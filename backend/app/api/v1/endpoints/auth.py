@@ -30,6 +30,10 @@ def register(payload: RegisterRequest, db: DBSessionDep) -> TokenPairResponse:
     try:
         user, access_token, refresh_token, expires_at = service.register(payload)
     except ConflictError as exc:
+        from app.services.terms_document_service import TermsConsentError
+        if isinstance(exc, TermsConsentError):
+            db.rollback()
+            raise
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
     return TokenPairResponse(
         access_token=access_token,

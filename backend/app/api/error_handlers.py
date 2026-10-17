@@ -69,6 +69,13 @@ async def unhandled_exception_handler(_: Request, exc: Exception) -> JSONRespons
 
 
 def register_exception_handlers(app: FastAPI) -> None:
+    from app.services.terms_document_service import TermsConsentError
+
+    async def terms_error_handler(_: Request, exc: TermsConsentError) -> JSONResponse:
+        return JSONResponse(status_code=exc.status_code, content=_build_error_payload(
+            status_code=exc.status_code, message=str(exc), code=exc.code))
+
+    app.add_exception_handler(TermsConsentError, terms_error_handler)
     async def unlock_error_handler(_: Request, exc: UnlockValidationError) -> JSONResponse:
         return JSONResponse(status_code=exc.status_code, content=jsonable_encoder(
             _build_error_payload(status_code=exc.status_code, message=str(exc),

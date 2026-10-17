@@ -11,6 +11,7 @@ from app.models.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
 
 class WalletTransactionType(str, enum.Enum):
     TOPUP = "topup"
+    DEBT_REPAYMENT = "debt_repayment"
     DEBIT = "debit"
     PURCHASE = "purchase"
     REFUND = "refund"

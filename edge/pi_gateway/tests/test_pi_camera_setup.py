@@ -214,7 +214,7 @@ def test_demo_default_and_json_have_exact_stock_mapping_and_derived_weight():
             assert set(shelves.expected_skus(shelf_id)) == set(quantities)
             assert all(shelves.shelf_for_sku(sku) == shelf_id for sku in quantities)
         assert shelves.shelves["shelf_1"].expected_initial_weight_g == 2 * 190 + 2 * 335 == 1050
-        assert shelves.shelves["shelf_2"].expected_initial_weight_g == 48 + 52 == 100
+        assert shelves.shelves["shelf_2"].expected_initial_weight_g == 54 + 52 == 106
         assert shelves.shelf_for_sku("th_true_milk_110ml") is None
     example = json.loads((ROOT / "edge/pi_gateway/shelf_config.example.json").read_text())
     assert all("expected_initial_weight_g" not in shelf for shelf in example["shelves"].values())

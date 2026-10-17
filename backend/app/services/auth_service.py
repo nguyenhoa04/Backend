@@ -24,7 +24,7 @@ class AuthService:
         self.refresh_token_repository = RefreshTokenRepository(db)
 
     def register(self, payload: RegisterRequest) -> tuple[User, str, str, datetime]:
-        user = self.user_service.create_user(payload)
+        user = self.user_service.create_user(payload, commit=False)
         access_token, expires_at = self.create_access_token_for_user(user)
         refresh_token = self.create_refresh_token_for_user(user)
         self.db.commit()

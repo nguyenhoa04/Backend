@@ -246,7 +246,11 @@ def test_existing_review_final_remains_immutable_after_version_fix(checkout_case
     db.add(SessionFinalization(session_id=c["session"].id, final_event_id=body["final_event_id"],
         status="REVIEW_REQUIRED", payload_json=body, response_json=receipt)); db.commit()
     for _ in range(2):
-        assert c["final"](body).json() == receipt
+        recovered = c["final"](body).json()
+        assert {key: recovered[key] for key in receipt} == receipt
+        assert recovered["settlement_state"] == "REVIEW_REQUIRED"
+        assert all(recovered[key] is None for key in (
+            "total", "charged", "debt_original", "debt_remaining", "debt_id", "wallet_balance_after"))
     db.expire_all(); record = db.get(SessionFinalization, c["session"].id)
     assert record.status == "REVIEW_REQUIRED" and record.payload_json == body and record.response_json == receipt
     no_payment(c)

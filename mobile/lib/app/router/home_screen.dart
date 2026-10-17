@@ -1,3 +1,6 @@
+import 'package:smart_vending_app/features/debt/presentation/widgets/unlock_error_card.dart';
+import 'package:smart_vending_app/features/debt/presentation/widgets/debt_summary_card.dart';
+import 'package:smart_vending_app/features/sessions/presentation/widgets/settlement_receipt.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +11,11 @@ import 'package:smart_vending_app/app/theme/app_theme.dart';
 import 'package:smart_vending_app/features/orders/data/models/order_item_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/live_temp_cart_model.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_model.dart';
+import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
+import 'package:smart_vending_app/features/sessions/presentation/providers/session_provider.dart';
+import 'package:smart_vending_app/features/sessions/presentation/widgets/session_balance_banner.dart';
+import 'package:smart_vending_app/features/sessions/presentation/widgets/session_checkout_status.dart';
+import 'package:smart_vending_app/features/sessions/presentation/widgets/cart_count_badge.dart';
 import 'package:smart_vending_app/shared/presentation/product_visuals.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -33,10 +41,12 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen> {
   int _navIndex = 0;
+  late final SessionProvider _sessions;
 
   @override
   void initState() {
     super.initState();
+    _sessions = ref.read(sessionProvider);
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
@@ -44,18 +54,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final userId = ref.read(authProvider).user?.id;
     if (userId == null) return;
 
+    ref.read(debtProvider).refresh();
+
     // Load wallet balance silently so the home screen shows it immediately.
     await ref.read(walletProvider).loadWallet(userId, silent: true);
+
+    if (!mounted) return;
 
     // Load + start polling sessions (same as before in session_status_screen).
     final sessions = ref.read(sessionProvider);
     await sessions.loadSessions(userId: userId);
+    if (!mounted) return;
     sessions.startPolling(userId: userId);
   }
 
   @override
   void dispose() {
-    ref.read(sessionProvider).stopPolling();
+    _sessions.stopPolling();
     super.dispose();
   }
 
@@ -69,17 +84,33 @@ class _HomeScreenState extends ConsumerState<HomeScreen> {
     final latest = sessions.sessions.isNotEmpty
         ? sessions.sessions.first
         : null;
+    final displayed = active ?? latest;
+    final lifecycle = sessions.lifecycle?.sessionId == displayed?.id
+        ? sessions.lifecycle
+        : null;
     final justCompleted =
-        latest != null &&
-        !latest.isActive &&
-        latest.status == 'completed' &&
-        _wasRecentlyCompleted(latest);
+        displayed != null &&
+        lifecycle?.isCompleted == true &&
+        DateTime.now()
+                .difference(displayed.completedAt ?? lifecycle!.updatedAt)
+                .inMinutes <
+            5;
 
     Widget body;
-    if (active != null) {
-      body = _ActiveBody(session: active);
-    } else if (justCompleted) {
-      body = _CompletedBody(session: latest);
+    if (justCompleted) {
+      body = _CompletedBody(session: displayed, lifecycle: lifecycle!);
+    } else if (active != null ||
+        const {
+          'finalizing',
+          'processing',
+          'awaiting_events',
+          'review_required',
+          'payment_processing',
+          'payment_failed',
+          'pending_checkout',
+        }.contains(lifecycle?.status) ||
+        (latest?.status == 'completed' && _wasRecentlyCompleted(latest!))) {
+      body = _ActiveBody(session: displayed!);
     } else {
       body = const _IdleBody();
     }
@@ -205,6 +236,7 @@ class _IdleBody extends ConsumerWidget {
         final uid = user?.id;
         if (uid == null) return;
         await ref.read(walletProvider).loadWallet(uid, silent: true);
+        await ref.read(debtProvider).refresh();
         await ref.read(sessionProvider).refresh(userId: uid);
       },
       child: CustomScrollView(
@@ -266,6 +298,18 @@ class _IdleBody extends ConsumerWidget {
           ),
           const SliverToBoxAdapter(child: SizedBox(height: 20)),
 
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: DebtSummaryCard(),
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.symmetric(horizontal: 24),
+              child: UnlockErrorCard(),
+            ),
+          ),
           // ── Primary CTA: Scan to open cabinet ───────────────
           SliverToBoxAdapter(
             child: Padding(
@@ -399,7 +443,7 @@ class _WalletCard extends StatelessWidget {
                       ),
                 const SizedBox(height: 6),
                 const Text(
-                  'Ready for your next purchase',
+                  'Xem điều kiện mua hàng bên dưới',
                   style: TextStyle(color: Colors.white60, fontSize: 12),
                 ),
               ],
@@ -739,9 +783,19 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
 
   @override
   Widget build(BuildContext context) {
-    final wallet = ref.watch(walletProvider).wallet;
-    final order = ref.watch(orderProvider).orderForSession(widget.session.id);
-    final liveTempCart = ref.watch(sessionProvider).liveTempCart;
+    final sessions = ref.watch(sessionProvider);
+    final lifecycle = sessions.lifecycle?.sessionId == widget.session.id
+        ? sessions.lifecycle
+        : null;
+    final balance = sessions.balance?.sessionId == widget.session.id
+        ? sessions.balance
+        : null;
+    final order =
+        lifecycle?.order ??
+        ref.watch(orderProvider).orderForSession(widget.session.id);
+    final liveTempCart = sessions.liveTempCart?.sessionId == widget.session.id
+        ? sessions.liveTempCart
+        : null;
     final fmt = NumberFormat('#,###', 'vi_VN');
     final color = AppTheme.sessionStatusColor(widget.session.status);
     final liveCartItems = _orderItemsFromLiveTempCart(liveTempCart);
@@ -755,13 +809,21 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
       slivers: [
         // ── Hero status banner ───────────────────────────────
         SliverToBoxAdapter(
-          child: _SessionHeroBanner(
-            session: widget.session,
-            statusColor: color,
-          ),
+          child: lifecycle != null && lifecycle.status != 'shopping'
+              ? Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 20, 24, 0),
+                  child: SessionCheckoutStatus(lifecycle: lifecycle),
+                )
+              : _SessionHeroBanner(session: widget.session, statusColor: color),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
 
+        const SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: 24),
+            child: DebtSummaryCard(),
+          ),
+        ),
         // ── Session info card ────────────────────────────────
         SliverToBoxAdapter(
           child: Padding(
@@ -775,19 +837,19 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 16)),
 
-        // ── Wallet readiness ─────────────────────────────────
-        if (wallet != null)
+        // ── Backend-authoritative wallet warning ────────────
+        if (balance?.insufficientBalance == true) ...[
           SliverToBoxAdapter(
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 24),
-              child: _WalletReadinessRow(
-                balance: wallet.balance,
-                total: displayTotal,
-                fmt: fmt,
+              child: SessionBalanceBanner(
+                balance: balance,
+                onTopUp: () => context.push('/topup'),
               ),
             ),
           ),
-        const SliverToBoxAdapter(child: SizedBox(height: 20)),
+          const SliverToBoxAdapter(child: SizedBox(height: 20)),
+        ],
 
         // ── Cart items ───────────────────────────────────────
         SliverToBoxAdapter(
@@ -806,7 +868,10 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: _LiveStatusCard(session: widget.session),
+            child: _LiveStatusCard(
+              session: widget.session,
+              lifecycle: lifecycle,
+            ),
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 20)),
@@ -815,7 +880,10 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: _ActiveTimeline(session: widget.session),
+            child: _ActiveTimeline(
+              session: widget.session,
+              lifecycle: lifecycle,
+            ),
           ),
         ),
         const SliverToBoxAdapter(child: SizedBox(height: 24)),
@@ -878,8 +946,10 @@ class _SessionHeroBanner extends StatelessWidget {
         return 'Cabinet ready — open the door!';
       case 'shopping':
         return 'Take or return products freely';
+      case 'completed':
+        return 'Payment confirmation pending';
       case 'pending_checkout':
-        return 'Weighing your cart…';
+        return 'Processing checkout...';
       default:
         return 'Session in progress';
     }
@@ -893,8 +963,9 @@ class _SessionHeroBanner extends StatelessWidget {
         return 'The cabinet is now unlocked. Open the door to select items.';
       case 'shopping':
         return 'Products are being tracked automatically. Close the door when done.';
+      case 'completed':
       case 'pending_checkout':
-        return 'The cabinet is calculating your cart. Please wait.';
+        return 'Waiting for checkout confirmation. Updates will appear automatically.';
       default:
         return 'Backend is processing your session.';
     }
@@ -924,7 +995,9 @@ class _SessionHeroBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  AppTheme.sessionStatusLabel(session.status),
+                  session.status == 'completed'
+                      ? 'Confirming Payment'
+                      : AppTheme.sessionStatusLabel(session.status),
                   style: TextStyle(
                     color: statusColor,
                     fontSize: 11,
@@ -1077,17 +1150,22 @@ class _SessionInfoCard extends StatelessWidget {
             child: Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                Text(
-                  'Running Total',
-                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppTheme.textSecondary,
+                Expanded(
+                  child: Text(
+                    'Running Total',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: AppTheme.textSecondary,
+                    ),
                   ),
                 ),
-                Text(
-                  '${fmtMoney.format(displayTotal ?? session.totalAmount)} ₫',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                    color: AppTheme.primary,
-                    fontWeight: FontWeight.w800,
+                Flexible(
+                  child: Text(
+                    '${fmtMoney.format(displayTotal ?? session.totalAmount)} ₫',
+                    textAlign: TextAlign.end,
+                    style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: AppTheme.primary,
+                      fontWeight: FontWeight.w800,
+                    ),
                   ),
                 ),
               ],
@@ -1149,72 +1227,28 @@ class _InfoChip extends StatelessWidget {
   }
 }
 
-// ─── Wallet readiness row ─────────────────────────────────────────────────────
-
-class _WalletReadinessRow extends StatelessWidget {
-  final double balance;
-  final double total;
-  final NumberFormat fmt;
-
-  const _WalletReadinessRow({
-    required this.balance,
-    required this.total,
-    required this.fmt,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final canPay = balance >= total;
-    final color = canPay ? AppTheme.primary : AppTheme.statusCancelled;
-    final icon = canPay
-        ? Icons.check_circle_outline
-        : Icons.warning_amber_rounded;
-    final message = canPay
-        ? 'Your wallet covers this purchase'
-        : 'Top up before session ends';
-
-    return Container(
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: color.withValues(alpha: 0.25), width: 1),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Icon(icon, color: color, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: TextStyle(
-                color: color,
-                fontSize: 13,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-          Text(
-            '${fmt.format(balance)} ₫',
-            style: TextStyle(
-              color: color,
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
 // ─── Live status description card ─────────────────────────────────────────────
 
 class _LiveStatusCard extends StatelessWidget {
   final SessionModel session;
-  const _LiveStatusCard({required this.session});
+  final SessionLifecycleModel? lifecycle;
+  const _LiveStatusCard({required this.session, this.lifecycle});
 
   String _tip() {
+    switch (lifecycle?.status) {
+      case 'review_required':
+        return 'Your purchase requires verification. Check the session details for updates.';
+      case 'payment_failed':
+        return 'Payment failed. Top up if needed, then review your order to retry.';
+      case 'completed':
+        return 'Waiting for payment confirmation.';
+      case 'finalizing':
+      case 'processing':
+      case 'awaiting_events':
+      case 'payment_processing':
+      case 'pending_checkout':
+        return 'Checkout updates will appear automatically.';
+    }
     switch (session.status) {
       case 'shopping':
         return '💡 Take as many items as you like. Returning an item removes it.';
@@ -1264,7 +1298,26 @@ class _LiveStatusCard extends StatelessWidget {
 
 class _ActiveTimeline extends StatelessWidget {
   final SessionModel session;
-  const _ActiveTimeline({required this.session});
+  final SessionLifecycleModel? lifecycle;
+  const _ActiveTimeline({required this.session, this.lifecycle});
+
+  String get _progressStatus => lifecycle?.isCompleted == true
+      ? 'completed'
+      : lifecycle != null &&
+            [
+              'finalizing',
+              'processing',
+              'awaiting_events',
+              'review_required',
+              'payment_processing',
+              'payment_failed',
+              'pending_checkout',
+              'completed',
+            ].contains(lifecycle!.status)
+      ? 'pending_checkout'
+      : session.status == 'completed'
+      ? 'pending_checkout'
+      : session.status;
 
   static const _steps = [
     ('authorized', 'Authorized'),
@@ -1283,7 +1336,7 @@ class _ActiveTimeline extends StatelessWidget {
       'pending_checkout',
       'completed',
     ];
-    final cur = order.indexOf(session.status);
+    final cur = order.indexOf(_progressStatus);
     final step = order.indexOf(stepStatus);
     if (cur == -1 || step == -1) return false;
     return cur >= step;
@@ -1311,7 +1364,7 @@ class _ActiveTimeline extends StatelessWidget {
             final (status, label) = e.value;
             final reached = _isReached(status);
             final isLast = idx == _steps.length - 1;
-            final isCurrent = session.status == status;
+            final isCurrent = _progressStatus == status;
             final color = reached ? AppTheme.primary : AppTheme.textHint;
 
             return IntrinsicHeight(
@@ -1351,17 +1404,19 @@ class _ActiveTimeline extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(width: 12),
-                  Padding(
-                    padding: EdgeInsets.only(bottom: isLast ? 0 : 16.0),
-                    child: Text(
-                      label,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: reached
-                            ? AppTheme.textPrimary
-                            : AppTheme.textHint,
-                        fontWeight: isCurrent
-                            ? FontWeight.w700
-                            : FontWeight.normal,
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(bottom: isLast ? 0 : 16.0),
+                      child: Text(
+                        label,
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: reached
+                              ? AppTheme.textPrimary
+                              : AppTheme.textHint,
+                          fontWeight: isCurrent
+                              ? FontWeight.w700
+                              : FontWeight.normal,
+                        ),
                       ),
                     ),
                   ),
@@ -1381,7 +1436,8 @@ class _ActiveTimeline extends StatelessWidget {
 
 class _CompletedBody extends ConsumerWidget {
   final SessionModel session;
-  const _CompletedBody({required this.session});
+  final SessionLifecycleModel lifecycle;
+  const _CompletedBody({required this.session, required this.lifecycle});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1423,20 +1479,30 @@ class _CompletedBody extends ConsumerWidget {
           const SizedBox(height: 20),
 
           Text(
-            'Session Complete!',
+            lifecycle.paymentStatus == 'paid'
+                ? 'Payment successful'
+                : lifecycle.isDebtBacked
+                ? 'Đã hoàn tất mua hàng • Còn công nợ'
+                : 'Session completed',
             style: Theme.of(
               context,
             ).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800),
           ),
           const SizedBox(height: 8),
           Text(
-            'Your purchase has been processed',
+            lifecycle.paymentStatus == 'paid'
+                ? 'Your payment has been confirmed'
+                : lifecycle.isDebtBacked
+                ? 'Nạp tiền để thanh toán số nợ còn lại.'
+                : 'No payment was required',
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(color: AppTheme.textSecondary),
           ),
           const SizedBox(height: 28),
 
+          SettlementReceipt(lifecycle: lifecycle),
+          const DebtSummaryCard(),
           // ── Receipt card ─────────────────────────────────────
           Container(
             decoration: BoxDecoration(
@@ -1468,7 +1534,8 @@ class _CompletedBody extends ConsumerWidget {
                       _ReceiptRow(
                         label: 'Completed at',
                         value: timeFmt.format(
-                          (session.completedAt ?? session.updatedAt).toLocal(),
+                          (session.completedAt ?? lifecycle.updatedAt)
+                              .toLocal(),
                         ),
                       ),
                     ],
@@ -1488,18 +1555,23 @@ class _CompletedBody extends ConsumerWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        'Total Charged',
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
+                      Expanded(
+                        child: Text(
+                          'Tổng đơn hàng',
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
                       ),
-                      Text(
-                        '${fmt.format(session.totalAmount)} ₫',
-                        style: Theme.of(context).textTheme.headlineMedium
-                            ?.copyWith(
-                              color: AppTheme.primary,
-                              fontWeight: FontWeight.w800,
-                            ),
+                      Flexible(
+                        child: Text(
+                          '${fmt.format(lifecycle.finalAmount)} ₫',
+                          textAlign: TextAlign.end,
+                          style: Theme.of(context).textTheme.headlineMedium
+                              ?.copyWith(
+                                color: AppTheme.primary,
+                                fontWeight: FontWeight.w800,
+                              ),
+                        ),
                       ),
                     ],
                   ),
@@ -1510,7 +1582,7 @@ class _CompletedBody extends ConsumerWidget {
           const SizedBox(height: 16),
 
           // ── Remaining balance ────────────────────────────────
-          if (wallet != null)
+          if (lifecycle.walletBalance != null || wallet != null)
             Container(
               decoration: BoxDecoration(
                 color: AppTheme.primaryLight,
@@ -1525,21 +1597,26 @@ class _CompletedBody extends ConsumerWidget {
                     size: 20,
                   ),
                   const SizedBox(width: 10),
-                  Text(
-                    'Remaining balance',
-                    style: const TextStyle(
-                      color: AppTheme.primary,
-                      fontWeight: FontWeight.w600,
-                      fontSize: 14,
+                  Expanded(
+                    child: Text(
+                      'Remaining balance',
+                      style: const TextStyle(
+                        color: AppTheme.primary,
+                        fontWeight: FontWeight.w600,
+                        fontSize: 14,
+                      ),
                     ),
                   ),
-                  const Spacer(),
-                  Text(
-                    '${fmt.format(wallet.balance)} ₫',
-                    style: const TextStyle(
-                      color: AppTheme.primary,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 16,
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '${fmt.format(lifecycle.walletBalance ?? wallet!.balance)} ₫',
+                      textAlign: TextAlign.end,
+                      style: const TextStyle(
+                        color: AppTheme.primary,
+                        fontWeight: FontWeight.w800,
+                        fontSize: 16,
+                      ),
                     ),
                   ),
                 ],
@@ -1584,19 +1661,24 @@ class _ReceiptRow extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: Theme.of(
-              context,
-            ).textTheme.bodyMedium?.copyWith(color: AppTheme.textSecondary),
+          Expanded(
+            child: Text(
+              label,
+              style: Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(color: AppTheme.textSecondary),
+            ),
           ),
-          Text(
-            value,
-            style:
-                valueStyle ??
-                Theme.of(
-                  context,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.end,
+              style:
+                  valueStyle ??
+                  Theme.of(
+                    context,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            ),
           ),
         ],
       ),
@@ -1685,22 +1767,19 @@ class _CartSection extends StatelessWidget {
             const SizedBox(width: 8),
             Text('Cart', style: Theme.of(context).textTheme.titleLarge),
             const Spacer(),
-            if (items.isNotEmpty)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: AppTheme.primaryLight,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  '${items.length} item${items.length == 1 ? '' : 's'}',
-                  style: const TextStyle(
-                    color: AppTheme.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w600,
-                  ),
+            Flexible(
+              child: CartCountBadge(
+                productTypes: items
+                    .where((item) => item.quantity > 0)
+                    .map((item) => item.skuSnapshot)
+                    .toSet()
+                    .length,
+                totalQuantity: items.fold<int>(
+                  0,
+                  (total, item) => total + item.quantity,
                 ),
               ),
+            ),
           ],
         ),
         const SizedBox(height: 12),
@@ -1809,10 +1888,12 @@ class _CartItemCard extends StatelessWidget {
                       color: AppTheme.textSecondary,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      '${fmt.format(item.unitPrice)} ₫ / ${ProductVisuals.unitLabel}',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: AppTheme.textSecondary,
+                    Expanded(
+                      child: Text(
+                        '${fmt.format(item.unitPrice)} ₫ / ${ProductVisuals.unitLabel}',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: AppTheme.textSecondary,
+                        ),
                       ),
                     ),
                   ],

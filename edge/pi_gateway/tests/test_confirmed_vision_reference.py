@@ -221,8 +221,10 @@ def test_restart_preserves_confirmed_anchor_and_never_double_adds(tmp_path, comm
 
 def test_restart_repairs_legacy_zero_reference_using_baseline_and_ledger(tmp_path):
     s = Shop(tmp_path / "ledger.db")
-    s.submit("shelf_2", -48)
-    s.commit(s.complete({**s.stock["shelf_2"], POCKY: 0}))
+    s.submit("shelf_2", -54)
+    pickup, = s.commit(s.complete({**s.stock["shelf_2"], POCKY: 0}))
+    assert pickup.status == FusionStatus.CONFIRMED
+    assert s.processor.cart.quantity_of(POCKY) == 1
     persisted = s.ledger.load_vision_state("shop")
     poisoned = dict(persisted.current)
     poisoned["shelf_2"] = s.inventory("shelf_2", {sku: 0 for sku in s.stock["shelf_2"]}).to_dict()
@@ -230,7 +232,7 @@ def test_restart_repairs_legacy_zero_reference_using_baseline_and_ledger(tmp_pat
     s.vision = s.coordinator()
     assert s.vision.start_session("shop")
     assert s.vision.state.current["shelf_2"].counts == {**s.stock["shelf_2"], POCKY: 0}
-    s.submit("shelf_2", 48)
+    s.submit("shelf_2", 54)
     s.commit(s.complete(s.stock["shelf_2"]))
     assert s.processor.cart.total_quantity == 0
 

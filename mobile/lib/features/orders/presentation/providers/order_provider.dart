@@ -1,3 +1,5 @@
+import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
+import 'package:smart_vending_app/features/debt/data/repositories/debt_repository.dart';
 import 'package:flutter/material.dart';
 
 import 'package:smart_vending_app/core/errors/app_exception.dart';
@@ -9,13 +11,26 @@ import 'package:smart_vending_app/core/storage/token_storage.dart';
 class OrderProvider extends ChangeNotifier {
   final OrderRepository _repo;
   final TokenStorage _paymentStorage;
+  final DebtRepository? _debtRepo;
+  final Set<String> _debtBackedOrders = {};
+  final Set<String> _debtCheckedOrders = {};
+  bool canRetryPayment(OrderModel order) =>
+      order.paymentStatus != 'partially_paid' &&
+      !_debtBackedOrders.contains(order.id) &&
+      (_debtRepo == null || _debtCheckedOrders.contains(order.id));
 
-  OrderProvider({required OrderRepository repo, TokenStorage? paymentStorage})
-    : _repo = repo,
-      _paymentStorage = paymentStorage ?? TokenStorage();
+  OrderProvider({
+    required OrderRepository repo,
+    TokenStorage? paymentStorage,
+    DebtRepository? debtRepository,
+  }) : _repo = repo,
+       _debtRepo = debtRepository,
+       _paymentStorage = paymentStorage ?? TokenStorage();
 
   List<OrderModel> _orders = [];
   OrderModel? _selectedOrder;
+  SessionLifecycleModel? _selectedReceipt;
+  SessionLifecycleModel? get selectedReceipt => _selectedReceipt;
   bool _isLoading = false;
   bool _isRefreshing = false;
   bool _hasLoaded = false;
@@ -84,6 +99,21 @@ class OrderProvider extends ChangeNotifier {
       final order = await _repo.getOrderById(orderId);
       _upsertOrder(order);
       _selectedOrder = order;
+      await _checkDebt(order.id);
+      if (_debtRepo != null && order.sessionId != null) {
+        try {
+          final receipt = await _repo.getReceipt(order.sessionId!);
+          final previous = _selectedReceipt;
+          if (previous?.orderId != receipt.orderId ||
+              (receipt.lifecycleVersion ?? 0) >
+                  (previous?.lifecycleVersion ?? -1)) {
+            _selectedReceipt = receipt;
+          }
+          if (receipt.isDebtBacked) _debtBackedOrders.add(order.id);
+        } on AppException {
+          /* Keep the last confirmed receipt while offline. */
+        }
+      }
       _hasLoaded = true;
     } on AppException catch (e) {
       if (!silent) {
@@ -135,6 +165,14 @@ class OrderProvider extends ChangeNotifier {
     _paymentError = null;
     notifyListeners();
     try {
+      final debtBacked = await _checkDebt(orderId);
+      final known = _orders.where((order) => order.id == orderId);
+      if (debtBacked ||
+          known.any((order) => order.paymentStatus == 'partially_paid')) {
+        _paymentError =
+            'Đơn hàng có công nợ. Vui lòng nạp tiền để trả nợ; không thanh toán lại toàn bộ đơn.';
+        return false;
+      }
       final key = await _paymentStorage.getOrCreatePaymentKey(orderId);
       final result = await _repo.payOrder(orderId, idempotencyKey: key);
       await _clearPaymentKey(orderId);
@@ -159,6 +197,16 @@ class OrderProvider extends ChangeNotifier {
     }
   }
 
+  Future<bool> _checkDebt(String orderId) async {
+    if (_debtRepo == null) return _debtBackedOrders.contains(orderId);
+    final debts = await _debtRepo.debts();
+    _debtCheckedOrders.add(orderId);
+    if (debts.any((debt) => debt.orderId == orderId)) {
+      _debtBackedOrders.add(orderId);
+    }
+    return _debtBackedOrders.contains(orderId);
+  }
+
   Future<void> _clearPaymentKey(String orderId) async {
     try {
       await _paymentStorage.clearPaymentKey(orderId);
@@ -180,8 +228,11 @@ class OrderProvider extends ChangeNotifier {
   }
 
   void clear() {
+    _debtBackedOrders.clear();
+    _debtCheckedOrders.clear();
     _orders = [];
     _selectedOrder = null;
+    _selectedReceipt = null;
     _sessionOrderCache.clear();
     _isLoading = false;
     _isRefreshing = false;

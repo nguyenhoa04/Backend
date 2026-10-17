@@ -1,0 +1,17 @@
+TEST ONLY — SMART VENDING TASK 7B
+KHÔNG PHẢI ĐIỀU KHOẢN PHÁP LÝ / NOT LEGAL TERMS
+
+This document is a synthetic test fixture for the isolated Task 7B database.
+It is not approved legal content and must never be published to a production registry.
+Only designated testers using simulated wallet credits may use this test environment.
+
+The test verifies that Flutter displays these exact UTF-8 bytes and sends their
+SHA-256 digest with the TEST-only version. Accepting this fixture records consent
+only inside the isolated test database. It does not authorize a real purchase,
+create legal approval, or enable debt settlement or a scheduler.
+
+Test scenarios exercise partial payment, debt visibility, purchase restrictions,
+and repayment using test funds. No real payment provider is involved.
+
+Tài liệu này chỉ dùng để kiểm thử trong cơ sở dữ liệu riêng biệt.
+Không sử dụng tài liệu hoặc bản ghi chấp thuận này trong môi trường sản xuất.

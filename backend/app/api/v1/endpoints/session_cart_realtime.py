@@ -81,7 +81,7 @@ async def watch_session_temp_cart(
 
         include_lifecycle = message.get("include_lifecycle") is True
         include_balance = message.get("include_balance") is True
-        await session_cart_realtime.subscribe(session_id, websocket, include_lifecycle=include_lifecycle, include_balance=include_balance)
+        await session_cart_realtime.subscribe(session_id, websocket, include_balance=include_balance)
         await websocket.send_json(
             {"type": "temp_cart.connected", "session_id": str(session_id)}
         )
@@ -98,11 +98,9 @@ async def watch_session_temp_cart(
             )
 
         if include_lifecycle:
-            lifecycle = SessionLifecycleService(db).get(session_id)
-            await websocket.send_json({
-                "type": "session.status.snapshot", "session_id": str(session_id),
-                "data": lifecycle.model_dump(mode="json"),
-            })
+            db.rollback()  # Start a fresh committed read at the subscription boundary.
+            await session_cart_realtime.subscribe_lifecycle_snapshot(session_id, websocket,
+                lambda: SessionLifecycleService(db).get(session_id))
 
         if include_balance:
             await websocket.send_json({"type": "session.balance.snapshot",

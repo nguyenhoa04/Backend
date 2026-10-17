@@ -1,3 +1,5 @@
+import 'package:smart_vending_app/features/debt/data/models/debt_models.dart'
+    show vndFromJson;
 import 'package:smart_vending_app/features/orders/data/models/order_model.dart';
 import 'session_model.dart';
 
@@ -10,6 +12,13 @@ class SessionLifecycleModel {
   final String? paymentStatus;
   final String? failureCode;
   final String? failureReason;
+  final int? total;
+  final int? charged;
+  final int? debtOriginal;
+  final int? debtRemaining;
+  final String? debtId;
+  final String? settlementState;
+  final int? walletBalanceAfter;
   final double finalAmount;
   final DateTime updatedAt;
   final SessionModel? session;
@@ -27,6 +36,13 @@ class SessionLifecycleModel {
     this.paymentStatus,
     this.failureCode,
     this.failureReason,
+    this.total,
+    this.charged,
+    this.debtOriginal,
+    this.debtRemaining,
+    this.debtId,
+    this.settlementState,
+    this.walletBalanceAfter,
     required this.finalAmount,
     required this.updatedAt,
     this.session,
@@ -52,6 +68,19 @@ class SessionLifecycleModel {
         trace: json['trace'] as Map<String, dynamic>?,
         failureCode: json['failure_code'] as String?,
         failureReason: json['failure_reason'] as String?,
+        total: json['total'] == null ? null : vndFromJson(json['total']),
+        charged: json['charged'] == null ? null : vndFromJson(json['charged']),
+        debtOriginal: json['debt_original'] == null
+            ? null
+            : vndFromJson(json['debt_original']),
+        debtRemaining: json['debt_remaining'] == null
+            ? null
+            : vndFromJson(json['debt_remaining']),
+        debtId: json['debt_id'] as String?,
+        settlementState: json['settlement_state'] as String?,
+        walletBalanceAfter: json['wallet_balance_after'] == null
+            ? null
+            : vndFromJson(json['wallet_balance_after']),
         finalAmount: double.parse(json['final_amount'].toString()),
         updatedAt: DateTime.parse(json['updated_at'] as String),
         session: json['session'] is Map<String, dynamic>
@@ -62,8 +91,35 @@ class SessionLifecycleModel {
             : null,
       );
 
+  bool get isDebtBacked =>
+      debtId != null ||
+      (debtOriginal ?? 0) > 0 ||
+      paymentStatus == 'partially_paid';
+
+  bool get hasVerifiedDebtSettlement =>
+      (settlementState == 'SETTLED_WITH_DEBT' ||
+          (settlementState == 'FULLY_PAID' && debtRemaining == 0)) &&
+      debtId != null &&
+      total != null &&
+      charged != null &&
+      debtOriginal != null &&
+      debtRemaining != null &&
+      charged! >= 0 &&
+      debtOriginal! > 0 &&
+      debtRemaining! >= 0 &&
+      debtRemaining! <= debtOriginal! &&
+      charged! + debtOriginal! == total! &&
+      switch (paymentStatus) {
+        'paid' => debtRemaining == 0,
+        'partially_paid' => debtRemaining! > 0,
+        'unpaid' => charged == 0 && debtRemaining == debtOriginal,
+        _ => false,
+      };
+
   bool get isCompleted =>
       status == 'completed' &&
       sessionStatus == 'completed' &&
-      (paymentStatus == 'paid' || (orderId == null && finalAmount == 0));
+      (isDebtBacked
+          ? hasVerifiedDebtSettlement
+          : paymentStatus == 'paid' || (orderId == null && finalAmount == 0));
 }

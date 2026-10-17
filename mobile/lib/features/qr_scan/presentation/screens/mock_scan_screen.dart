@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
 import 'package:smart_vending_app/core/errors/app_exception.dart';
+import 'package:smart_vending_app/features/debt/presentation/widgets/unlock_error_card.dart';
 
 class MockScanScreen extends ConsumerStatefulWidget {
   const MockScanScreen({super.key});
@@ -35,7 +36,7 @@ class _MockScanScreenState extends ConsumerState<MockScanScreen> {
       if (!mounted) return;
       final message = switch (e.statusCode) {
         401 => 'Not authenticated',
-        409 => 'Cabinet is currently in use',
+        409 when e.errorCode == null => 'Cabinet is currently in use',
         _ => e.message,
       };
       ScaffoldMessenger.of(context)
@@ -58,6 +59,7 @@ class _MockScanScreenState extends ConsumerState<MockScanScreen> {
         child: ListView(
           padding: const EdgeInsets.all(24),
           children: [
+            const UnlockErrorCard(),
             const SizedBox(height: 24),
             Icon(
               Icons.qr_code_scanner,

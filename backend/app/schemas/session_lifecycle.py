@@ -1,6 +1,7 @@
 from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
+from typing import Literal
 
 from pydantic import BaseModel
 
@@ -16,6 +17,13 @@ class SessionLifecycleResponse(BaseModel):
     order_code: str | None = None
     final_amount: Decimal
     payment_status: str | None = None
+    total: int | None = None
+    charged: int | None = None
+    debt_original: int | None = None
+    debt_remaining: int | None = None
+    debt_id: UUID | None = None
+    settlement_state: Literal["FULLY_PAID", "SETTLED_WITH_DEBT", "REVIEW_REQUIRED"] | None = None
+    wallet_balance_after: int | None = None
     failure_code: str | None = None
     failure_reason: str | None = None
     updated_at: datetime

@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/features/sessions/data/models/session_lifecycle_model.dart';
 import 'package:smart_vending_app/core/network/api_client.dart';
 import 'package:smart_vending_app/core/network/api_endpoints.dart';
 import 'package:smart_vending_app/features/orders/data/models/order_model.dart';
@@ -31,6 +32,15 @@ class OrderRepository {
   Future<OrderModel> getOrderBySession(String sessionId) async {
     final res = await _api.get(ApiEndpoints.getOrderBySession(sessionId));
     return OrderModel.fromJson(res.data as Map<String, dynamic>);
+  }
+
+  Future<SessionLifecycleModel> getReceipt(String sessionId) async {
+    final response = await _api.get(
+      ApiEndpoints.getSessionLifecycle(sessionId),
+    );
+    return SessionLifecycleModel.fromJson(
+      response.data as Map<String, dynamic>,
+    );
   }
 
   /// POST /payments/orders/{orderId}/pay — charge the authenticated user's wallet.

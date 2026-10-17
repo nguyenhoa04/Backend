@@ -1,4 +1,5 @@
 from pathlib import Path
+from decimal import Decimal
 import argparse
 import sys
 
@@ -90,7 +91,11 @@ def ensure_demo_user(email: str, phone_number: str, password: str):
             )
         )
         wallet = wallet_service.create_wallet(user.id, currency=settings.DEFAULT_CURRENCY)
-        wallet_service.topup_wallet(user.id, amount=500000, description="Demo seed top-up")
+        wallet_service.topup_wallet(
+            user.id,
+            amount=Decimal("500000"),
+            description="Demo seed top-up",
+        )
         return user, wallet
     finally:
         db.close()

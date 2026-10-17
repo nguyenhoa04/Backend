@@ -7,8 +7,10 @@ from fastapi.responses import JSONResponse
 
 from app.api.deps import CurrentAdminUserDep, CurrentUserDep, DBSessionDep
 from app.api.authorization import ensure_owner_or_admin, ensure_owner_or_staff
-from app.api.idempotency import begin_idempotent_request, complete_idempotent_request
+from app.api.idempotency import begin_idempotent_request, complete_idempotent_request, recoverable_idempotency_record
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
+from app.models.idempotency_key import IdempotencyKey, IdempotencyKeyStatus
+from app.models.wallet_transaction import WalletTransactionDirection, WalletTransactionStatus, WalletTransactionType
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.wallet import (
     WalletCreateRequest,
@@ -19,6 +21,7 @@ from app.schemas.wallet import (
     WalletTopUpResponse,
 )
 from app.services.wallet_service import WalletService
+from app.services.transaction_lock import lock_row
 
 
 router = APIRouter()
@@ -92,6 +95,7 @@ def get_wallet_by_user(user_id: UUID, db: DBSessionDep, current_user: CurrentUse
     responses={
         400: {"model": ErrorEnvelopeResponse},
         404: {"model": ErrorEnvelopeResponse},
+        409: {"model": ErrorEnvelopeResponse},
         422: {"model": ErrorEnvelopeResponse},
     },
 )
@@ -105,13 +109,27 @@ def topup_wallet(
 ) -> WalletTopUpResponse:
     _ensure_wallet_mutation_scope(user_id, current_user)
     service = WalletService(db)
-    idempotency_record = begin_idempotent_request(
-        db,
-        key=idempotency_key,
-        method=request.method,
-        path=request.url.path,
-        body=payload,
+    # Recover the old commit-before-response gap only with matching request
+    # identity and a separately proven, committed credit. Never allocate again.
+    idempotency_record = recoverable_idempotency_record(
+        db, key=idempotency_key, method=request.method, path=request.url.path, body=payload,
     )
+    if idempotency_record:
+        durable = service.wallet_transaction_repository.get_by_idempotency_key(idempotency_key)
+        if not (durable and durable.user_id == user_id and durable.amount == payload.amount
+                and durable.transaction_type == WalletTransactionType.TOPUP
+                and durable.direction == WalletTransactionDirection.CREDIT
+                and durable.status == WalletTransactionStatus.COMPLETED):
+            idempotency_record = None
+        else:
+            idempotency_record = lock_row(db, IdempotencyKey, idempotency_record.id)
+            if idempotency_record.status == IdempotencyKeyStatus.COMPLETED:
+                return JSONResponse(status_code=idempotency_record.response_status_code or 200,
+                                    content=idempotency_record.response_body)
+    if idempotency_record is None:
+        idempotency_record = begin_idempotent_request(
+            db, key=idempotency_key, method=request.method, path=request.url.path, body=payload,
+        )
     if isinstance(idempotency_record, JSONResponse):
         return idempotency_record
     try:
@@ -120,13 +138,25 @@ def topup_wallet(
             payload.amount,
             payload.description,
             idempotency_key=idempotency_key,
+            commit=False,
+        )
+        response = WalletTopUpResponse(wallet=wallet, transaction=transaction)
+        completed = complete_idempotent_request(
+            db, idempotency_record, response_body=response, status_code=status.HTTP_200_OK,
         )
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except BusinessValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
-    response = WalletTopUpResponse(wallet=wallet, transaction=transaction)
-    return complete_idempotent_request(db, idempotency_record, response_body=response, status_code=status.HTTP_200_OK)
+    except ConflictError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+    except Exception:
+        db.rollback()
+        raise
+    service.publish_balance(user_id)
+    service.publish_settlements(transaction)
+    return completed
 
 
 @router.get(

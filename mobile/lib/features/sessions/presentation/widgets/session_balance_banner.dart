@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:smart_vending_app/app/theme/app_theme.dart';
 import '../../data/models/session_balance_model.dart';
 
 class SessionBalanceBanner extends StatelessWidget {
@@ -17,31 +18,31 @@ class SessionBalanceBanner extends StatelessWidget {
     if (value == null || !value.insufficientBalance) {
       return const SizedBox.shrink();
     }
-    final format = NumberFormat.currency(
-      locale: 'vi_VN',
-      symbol: 'VND',
-      decimalDigits: 0,
-    );
+    final format = NumberFormat('#,##0', 'en_US');
     return Card(
-      color: Theme.of(context).colorScheme.errorContainer,
+      color: AppTheme.statusFailed.withValues(alpha: 0.08),
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Số dư ví không đủ cho giỏ hàng tạm tính.'),
             Text(
-              'Số dư ví: ${value.walletBalance == null ? 'Chưa có ví' : format.format(value.walletBalance)}',
+              'Additional Top-up Required: ${format.format(value.shortfallAmount)} VND',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: AppTheme.statusFailed,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-            Text('Giỏ hàng tạm tính: ${format.format(value.cartTotal)}'),
-            Text('Còn thiếu: ${format.format(value.shortfallAmount)}'),
+            const SizedBox(height: 12),
+            Text(
+              'Wallet Balance: ${value.walletBalance == null ? 'Unavailable' : '${format.format(value.walletBalance)} VND'}',
+            ),
+            Text('Cart Total: ${format.format(value.cartTotal)} VND'),
+            const SizedBox(height: 8),
             const Text(
-              'Vui lòng trả lại sản phẩm hoặc nạp thêm tiền trước khi thanh toán.',
+              'Top up your wallet before payment. During shopping, you can also return items to reduce the cart total.',
             ),
-            TextButton(
-              onPressed: onTopUp,
-              child: const Text('Nạp tiền vào ví'),
-            ),
+            TextButton(onPressed: onTopUp, child: const Text('Top Up Wallet')),
           ],
         ),
       ),

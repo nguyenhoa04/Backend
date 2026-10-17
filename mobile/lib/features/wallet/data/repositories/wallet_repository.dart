@@ -32,14 +32,14 @@ class WalletRepository {
   /// Returns both the updated wallet and the transaction created.
   Future<({WalletModel wallet, WalletTransactionModel transaction})> topUp(
     String userId, {
-    required double amount,
+    required int amount,
     String? description,
     required String idempotencyKey,
   }) async {
     final res = await _api.post(
       ApiEndpoints.topUpWallet(userId),
       data: {
-        'amount': amount.toStringAsFixed(2),
+        'amount': amount.toString(),
         if (description != null) 'description': description,
       },
       headers: {'Idempotency-Key': idempotencyKey},

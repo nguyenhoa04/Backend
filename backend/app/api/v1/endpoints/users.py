@@ -8,6 +8,7 @@ from app.models.user import UserRole
 from app.schemas.common import ErrorEnvelopeResponse
 from app.schemas.user import UserCreateRequest, UserListResponse, UserLoginRequest, UserResponse
 from app.services.user_service import UserService
+from app.services.terms_document_service import TermsConsentError
 
 
 router = APIRouter()
@@ -26,6 +27,9 @@ def create_user(payload: UserCreateRequest, db: DBSessionDep) -> UserResponse:
     try:
         return service.create_user(payload)
     except ConflictError as exc:
+        if isinstance(exc, TermsConsentError):
+            db.rollback()
+            raise
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 

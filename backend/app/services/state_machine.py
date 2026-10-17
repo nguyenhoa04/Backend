@@ -88,8 +88,9 @@ ORDER_ALLOWED_TRANSITIONS: dict[OrderStatus, set[OrderStatus]] = {
 
 
 PAYMENT_ALLOWED_TRANSITIONS: dict[OrderPaymentStatus, set[OrderPaymentStatus]] = {
-    OrderPaymentStatus.UNPAID: {OrderPaymentStatus.PAID, OrderPaymentStatus.FAILED},
-    OrderPaymentStatus.FAILED: {OrderPaymentStatus.PAID},
+    OrderPaymentStatus.UNPAID: {OrderPaymentStatus.PARTIALLY_PAID, OrderPaymentStatus.PAID, OrderPaymentStatus.FAILED},
+    OrderPaymentStatus.FAILED: {OrderPaymentStatus.PARTIALLY_PAID, OrderPaymentStatus.PAID},
+    OrderPaymentStatus.PARTIALLY_PAID: {OrderPaymentStatus.PAID},
     OrderPaymentStatus.PAID: {OrderPaymentStatus.REFUNDED},
     OrderPaymentStatus.REFUNDED: set(),
 }

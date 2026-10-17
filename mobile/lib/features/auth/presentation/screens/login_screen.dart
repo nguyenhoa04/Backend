@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:smart_vending_app/app/providers.dart';
 import 'package:smart_vending_app/core/errors/app_exception.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
+import 'package:smart_vending_app/features/debt/presentation/widgets/terms_consent.dart';
 
 /// Combined login + register screen with a toggle.
 class LoginScreen extends ConsumerStatefulWidget {
@@ -43,6 +44,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _phoneCtrl = TextEditingController();
   final _backendUrlCtrl = TextEditingController();
 
+  bool _termsChecked = false;
+  String? _checkedTermsVersion;
   bool _obscure = true;
   bool _isRegisterMode = false;
   bool _showBackendEditor = false;
@@ -58,6 +61,11 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void initState() {
     super.initState();
     _isRegisterMode = widget.initialRegisterMode;
+    if (_isRegisterMode) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => ref.read(debtProvider).loadTerms(),
+      );
+    }
   }
 
   @override
@@ -82,10 +90,29 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     bool success;
 
     if (_isRegisterMode) {
+      final consent = ref.read(debtProvider);
+      final terms = consent.terms;
+      if (terms?.isApproved == true &&
+          (!consent.contentVerified ||
+              !_termsChecked ||
+              _checkedTermsVersion != terms!.identity)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Vui lòng đọc và đồng ý với Điều khoản & Điều kiện hiện tại.',
+            ),
+          ),
+        );
+        return;
+      }
       success = await auth.register(
         email: _emailCtrl.text.trim(),
         fullName: _nameCtrl.text.trim(),
         password: _passwordCtrl.text,
+        termsVersion: terms?.isApproved == true ? terms!.version : null,
+        displayedContentHash: terms?.isApproved == true
+            ? consent.content?.calculatedHash
+            : null,
         phoneNumber: _phoneCtrl.text.trim().isEmpty
             ? null
             : _phoneCtrl.text.trim(),
@@ -127,6 +154,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   void _toggleMode() {
     setState(() {
       _isRegisterMode = !_isRegisterMode;
+      _termsChecked = false;
+      if (_isRegisterMode) ref.read(debtProvider).loadTerms();
       ref.read(authProvider).clearError();
     });
   }
@@ -170,6 +199,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authProvider);
+    final consent = ref.watch(debtProvider);
+    final registrationConsentReady =
+        !_isRegisterMode ||
+        consent.terms?.isApproved != true ||
+        (consent.contentVerified &&
+            _termsChecked &&
+            _checkedTermsVersion == consent.terms!.identity);
     final backendConfig = ref.watch(backendConfigProvider);
     final theme = Theme.of(context);
 
@@ -402,6 +438,50 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       onFieldSubmitted: (_) => _submit(),
                     ),
 
+                    if (_isRegisterMode) ...[
+                      const SizedBox(height: 12),
+                      Builder(
+                        builder: (context) {
+                          final debt = ref.watch(debtProvider);
+                          final terms = debt.terms;
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (terms == null) ...[
+                                Text(debt.error ?? 'Đang tải điều khoản...'),
+                                TextButton(
+                                  onPressed: debt.loadTerms,
+                                  child: const Text('Tải lại điều khoản'),
+                                ),
+                              ] else ...[
+                                if (debt.contentError != null)
+                                  Text(debt.contentError!),
+                                TextButton(
+                                  onPressed: auth.isLoading
+                                      ? null
+                                      : debt.loadTerms,
+                                  child: const Text('Tải lại điều khoản'),
+                                ),
+                                TermsConsent(
+                                  terms: terms,
+                                  contentText: debt.content?.text,
+                                  verified: debt.contentVerified,
+                                  checked:
+                                      _termsChecked &&
+                                      _checkedTermsVersion == terms.identity,
+                                  onChanged: auth.isLoading
+                                      ? null
+                                      : (value) => setState(() {
+                                          _termsChecked = value;
+                                          _checkedTermsVersion = terms.identity;
+                                        }),
+                                ),
+                              ],
+                            ],
+                          );
+                        },
+                      ),
+                    ],
                     // ── Error banner ─────────────────────────
                     if (auth.error != null) ...[
                       const SizedBox(height: 12),
@@ -414,7 +494,9 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       width: double.infinity,
                       height: 48,
                       child: ElevatedButton(
-                        onPressed: auth.isLoading ? null : _submit,
+                        onPressed: auth.isLoading || !registrationConsentReady
+                            ? null
+                            : _submit,
                         child: auth.isLoading
                             ? const SizedBox(
                                 height: 20,

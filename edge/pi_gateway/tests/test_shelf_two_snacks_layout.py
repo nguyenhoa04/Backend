@@ -22,7 +22,7 @@ def baseline(shop, counts):
     return shop.vision.poll_baseline()
 
 
-@pytest.mark.parametrize("sku,delta", [(NABATI, -45.5), (POCKY, -48)])
+@pytest.mark.parametrize("sku,delta", [(NABATI, -45.5), (POCKY, -54)])
 def test_snacks_baseline_pickup_return_restart_and_final_without_th(tmp_path, sku, delta):
     shop = Shop(tmp_path / "ledger.db", shelves=load_default_shelf_configuration())
     stock = shop.stock["shelf_2"]

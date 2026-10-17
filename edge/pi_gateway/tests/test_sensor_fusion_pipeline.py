@@ -3,6 +3,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+import pytest
+
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from edge_event_processor import EdgeEventProcessor
@@ -134,12 +136,37 @@ def test_pocky_pickup_uses_vision_identity_with_compatible_weight() -> None:
     assert result.sku_id == "pocky_strawberry_38g"
 
 
+@pytest.mark.parametrize("action", [EventAction.PICKUP, EventAction.RETURN])
+@pytest.mark.parametrize("mass,expected_status", [
+    (48, FusionStatus.UNRESOLVED),
+    (49, FusionStatus.CONFIRMED),
+    (54, FusionStatus.CONFIRMED),
+    (59, FusionStatus.CONFIRMED),
+    (60, FusionStatus.UNRESOLVED),
+])
+def test_pocky_calibration_requires_54_plus_or_minus_5_grams(action, mass, expected_status):
+    engine = fusion()
+    product = engine.catalog.get_by_sku("pocky_strawberry_38g")
+    assert product.unit_weight_grams == 54
+    assert product.tolerance_grams == 5
+    delta = -mass if action == EventAction.PICKUP else mass
+    result = engine.fuse(
+        vision(action=action, sku="pocky", shelf="shelf_1"),
+        weight(shelf="shelf_1", delta=delta),
+    )
+    assert result.status == expected_status
+    if expected_status == FusionStatus.UNRESOLVED:
+        assert result.evidence["reason"] == "weight_not_compatible_with_vision_sku"
+    else:
+        assert result.sku_id == "pocky_strawberry_38g"
+
+
 def test_edge_impulse_labels_resolve_to_canonical_skus() -> None:
     cases = (
         ("milo", "milo_180ml", "shelf_2", -190.0),
         ("pepsi", "pepsi_can_330ml", "shelf_2", -345.0),
         ("th_milk", "th_true_milk_110ml", "shelf_1", -113.0),
-        ("pocky", "pocky_strawberry_38g", "shelf_1", -48.0),
+        ("pocky", "pocky_strawberry_38g", "shelf_1", -54.0),
         ("nabati", "nabati_cheese_50g", "shelf_1", -52.0),
     )
 
