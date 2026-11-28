@@ -11,8 +11,8 @@ class AppErrorView extends StatelessWidget {
     super.key,
     required this.message,
     this.onRetry,
-    this.title = 'Something went wrong',
-    this.retryLabel = 'Retry',
+    this.title = 'Đã xảy ra lỗi',
+    this.retryLabel = 'Thử lại',
   });
 
   @override

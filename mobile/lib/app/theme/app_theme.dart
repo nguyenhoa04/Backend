@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -137,9 +138,7 @@ class AppTheme {
         backgroundColor: primary,
         foregroundColor: Colors.white,
         minimumSize: const Size.fromHeight(52),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
         elevation: 0,
         textStyle: const TextStyle(
           fontSize: 15,
@@ -155,13 +154,8 @@ class AppTheme {
         foregroundColor: primary,
         side: const BorderSide(color: primary, width: 1.5),
         minimumSize: const Size.fromHeight(52),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-        ),
-        textStyle: const TextStyle(
-          fontSize: 15,
-          fontWeight: FontWeight.w600,
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
       ),
     ),
 
@@ -169,10 +163,7 @@ class AppTheme {
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
         foregroundColor: primary,
-        textStyle: const TextStyle(
-          fontSize: 14,
-          fontWeight: FontWeight.w600,
-        ),
+        textStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
       ),
     ),
 
@@ -293,26 +284,5 @@ class AppTheme {
     }
   }
 
-  static String sessionStatusLabel(String status) {
-    switch (status) {
-      case 'created':
-        return 'Pending';
-      case 'authorized':
-        return 'Authorized';
-      case 'unlocked':
-        return 'Cabinet Open';
-      case 'shopping':
-        return 'Shopping';
-      case 'pending_checkout':
-        return 'Checking Out…';
-      case 'completed':
-        return 'Completed';
-      case 'cancelled':
-        return 'Cancelled';
-      case 'failed':
-        return 'Failed';
-      default:
-        return status.toUpperCase();
-    }
-  }
+  static String sessionStatusLabel(String status) => AppVi.status(status);
 }

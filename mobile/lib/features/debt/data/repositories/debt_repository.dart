@@ -74,7 +74,10 @@ class DebtRepository {
         message: 'Điều khoản vừa thay đổi. Vui lòng tải lại.',
       );
     }
-    return data['accepted'] as bool;
+    // Explicitly separate simulated acknowledgement from official acceptance.
+    return data['mode'] == 'demo'
+        ? data['demo_acknowledged'] == true
+        : data['accepted'] as bool;
   }
 
   Future<void> acceptTerms(
@@ -88,6 +91,10 @@ class DebtRepository {
         'displayed_content_hash': displayedContentHash,
       },
     );
+  }
+
+  Future<void> acknowledgeDemo(Map<String, dynamic> decisions) async {
+    await _api.post('/academic-demo/acknowledgements', data: decisions);
   }
 
   Future<DebtSummary> summary() async {

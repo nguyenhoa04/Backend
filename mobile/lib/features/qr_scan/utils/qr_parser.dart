@@ -18,7 +18,7 @@ class QrParser {
   static ScannedQrContent parse(String rawValue) {
     final trimmed = rawValue.trim();
     if (trimmed.isEmpty) {
-      return _invalid(rawValue, 'The QR code is empty.');
+      return _invalid(rawValue, 'Mã QR không có nội dung.');
     }
 
     final uriParsed = _tryParseUri(trimmed);
@@ -32,7 +32,7 @@ class QrParser {
 
     return _invalid(
       rawValue,
-      'Unsupported QR format. Please scan a Smart Vending QR code.',
+      'Định dạng mã QR không được hỗ trợ. Vui lòng quét mã của Smart Vending.',
     );
   }
 
@@ -100,7 +100,7 @@ class QrParser {
     if (type == null) {
       return _invalid(
         rawValue,
-        'Unsupported QR type. Expected cabinet access or registration QR.',
+        'Loại mã QR không được hỗ trợ. Vui lòng quét mã mở tủ hoặc đăng ký.',
         sourceUri: sourceUri,
       );
     }
@@ -111,7 +111,11 @@ class QrParser {
       case QrType.register:
         return _parseRegister(rawValue, normalized, sourceUri);
       case QrType.unknown:
-        return _invalid(rawValue, 'Unsupported QR type.', sourceUri: sourceUri);
+        return _invalid(
+          rawValue,
+          'Loại mã QR không được hỗ trợ.',
+          sourceUri: sourceUri,
+        );
     }
   }
 
@@ -146,7 +150,7 @@ class QrParser {
     if (cabinetCode == null) {
       return _invalid(
         rawValue,
-        'Cabinet access QR is missing the cabinet code.',
+        'Mã QR mở tủ thiếu mã định danh tủ.',
         sourceUri: sourceUri,
       );
     }
@@ -191,7 +195,7 @@ class QrParser {
     if (inviteCode == null && registrationToken == null && cabinetRef == null) {
       return _invalid(
         rawValue,
-        'Registration QR is missing invite or cabinet information.',
+        'Mã QR đăng ký thiếu mã mời hoặc thông tin tủ.',
         sourceUri: sourceUri,
       );
     }

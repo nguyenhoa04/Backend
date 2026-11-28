@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -27,7 +28,7 @@ class _AdminCabinetDetailScreenState
   @override
   void initState() {
     super.initState();
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
     Future.microtask(_load);
   }
 
@@ -40,7 +41,7 @@ class _AdminCabinetDetailScreenState
     await provider.loadCabinetInventory(widget.cabinetId);
   }
 
-  String _formatMoney(double amount) => '${_currencyFormat.format(amount)} VND';
+  String _formatMoney(double amount) => '${_currencyFormat.format(amount)} đ';
 
   Color _statusColor(String status) {
     switch (status) {
@@ -64,24 +65,24 @@ class _AdminCabinetDetailScreenState
 
     if (auth.user?.isAdmin != true) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Cabinet Detail')),
+        appBar: AppBar(title: const Text('Chi tiết tủ')),
         body: const AppEmptyView(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin Access Only',
-          message: 'This area is only available for admin accounts.',
+          title: 'Chỉ dành cho quản trị viên',
+          message: 'Khu vực này chỉ dành cho tài khoản quản trị.',
         ),
       );
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Cabinet Detail'),
+        title: const Text('Chi tiết tủ'),
         actions: [
           IconButton(
             onPressed: adminInventory.isInventoryLoading
                 ? null
                 : () => _load(refresh: true),
-            tooltip: 'Refresh inventory',
+            tooltip: 'Tải lại tồn kho',
             icon: adminInventory.isInventoryLoading
                 ? const SizedBox(
                     height: 18,
@@ -96,13 +97,13 @@ class _AdminCabinetDetailScreenState
         child:
             adminInventory.isInventoryLoading &&
                 !adminInventory.hasLoadedInventory
-            ? const AppLoading(message: 'Loading cabinet inventory...')
+            ? const AppLoading(message: 'Đang tải tồn kho của tủ...')
             : adminInventory.error != null && inventory == null
             ? AppErrorView(message: adminInventory.error!, onRetry: _load)
             : inventory == null
             ? const AppEmptyView(
                 icon: Icons.inventory_2_outlined,
-                message: 'No cabinet inventory data available.',
+                message: 'Chưa có dữ liệu tồn kho của tủ.',
               )
             : RefreshIndicator(
                 onRefresh: () => _load(refresh: true),
@@ -117,7 +118,7 @@ class _AdminCabinetDetailScreenState
                       const SizedBox(height: 16),
                       const AppInlineMessage(
                         message:
-                            'This cabinet currently has an active shopping session. Refill is temporarily blocked.',
+                            'Tủ đang có phiên mua sắm. Tạm thời không thể bổ sung hàng.',
                       ),
                     ],
                     if (adminInventory.successMessage != null) ...[
@@ -143,7 +144,7 @@ class _AdminCabinetDetailScreenState
                                     '/admin/cabinets/${widget.cabinetId}/refill',
                                   ),
                             icon: const Icon(Icons.add_box_outlined),
-                            label: const Text('Refill Cabinet'),
+                            label: const Text('Bổ sung hàng vào tủ'),
                           ),
                         ),
                         const SizedBox(width: 12),
@@ -153,7 +154,7 @@ class _AdminCabinetDetailScreenState
                               '/admin/cabinets/${widget.cabinetId}/refill-logs',
                             ),
                             icon: const Icon(Icons.history),
-                            label: const Text('View Logs'),
+                            label: const Text('Xem lịch sử'),
                           ),
                         ),
                       ],
@@ -166,12 +167,12 @@ class _AdminCabinetDetailScreenState
                           '/admin/inventory-movements?cabinetId=${widget.cabinetId}',
                         ),
                         icon: const Icon(Icons.swap_vert_circle_outlined),
-                        label: const Text('View Inventory Movements'),
+                        label: const Text('Xem biến động kho'),
                       ),
                     ),
                     const SizedBox(height: 24),
                     Text(
-                      'Inventory',
+                      'Tồn kho',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -180,9 +181,9 @@ class _AdminCabinetDetailScreenState
                     if (inventory.items.isEmpty)
                       const AppEmptyView(
                         icon: Icons.inbox_outlined,
-                        title: 'No Inventory Items',
+                        title: 'Chưa có sản phẩm trong kho',
                         message:
-                            'This cabinet has no stock items yet. Use refill to add the first items.',
+                            'Tủ chưa có hàng. Hãy bổ sung sản phẩm đầu tiên.',
                       )
                     else
                       ...inventory.items.map(
@@ -238,7 +239,7 @@ class _SummaryCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    inventory.cabinetStatus.toUpperCase(),
+                    AppVi.status(inventory.cabinetStatus),
                     style: theme.textTheme.labelLarge?.copyWith(
                       color: statusColor,
                       fontWeight: FontWeight.w700,
@@ -260,12 +261,14 @@ class _SummaryCard extends StatelessWidget {
               runSpacing: 12,
               children: [
                 _MetaChip(
-                  label: 'Inventory Items',
+                  label: 'Sản phẩm trong kho',
                   value: '${inventory.items.length}',
                 ),
                 _MetaChip(
-                  label: 'Session State',
-                  value: inventory.hasActiveSession ? 'Blocked' : 'Ready',
+                  label: 'Trạng thái phiên',
+                  value: inventory.hasActiveSession
+                      ? 'Đang sử dụng'
+                      : 'Sẵn sàng',
                 ),
               ],
             ),
@@ -348,15 +351,12 @@ class _InventoryCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _InventoryMetric(
-                    label: 'Quantity',
+                    label: 'Số lượng',
                     value: '${item.quantity}',
                   ),
                 ),
                 Expanded(
-                  child: _InventoryMetric(
-                    label: 'Unit Price',
-                    value: priceLabel,
-                  ),
+                  child: _InventoryMetric(label: 'Đơn giá', value: priceLabel),
                 ),
               ],
             ),

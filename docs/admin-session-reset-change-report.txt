@@ -1,0 +1,115 @@
+BÁO CÁO TRIỂN KHAI ADMIN CANCEL & RESET SESSION — 29/10/2026
+
+Repository: /Users/thanhhoa/Documents/Backend
+Branch: feat/wallet-balance-guard-realtime
+Backup source trước tác vụ: /private/tmp/admin-session-reset-before-r7eduezq
+Danh sách bên dưới so với snapshot đầu tác vụ, không bao gồm các thay đổi
+chưa commit đã có từ trước. Không commit/push, không thay profile runtime,
+không migrate DB hiện hành, không chạy reset/thanh toán thật hoặc phần cứng.
+
+Tóm tắt
+-------
+- API admin dùng session/cabinet locks và tombstone bền vững.
+- RESET_PENDING chặn QR và checkout; chỉ CANCELLED sau ACK của đúng Pi.
+- Physical status phải mới, cửa đóng/khóa an toàn; đọc lại sau cleanup.
+- Phiên có chứng từ bị từ chối; không thay đổi phép tính ví/nợ/kho.
+- Pi dọn đúng session trong DB queue/ledger thực tế, giữ forensic archive;
+  retry sau crash giữa hai DB không báo hoàn tất giả.
+- Bộ nhớ TempCart/fusion/vision/checkout/baseline nhiều kệ được khởi tạo lại.
+- UI admin tiếng Việt, xác nhận bằng lý do và mã phiên; pending có polling.
+- Hard delete mặc định tắt, chỉ demo cô lập có marker hợp lệ + hai xác nhận;
+  vẫn lưu audit/tombstone và chặn sự kiện cũ.
+
+Validation
+----------
+Toàn bộ Backend + Gateway được chạy với DATABASE_URL=sqlite://,
+AUTO_CREATE_TABLES=false, REDIS_ENABLED=false, ACADEMIC_DEMO_MODE=false,
+DEBT_SETTLEMENT_ENABLED=false, DEBT_PROCESSING_JOB_ENABLED=false.
+Các test riêng sử dụng fixture/database tạm cô lập; không gọi runtime18000.
+Kết quả cuối: 1407 passed, 92 skipped, 24 warnings; exit 0.
+Log: /private/tmp/admin-reset-final-all.log
+Bộ reset chuyên biệt cuối: 43 passed; exit 0.
+Log: /private/tmp/admin-reset-feature-verified.log
+
+flutter analyze: No issues found.
+flutter test: 177 passed, 3 skipped.
+flutter test test/admin_session_reset_test.dart: 9 passed.
+Backend reset + toàn bộ Gateway sau rà soát: 525 passed, 25 skipped.
+git diff --check: đạt.
+
+Các ca mới: quyền admin, trạng thái phiên kẹt, cửa/khóa/relay/freshness,
+Pi offline, request/ACK trùng hoặc mất, telemetry sai thứ tự,
+stale events và idempotency replay,
+chứng từ tài chính, reset đua với checkout, migration SQLite,
+hard delete trên demo marker thật, hai DB riêng, crash giữa commit,
+HTTP concurrency và UART không bị nghẽn, hai kệ/baseline mới,
+UI confirmation/disabled button/retry/320px và text scale1.5.
+
+Giới hạn
+--------
+PostgreSQL integration chưa chạy vì không cấu hình DB thử nghiệm riêng.
+Các test live/opt-in bị skip, không phải đã kiểm chứng trên thiết bị.
+Các lỗi tương thích phát hiện trong lượt đầu đã được sửa; lượt cuối không còn failure.
+Có DeprecationWarning sqlite datetime trong test migration cũ.
+Không thể thu hồi lệnh UART UNLOCK đã phát trước reset; phải chờ trạng thái
+vật lý an toàn. Không tự bồi hoàn/xử lý phiên có chứng từ tài chính.
+
+Migration mới: backend/migrations/versions/20261029_0022_session_resets.py.
+Chỉ diễn tập trên DB test; phải backup + migrate DB local được duyệt trước
+khi chạy code này. Không downgrade xóa bảng nếu đã có tombstone.
+
+API contract, lệnh startup/migration/backup và kịch bản E2E:
+docs/admin-session-reset-local-testing.txt
+
+FILES MODIFIED IN THIS TASK
+---------------------------
+backend/app/api/v1/api.py
+backend/app/api/v1/endpoints/device_events.py
+backend/app/api/v1/endpoints/device_telemetry.py
+backend/app/api/v1/endpoints/sessions.py
+backend/app/core/config.py
+backend/app/db/base.py
+backend/app/models/shopping_session.py
+backend/app/repositories/session_repository.py
+backend/app/services/device_event_service.py
+backend/app/services/device_telemetry_service.py
+backend/app/services/order_service.py
+backend/app/services/session_finalization_service.py
+backend/app/services/session_lifecycle_service.py
+backend/app/services/shopping_session_service.py
+backend/app/services/state_machine.py
+backend/tests/test_debt_foundation.py
+backend/tests/test_historical_migration_repairs.py
+edge/pi_gateway/backend_client.py
+edge/pi_gateway/durable_queue.py
+edge/pi_gateway/edge_event_processor.py
+edge/pi_gateway/event_ledger.py
+edge/pi_gateway/session_controller.py
+mobile/lib/app/providers.dart
+mobile/lib/app/router/app_router.dart
+mobile/lib/core/localization/app_vi.dart
+mobile/lib/features/admin_dashboard/presentation/widgets/admin_action_grid.dart
+mobile/lib/features/sessions/presentation/widgets/session_checkout_status.dart
+
+FILES ADDED IN THIS TASK
+------------------------
+backend/app/api/v1/endpoints/admin_sessions.py
+backend/app/models/session_reset.py
+backend/app/schemas/session_reset.py
+backend/app/services/session_reset_guard.py
+backend/app/services/session_reset_service.py
+backend/migrations/versions/20261029_0022_session_resets.py
+backend/tests/test_admin_reset_checkout_race.py
+backend/tests/test_admin_reset_demo_delete.py
+backend/tests/test_admin_reset_gateway_integration.py
+backend/tests/test_admin_session_reset.py
+edge/pi_gateway/admin_session_reset.py
+edge/pi_gateway/session_delivery_gate.py
+edge/pi_gateway/session_reset_store.py
+edge/pi_gateway/tests/test_admin_session_reset.py
+mobile/lib/features/admin_sessions/data/admin_session_repository.dart
+mobile/lib/features/admin_sessions/presentation/admin_session_provider.dart
+mobile/lib/features/admin_sessions/presentation/admin_sessions_screen.dart
+mobile/test/admin_session_reset_test.dart
+docs/admin-session-reset-local-testing.txt
+docs/admin-session-reset-change-report.txt

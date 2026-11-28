@@ -1,0 +1,57 @@
+{
+  "note": "Synthetic invalid request to running isolated Backend, NOT the historical user request",
+  "response": {
+    "success": false,
+    "detail": "Request validation failed.",
+    "error": {
+      "code": "validation_error",
+      "message": "Request validation failed.",
+      "details": [
+        {
+          "type": "value_error",
+          "loc": [
+            "body",
+            "email"
+          ],
+          "msg": "value is not a valid email address: An email address must have an @-sign.",
+          "ctx": {
+            "reason": "An email address must have an @-sign."
+          }
+        },
+        {
+          "type": "string_too_short",
+          "loc": [
+            "body",
+            "full_name"
+          ],
+          "msg": "String should have at least 2 characters",
+          "ctx": {
+            "min_length": 2
+          }
+        },
+        {
+          "type": "string_too_long",
+          "loc": [
+            "body",
+            "phone_number"
+          ],
+          "msg": "String should have at most 20 characters",
+          "ctx": {
+            "max_length": 20
+          }
+        },
+        {
+          "type": "string_too_short",
+          "loc": [
+            "body",
+            "password"
+          ],
+          "msg": "String should have at least 8 characters",
+          "ctx": {
+            "min_length": 8
+          }
+        }
+      ]
+    }
+  }
+}

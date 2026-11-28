@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,7 +30,7 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
   @override
   void initState() {
     super.initState();
-    _dateFormat = DateFormat('dd/MM/yyyy');
+    _dateFormat = AppVi.dateFormat('dd/MM/yyyy');
     Future.microtask(() => ref.read(adminUserProvider).initialize());
   }
 
@@ -55,7 +56,9 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
     if (!mounted) return;
     if (updated != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('${updated.fullName} is now $status.')),
+        SnackBar(
+          content: Text('Đã cập nhật trạng thái của ${updated.fullName}.'),
+        ),
       );
     } else {
       final error = ref.read(adminUserProvider).error;
@@ -74,21 +77,21 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
 
     if (auth.user?.isAdmin != true) {
       return Scaffold(
-        appBar: AppBar(title: const Text('User Management')),
+        appBar: AppBar(title: const Text('Quản lý người dùng')),
         body: const AppEmptyView(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin Access Only',
-          message: 'This area is only available for admin accounts.',
+          title: 'Chỉ dành cho quản trị viên',
+          message: 'Khu vực này chỉ dành cho tài khoản quản trị.',
         ),
       );
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('User Management'),
+        title: const Text('Quản lý người dùng'),
         actions: [
           IconButton(
-            tooltip: 'Refresh users',
+            tooltip: 'Tải lại người dùng',
             onPressed: provider.isLoading ? null : provider.loadUsers,
             icon: const Icon(Icons.refresh),
           ),
@@ -97,7 +100,7 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/admin/users/new'),
         icon: const Icon(Icons.person_add_alt_1),
-        label: const Text('Add User'),
+        label: const Text('Thêm người dùng'),
       ),
       body: SafeArea(
         child: Column(
@@ -106,12 +109,12 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
               child: SearchBar(
                 controller: _searchController,
-                hintText: 'Search name, email or phone',
+                hintText: 'Tìm tên, email hoặc số điện thoại',
                 leading: const Icon(Icons.search),
                 trailing: [
                   if (_searchController.text.isNotEmpty)
                     IconButton(
-                      tooltip: 'Clear search',
+                      tooltip: 'Xóa tìm kiếm',
                       onPressed: () {
                         _searchController.clear();
                         setState(() {});
@@ -134,22 +137,22 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
                       child: Row(
                         children: [
                           _RoleChip(
-                            label: 'All',
+                            label: 'Tất cả',
                             selected: provider.roleFilter == null,
                             onSelected: () => provider.applyRole(null),
                           ),
                           _RoleChip(
-                            label: 'Customers',
+                            label: 'Khách hàng',
                             selected: provider.roleFilter == 'user',
                             onSelected: () => provider.applyRole('user'),
                           ),
                           _RoleChip(
-                            label: 'Operators',
+                            label: 'Nhân viên vận hành',
                             selected: provider.roleFilter == 'operator',
                             onSelected: () => provider.applyRole('operator'),
                           ),
                           _RoleChip(
-                            label: 'Admins',
+                            label: 'Quản trị viên',
                             selected: provider.roleFilter == 'admin',
                             onSelected: () => provider.applyRole('admin'),
                           ),
@@ -158,7 +161,7 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
                     ),
                   ),
                   PopupMenuButton<String>(
-                    tooltip: 'Filter account status',
+                    tooltip: 'Lọc trạng thái tài khoản',
                     initialValue: provider.statusFilter ?? _allStatuses,
                     onSelected: (value) => provider.applyStatus(
                       value == _allStatuses ? null : value,
@@ -166,11 +169,14 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
                     itemBuilder: (_) => const [
                       PopupMenuItem(
                         value: _allStatuses,
-                        child: Text('All statuses'),
+                        child: Text('Tất cả trạng thái'),
                       ),
-                      PopupMenuItem(value: 'active', child: Text('Active')),
-                      PopupMenuItem(value: 'inactive', child: Text('Inactive')),
-                      PopupMenuItem(value: 'blocked', child: Text('Blocked')),
+                      PopupMenuItem(value: 'active', child: Text('Hoạt động')),
+                      PopupMenuItem(
+                        value: 'inactive',
+                        child: Text('Ngừng hoạt động'),
+                      ),
+                      PopupMenuItem(value: 'blocked', child: Text('Bị khóa')),
                     ],
                     child: Badge(
                       isLabelVisible: provider.statusFilter != null,
@@ -188,7 +194,7 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '${provider.total} account${provider.total == 1 ? '' : 's'}',
+                  '${AppVi.number(provider.total)} tài khoản',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -210,7 +216,7 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
 
   Widget _buildBody(AdminUserProvider provider, String currentUserId) {
     if (provider.isLoading && !provider.hasLoaded) {
-      return const AppLoading(message: 'Loading user accounts...');
+      return const AppLoading(message: 'Đang tải tài khoản người dùng...');
     }
     if (provider.error != null && provider.users.isEmpty) {
       return AppErrorView(
@@ -221,8 +227,8 @@ class _AdminUserListScreenState extends ConsumerState<AdminUserListScreen> {
     if (provider.users.isEmpty) {
       return const AppEmptyView(
         icon: Icons.people_outline,
-        title: 'No Accounts Found',
-        message: 'No users match the current search and filters.',
+        title: 'Không tìm thấy tài khoản',
+        message: 'Không có người dùng phù hợp tìm kiếm và bộ lọc.',
       );
     }
 
@@ -298,9 +304,9 @@ class _UserCard extends StatelessWidget {
   }
 
   String get _roleLabel => switch (user.role) {
-    'admin' => 'Admin',
-    'operator' => 'Operator',
-    _ => 'Customer',
+    'admin' => 'Quản trị viên',
+    'operator' => 'Nhân viên vận hành',
+    _ => 'Khách hàng',
   };
 
   Color _statusColor() => switch (user.status) {
@@ -350,7 +356,7 @@ class _UserCard extends StatelessWidget {
                         ),
                         if (isCurrentUser)
                           Text(
-                            'YOU',
+                            'BẠN',
                             style: theme.textTheme.labelSmall?.copyWith(
                               color: theme.colorScheme.primary,
                               fontWeight: FontWeight.w800,
@@ -382,11 +388,11 @@ class _UserCard extends StatelessWidget {
                           color: theme.colorScheme.primary,
                         ),
                         _LabelBadge(
-                          label: user.status.toUpperCase(),
+                          label: AppVi.status(user.status),
                           color: statusColor,
                         ),
                         Text(
-                          'Joined $joinedLabel',
+                          'Tham gia ngày $joinedLabel',
                           style: theme.textTheme.bodySmall?.copyWith(
                             color: theme.colorScheme.onSurfaceVariant,
                           ),
@@ -398,14 +404,14 @@ class _UserCard extends StatelessWidget {
               ),
               PopupMenuButton<_UserAction>(
                 enabled: !isSubmitting,
-                tooltip: 'Account actions',
+                tooltip: 'Thao tác tài khoản',
                 onSelected: onAction,
                 itemBuilder: (_) => [
                   const PopupMenuItem(
                     value: _UserAction.edit,
                     child: ListTile(
                       leading: Icon(Icons.edit_outlined),
-                      title: Text('Edit account'),
+                      title: Text('Sửa tài khoản'),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
@@ -414,7 +420,7 @@ class _UserCard extends StatelessWidget {
                     enabled: user.status != 'active',
                     child: const ListTile(
                       leading: Icon(Icons.check_circle_outline),
-                      title: Text('Activate'),
+                      title: Text('Kích hoạt'),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
@@ -423,7 +429,7 @@ class _UserCard extends StatelessWidget {
                     enabled: !isCurrentUser && user.status != 'inactive',
                     child: const ListTile(
                       leading: Icon(Icons.pause_circle_outline),
-                      title: Text('Set inactive'),
+                      title: Text('Ngừng hoạt động'),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),
@@ -432,7 +438,7 @@ class _UserCard extends StatelessWidget {
                     enabled: !isCurrentUser && user.status != 'blocked',
                     child: const ListTile(
                       leading: Icon(Icons.block, color: Colors.red),
-                      title: Text('Block account'),
+                      title: Text('Khóa tài khoản'),
                       contentPadding: EdgeInsets.zero,
                     ),
                   ),

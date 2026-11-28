@@ -25,6 +25,7 @@ import 'package:smart_vending_app/features/sessions/data/models/session_model.da
 import 'package:smart_vending_app/features/sessions/presentation/providers/session_provider.dart';
 import 'package:smart_vending_app/features/sessions/presentation/widgets/session_checkout_status.dart';
 import 'helpers/debt_fakes.dart';
+import 'helpers/registration_fakes.dart';
 import 'payment_retry_test.dart' show RetryRepository;
 import 'session_cart_live_test.dart'
     show FakeRealtimeService, FakeSessionRepository;
@@ -66,6 +67,8 @@ class ConsentAuth extends AuthProvider {
       );
   String? registeredVersion;
   String? registeredHash;
+  Map<String, dynamic>? registeredAccountConsents;
+  Map<String, dynamic>? registeredDemoAcknowledgements;
   int registerCalls = 0;
   int logins = 0;
   @override
@@ -74,12 +77,16 @@ class ConsentAuth extends AuthProvider {
     required String fullName,
     required String password,
     String? phoneNumber,
+    Map<String, dynamic>? accountConsents,
+    Map<String, dynamic>? demoAcknowledgements,
     String? termsVersion,
     String? displayedContentHash,
   }) async {
     registerCalls++;
     registeredVersion = termsVersion;
     registeredHash = displayedContentHash;
+    registeredAccountConsents = accountConsents;
+    registeredDemoAcknowledgements = demoAcknowledgements;
     return false; // Keep the screen mounted to inspect the submission.
   }
 
@@ -245,6 +252,9 @@ void main() {
           overrides: [
             debtProvider.overrideWith((ref) => debt),
             authProvider.overrideWith((ref) => auth),
+            registrationTermsProvider.overrideWith(
+              (ref) => registrationController(),
+            ),
           ],
           child: const MaterialApp(
             home: LoginScreen(initialRegisterMode: true),
@@ -256,16 +266,23 @@ void main() {
       await tester.enterText(fields.at(0), 'Test User');
       await tester.enterText(fields.at(1), 'test@example.com');
       await tester.enterText(fields.at(3), 'test-password');
-      final create = find.widgetWithText(ElevatedButton, 'Create Account');
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      final create = find.widgetWithText(ElevatedButton, 'Tạo tài khoản');
       await tester.ensureVisible(create);
       expect(tester.widget<ElevatedButton>(create).onPressed, isNull);
       expect(auth.registeredVersion, isNull);
-      final checkbox = find.byType(CheckboxListTile);
+      final checkbox = find.byKey(
+        const ValueKey('registration-purchase-checkbox'),
+      );
       await tester.ensureVisible(checkbox);
+      await tester.pumpAndSettle();
       await tester.tap(checkbox);
       await tester.pump();
       expect(tester.widget<ElevatedButton>(create).onPressed, isNotNull);
       await tester.ensureVisible(create);
+      await tester.pumpAndSettle();
       await tester.tap(create);
       await tester.pumpAndSettle();
       expect(auth.registeredVersion, 'terms-v1');
@@ -273,7 +290,7 @@ void main() {
       repo.version = 'terms-v2';
       await debt.loadTerms();
       await tester.pump();
-      expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
+      expect(tester.widget<Checkbox>(checkbox).value, isFalse);
     },
   );
 
@@ -287,6 +304,9 @@ void main() {
         overrides: [
           debtProvider.overrideWith((ref) => DebtProvider(repository: repo)),
           authProvider.overrideWith((ref) => auth),
+          registrationTermsProvider.overrideWith(
+            (ref) => registrationController(),
+          ),
         ],
         child: const MaterialApp(home: LoginScreen()),
       ),
@@ -296,7 +316,7 @@ void main() {
       'test@example.com',
     );
     await tester.enterText(find.byType(TextFormField).at(1), 'test-password');
-    final signIn = find.widgetWithText(ElevatedButton, 'Sign In');
+    final signIn = find.widgetWithText(ElevatedButton, 'Đăng nhập');
     await tester.ensureVisible(signIn);
     await tester.tap(signIn);
     await tester.pumpAndSettle();
@@ -365,8 +385,8 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text('Tạm thời chưa thể mua hàng'), findsOneWidget);
-        expect(find.text('Cần nạp thêm: 30.000 VND'), findsOneWidget);
-        await tester.scrollUntilVisible(find.text('5.000 VND'), 250);
+        expect(find.text('Cần nạp thêm: 30.000 đ'), findsOneWidget);
+        await tester.scrollUntilVisible(find.text('5.000 đ'), 250);
         expect(find.textContaining('Mã nạp: topup-1'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
@@ -402,8 +422,8 @@ void main() {
         await mount(tester, const DebtSummaryCard(), state);
         expect(state.purchaseBlocked, isTrue);
         expect(find.text('Tạm thời chưa thể mua hàng'), findsOneWidget);
-        expect(find.text('Số dư tối thiểu: 12.000 VND'), findsOneWidget);
-        expect(find.text('Cần nạp thêm: 22.000 VND'), findsOneWidget);
+        expect(find.text('Số dư tối thiểu: 12.000 đ'), findsOneWidget);
+        expect(find.text('Cần nạp thêm: 22.000 đ'), findsOneWidget);
         expect(find.text('Nạp tiền / Trả nợ'), findsOneWidget);
         expect(find.text('Chấp nhận điều khoản'), findsNothing);
         expect(tester.takeException(), isNull);
@@ -452,8 +472,8 @@ void main() {
         state,
         overrides: [sessionProvider.overrideWith((ref) => sessions)],
       );
-      expect(find.text('Số dư tối thiểu: 12.000 VND'), findsOneWidget);
-      expect(find.text('Cần nạp thêm: 1 VND'), findsOneWidget);
+      expect(find.text('Số dư tối thiểu: 12.000 đ'), findsOneWidget);
+      expect(find.text('Cần nạp thêm: 1 đ'), findsOneWidget);
       expect(sessions.currentSession, isNull);
       expect(tester.takeException(), isNull);
     },
@@ -547,8 +567,8 @@ void main() {
           state,
           overrides: [sessionProvider.overrideWith((ref) => sessions)],
         );
-        expect(find.text('Cần nạp thêm: 30.000 VND'), findsOneWidget);
-        expect(find.text('Số dư tối thiểu: 20.000 VND'), findsOneWidget);
+        expect(find.text('Cần nạp thêm: 30.000 đ'), findsOneWidget);
+        expect(find.text('Số dư tối thiểu: 20.000 đ'), findsOneWidget);
         expect(find.text('Nạp tiền / Trả nợ'), findsOneWidget);
         expect(sessions.currentSession, isNull);
         if (code == 'TERMS_ACCEPTANCE_REQUIRED') {
@@ -577,15 +597,17 @@ void main() {
             ),
           ),
         );
-        expect(find.text('Payment successful'), findsNothing);
-        expect(find.text('Tổng đơn hàng: 60.000 VND'), findsOneWidget);
+        expect(find.text('Thanh toán thành công'), findsNothing);
+        expect(find.text('Tổng đơn hàng: 60.000 đ'), findsOneWidget);
         expect(
-          find.text('Đã trừ ví lúc mua: ${formatVnd(charged)}'),
+          find.text('Đã thanh toán: ${charged == 0 ? '0' : '50.000'} đ'),
           findsOneWidget,
         );
         expect(find.text('Nạp tiền để trả nợ'), findsOneWidget);
         expect(
-          find.textContaining(charged == 0 ? 'UNPAID' : 'PARTIALLY_PAID'),
+          find.textContaining(
+            charged == 0 ? 'CHƯA THANH TOÁN' : 'THANH TOÁN MỘT PHẦN',
+          ),
           findsOneWidget,
         );
       }
@@ -598,8 +620,8 @@ void main() {
           ),
         ),
       );
-      expect(find.text('Purchase requires verification'), findsOneWidget);
-      expect(find.text('Payment successful'), findsNothing);
+      expect(find.text('Giao dịch cần được xác minh'), findsOneWidget);
+      expect(find.text('Thanh toán thành công'), findsNothing);
       final bareAck = SessionLifecycleModel.fromJson({
         'session_id': 'session-live',
         'status': 'completed',

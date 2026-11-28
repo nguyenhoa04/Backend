@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:smart_vending_app/features/debt/presentation/widgets/unlock_error_card.dart';
 import 'package:smart_vending_app/features/debt/presentation/widgets/debt_summary_card.dart';
 import 'package:smart_vending_app/features/sessions/presentation/widgets/settlement_receipt.dart';
@@ -186,27 +187,27 @@ class _BottomNav extends StatelessWidget {
           const NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home_rounded),
-            label: 'Home',
+            label: 'Trang chủ',
           ),
           const NavigationDestination(
             icon: Icon(Icons.shopping_bag_outlined),
             selectedIcon: Icon(Icons.shopping_bag_rounded),
-            label: 'Sessions',
+            label: 'Phiên mua sắm',
           ),
           const NavigationDestination(
             icon: Icon(Icons.account_balance_wallet_outlined),
             selectedIcon: Icon(Icons.account_balance_wallet_rounded),
-            label: 'Wallet',
+            label: 'Ví',
           ),
           const NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long_rounded),
-            label: 'Orders',
+            label: 'Đơn hàng',
           ),
           NavigationDestination(
             icon: const Icon(Icons.person_outline),
             selectedIcon: const Icon(Icons.person_rounded),
-            label: isAdmin ? 'Admin' : 'Profile',
+            label: 'Tài khoản',
           ),
         ],
       ),
@@ -228,7 +229,7 @@ class _IdleBody extends ConsumerWidget {
     final sessions = ref.watch(sessionProvider);
     final recentSessions = sessions.sessions.take(3).toList();
 
-    final firstName = user?.fullName.split(' ').first ?? 'there';
+    final firstName = user?.fullName.split(' ').first ?? 'bạn';
 
     return RefreshIndicator(
       color: AppTheme.primary,
@@ -336,13 +337,15 @@ class _IdleBody extends ConsumerWidget {
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      'Recent Activity',
-                      style: Theme.of(context).textTheme.titleLarge,
+                    Expanded(
+                      child: Text(
+                        'Hoạt động gần đây',
+                        style: Theme.of(context).textTheme.titleLarge,
+                      ),
                     ),
                     TextButton(
                       onPressed: () => context.push('/sessions'),
-                      child: const Text('See all'),
+                      child: const Text('Xem tất cả'),
                     ),
                   ],
                 ),
@@ -374,9 +377,9 @@ class _IdleBody extends ConsumerWidget {
 
   String _greeting() {
     final hour = DateTime.now().hour;
-    if (hour < 12) return 'Good morning,';
-    if (hour < 17) return 'Good afternoon,';
-    return 'Good evening,';
+    if (hour < 12) return 'Chào buổi sáng,';
+    if (hour < 17) return 'Chào buổi chiều,';
+    return 'Chào buổi tối,';
   }
 }
 
@@ -388,7 +391,7 @@ class _WalletCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = NumberFormat('#,###', 'vi_VN');
+    final fmt = NumberFormat('#,##0', 'vi_VN');
     final hasBalance = balance != null;
 
     return Container(
@@ -415,7 +418,7 @@ class _WalletCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 const Text(
-                  'Wallet Balance',
+                  'Số dư ví',
                   style: TextStyle(
                     color: Colors.white70,
                     fontSize: 13,
@@ -425,7 +428,7 @@ class _WalletCard extends StatelessWidget {
                 const SizedBox(height: 8),
                 hasBalance
                     ? Text(
-                        '${fmt.format(balance)} ₫',
+                        '${fmt.format(balance)} đ',
                         style: const TextStyle(
                           color: Colors.white,
                           fontSize: 28,
@@ -462,7 +465,7 @@ class _WalletCard extends StatelessWidget {
                 color: Colors.white,
                 size: 22,
               ),
-              tooltip: 'Top up wallet',
+              tooltip: 'Nạp tiền vào ví',
               onPressed: () => context.push('/topup'),
             ),
           ),
@@ -478,6 +481,7 @@ class _ScanCtaCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onTap: () => context.push('/qr-scan'),
       child: Container(
         decoration: BoxDecoration(
@@ -507,14 +511,14 @@ class _ScanCtaCard extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Open a Cabinet',
+                    'Quét mã QR để mở tủ',
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
                   ),
                   const SizedBox(height: 3),
                   Text(
-                    'Scan QR code to start shopping',
+                    'Chạm để quét mã và bắt đầu mua sắm',
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       color: AppTheme.textSecondary,
                     ),
@@ -542,21 +546,21 @@ class _QuickActions extends StatelessWidget {
     final actions = [
       _QuickAction(
         icon: Icons.receipt_long_outlined,
-        label: 'Orders',
+        label: 'Đơn hàng',
         route: '/orders',
         color: const Color(0xFF3B82F6),
         bg: const Color(0xFFEFF6FF),
       ),
       _QuickAction(
         icon: Icons.account_balance_wallet_outlined,
-        label: 'Top Up',
+        label: 'Nạp tiền',
         route: '/topup',
         color: const Color(0xFFFF7043),
         bg: const Color(0xFFFFF3F0),
       ),
       _QuickAction(
         icon: Icons.history_outlined,
-        label: 'History',
+        label: 'Lịch sử',
         route: '/sessions',
         color: const Color(0xFF10B981),
         bg: const Color(0xFFECFDF5),
@@ -565,7 +569,9 @@ class _QuickActions extends StatelessWidget {
 
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: actions.map((a) => _QuickActionButton(action: a)).toList(),
+      children: actions
+          .map((a) => Expanded(child: _QuickActionButton(action: a)))
+          .toList(),
     );
   }
 }
@@ -607,6 +613,7 @@ class _QuickActionButton extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             action.label,
+            textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.w500,
               color: AppTheme.textSecondary,
@@ -626,8 +633,8 @@ class _RecentSessionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = NumberFormat('#,###', 'vi_VN');
-    final timeFmt = DateFormat('dd MMM · HH:mm');
+    final fmt = NumberFormat('#,##0', 'vi_VN');
+    final timeFmt = AppVi.dateFormat('dd MMM · HH:mm');
     final color = AppTheme.sessionStatusColor(session.status);
     final icon = AppTheme.sessionStatusIcon(session.status);
     final label = AppTheme.sessionStatusLabel(session.status);
@@ -661,8 +668,8 @@ class _RecentSessionTile extends StatelessWidget {
                   children: [
                     Text(
                       session.cabinetCode != null
-                          ? 'Cabinet ${session.cabinetCode}'
-                          : 'Cabinet session',
+                          ? 'Tủ ${session.cabinetCode}'
+                          : 'Phiên mua sắm tại tủ',
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontWeight: FontWeight.w600,
                       ),
@@ -679,7 +686,7 @@ class _RecentSessionTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Text(
-                    '${fmt.format(session.totalAmount)} ₫',
+                    '${fmt.format(session.totalAmount)} đ',
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -723,12 +730,12 @@ class _EmptyActivityCard extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            'No activity yet',
+            'Chưa có hoạt động',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 6),
           Text(
-            'Scan a cabinet QR to start your first grab-and-go experience.',
+            'Quét mã QR trên tủ để bắt đầu lần mua sắm đầu tiên',
             textAlign: TextAlign.center,
             style: Theme.of(
               context,
@@ -796,7 +803,7 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
     final liveTempCart = sessions.liveTempCart?.sessionId == widget.session.id
         ? sessions.liveTempCart
         : null;
-    final fmt = NumberFormat('#,###', 'vi_VN');
+    final fmt = NumberFormat('#,##0', 'vi_VN');
     final color = AppTheme.sessionStatusColor(widget.session.status);
     final liveCartItems = _orderItemsFromLiveTempCart(liveTempCart);
     final cartItems = liveCartItems ?? order?.items ?? <OrderItemModel>[];
@@ -895,7 +902,7 @@ class _ActiveBodyState extends ConsumerState<_ActiveBody> {
             child: OutlinedButton.icon(
               onPressed: () => context.push('/sessions'),
               icon: const Icon(Icons.open_in_new_rounded, size: 18),
-              label: const Text('View Full Session Detail'),
+              label: const Text('Xem chi tiết phiên mua sắm'),
             ),
           ),
         ),
@@ -941,33 +948,33 @@ class _SessionHeroBanner extends StatelessWidget {
   String _bannerMessage() {
     switch (session.status) {
       case 'authorized':
-        return 'Cabinet is unlocking…';
+        return 'Đang mở khóa tủ…';
       case 'unlocked':
-        return 'Cabinet ready — open the door!';
+        return 'Tủ đã sẵn sàng — hãy mở cửa!';
       case 'shopping':
-        return 'Take or return products freely';
+        return 'Bạn có thể lấy hoặc trả sản phẩm';
       case 'completed':
-        return 'Payment confirmation pending';
+        return 'Đang chờ xác nhận thanh toán';
       case 'pending_checkout':
-        return 'Processing checkout...';
+        return 'Đang xử lý đơn hàng...';
       default:
-        return 'Session in progress';
+        return 'Phiên mua sắm đang diễn ra';
     }
   }
 
   String _bannerSubtitle() {
     switch (session.status) {
       case 'authorized':
-        return 'Your QR was accepted. The lock will release shortly.';
+        return 'Mã QR đã được chấp nhận. Khóa sẽ mở trong giây lát.';
       case 'unlocked':
-        return 'The cabinet is now unlocked. Open the door to select items.';
+        return 'Tủ đã được mở khóa. Hãy mở cửa để chọn sản phẩm.';
       case 'shopping':
-        return 'Products are being tracked automatically. Close the door when done.';
+        return 'Sản phẩm đang được ghi nhận tự động. Hãy đóng cửa khi mua sắm xong.';
       case 'completed':
       case 'pending_checkout':
-        return 'Waiting for checkout confirmation. Updates will appear automatically.';
+        return 'Đang chờ xác nhận đơn hàng. Thông tin sẽ tự động cập nhật.';
       default:
-        return 'Backend is processing your session.';
+        return 'Máy chủ đang xử lý phiên mua sắm.';
     }
   }
 
@@ -996,7 +1003,7 @@ class _SessionHeroBanner extends StatelessWidget {
               children: [
                 Text(
                   session.status == 'completed'
-                      ? 'Confirming Payment'
+                      ? 'Đang xác nhận thanh toán'
                       : AppTheme.sessionStatusLabel(session.status),
                   style: TextStyle(
                     color: statusColor,
@@ -1112,7 +1119,7 @@ class _SessionInfoCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final timeFmt = DateFormat('HH:mm');
+    final timeFmt = AppVi.dateFormat('HH:mm');
 
     return Container(
       decoration: BoxDecoration(
@@ -1126,13 +1133,13 @@ class _SessionInfoCard extends StatelessWidget {
           Row(
             children: [
               _InfoChip(
-                label: 'Cabinet',
+                label: 'Tủ bán hàng',
                 value: session.cabinetCode ?? '—',
                 icon: Icons.inventory_2_outlined,
               ),
               const SizedBox(width: 12),
               _InfoChip(
-                label: 'Opened',
+                label: 'Thời điểm mở',
                 value: session.openedAt != null
                     ? timeFmt.format(session.openedAt!.toLocal())
                     : '—',
@@ -1152,7 +1159,7 @@ class _SessionInfoCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: Text(
-                    'Running Total',
+                    'Tổng tiền hiện tại',
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: AppTheme.textSecondary,
                     ),
@@ -1160,7 +1167,7 @@ class _SessionInfoCard extends StatelessWidget {
                 ),
                 Flexible(
                   child: Text(
-                    '${fmtMoney.format(displayTotal ?? session.totalAmount)} ₫',
+                    '${fmtMoney.format(displayTotal ?? session.totalAmount)} đ',
                     textAlign: TextAlign.end,
                     style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                       color: AppTheme.primary,
@@ -1237,27 +1244,27 @@ class _LiveStatusCard extends StatelessWidget {
   String _tip() {
     switch (lifecycle?.status) {
       case 'review_required':
-        return 'Your purchase requires verification. Check the session details for updates.';
+        return 'Giao dịch cần được xác minh. Vui lòng xem chi tiết phiên để theo dõi.';
       case 'payment_failed':
-        return 'Payment failed. Top up if needed, then review your order to retry.';
+        return 'Thanh toán thất bại. Hãy nạp tiền nếu cần rồi kiểm tra đơn hàng để thử lại.';
       case 'completed':
-        return 'Waiting for payment confirmation.';
+        return 'Đang chờ xác nhận thanh toán.';
       case 'finalizing':
       case 'processing':
       case 'awaiting_events':
       case 'payment_processing':
       case 'pending_checkout':
-        return 'Checkout updates will appear automatically.';
+        return 'Thông tin thanh toán sẽ tự động cập nhật.';
     }
     switch (session.status) {
       case 'shopping':
-        return '💡 Take as many items as you like. Returning an item removes it.';
+        return '💡 Bạn có thể lấy thêm sản phẩm hoặc trả lại để xóa khỏi giỏ hàng.';
       case 'unlocked':
-        return '🚪 Open the door and select your products.';
+        return '🚪 Hãy mở cửa và chọn sản phẩm.';
       case 'pending_checkout':
-        return '⏳ Stay close — payment will be processed automatically.';
+        return '⏳ Vui lòng chờ gần tủ — thanh toán sẽ được xử lý tự động.';
       default:
-        return '📡 Updates are being received every few seconds.';
+        return '📡 Thông tin đang được cập nhật sau mỗi vài giây.';
     }
   }
 
@@ -1320,11 +1327,11 @@ class _ActiveTimeline extends StatelessWidget {
       : session.status;
 
   static const _steps = [
-    ('authorized', 'Authorized'),
-    ('unlocked', 'Cabinet Opened'),
-    ('shopping', 'Shopping'),
-    ('pending_checkout', 'Finalizing Cart'),
-    ('completed', 'Completed'),
+    ('authorized', 'Đã xác thực'),
+    ('unlocked', 'Đã mở tủ'),
+    ('shopping', 'Đang mua sắm'),
+    ('pending_checkout', 'Đang chốt giỏ hàng'),
+    ('completed', 'Hoàn tất'),
   ];
 
   bool _isReached(String stepStatus) {
@@ -1355,7 +1362,7 @@ class _ActiveTimeline extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Session Progress',
+            'Tiến trình phiên mua sắm',
             style: Theme.of(context).textTheme.titleMedium,
           ),
           const SizedBox(height: 16),
@@ -1442,8 +1449,8 @@ class _CompletedBody extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wallet = ref.watch(walletProvider).wallet;
-    final fmt = NumberFormat('#,###', 'vi_VN');
-    final timeFmt = DateFormat('dd MMM yyyy • HH:mm');
+    final fmt = NumberFormat('#,##0', 'vi_VN');
+    final timeFmt = AppVi.dateFormat('dd MMM yyyy • HH:mm');
 
     return SingleChildScrollView(
       padding: const EdgeInsets.all(24),
@@ -1480,10 +1487,10 @@ class _CompletedBody extends ConsumerWidget {
 
           Text(
             lifecycle.paymentStatus == 'paid'
-                ? 'Payment successful'
+                ? 'Thanh toán thành công'
                 : lifecycle.isDebtBacked
                 ? 'Đã hoàn tất mua hàng • Còn công nợ'
-                : 'Session completed',
+                : 'Phiên mua sắm đã hoàn tất',
             style: Theme.of(
               context,
             ).textTheme.headlineLarge?.copyWith(fontWeight: FontWeight.w800),
@@ -1491,10 +1498,10 @@ class _CompletedBody extends ConsumerWidget {
           const SizedBox(height: 8),
           Text(
             lifecycle.paymentStatus == 'paid'
-                ? 'Your payment has been confirmed'
+                ? 'Thanh toán đã được xác nhận'
                 : lifecycle.isDebtBacked
                 ? 'Nạp tiền để thanh toán số nợ còn lại.'
-                : 'No payment was required',
+                : 'Không cần thanh toán',
             style: Theme.of(
               context,
             ).textTheme.bodyMedium?.copyWith(color: AppTheme.textSecondary),
@@ -1517,12 +1524,12 @@ class _CompletedBody extends ConsumerWidget {
                   child: Column(
                     children: [
                       _ReceiptRow(
-                        label: 'Cabinet',
+                        label: 'Tủ bán hàng',
                         value: session.cabinetCode ?? '—',
                       ),
                       const _Divider(),
                       _ReceiptRow(
-                        label: 'Session ID',
+                        label: 'Mã phiên mua sắm',
                         value: session.sessionCode,
                         valueStyle: const TextStyle(
                           fontSize: 12,
@@ -1532,7 +1539,7 @@ class _CompletedBody extends ConsumerWidget {
                       ),
                       const _Divider(),
                       _ReceiptRow(
-                        label: 'Completed at',
+                        label: 'Thời điểm hoàn tất',
                         value: timeFmt.format(
                           (session.completedAt ?? lifecycle.updatedAt)
                               .toLocal(),
@@ -1564,7 +1571,7 @@ class _CompletedBody extends ConsumerWidget {
                       ),
                       Flexible(
                         child: Text(
-                          '${fmt.format(lifecycle.finalAmount)} ₫',
+                          '${fmt.format(lifecycle.finalAmount)} đ',
                           textAlign: TextAlign.end,
                           style: Theme.of(context).textTheme.headlineMedium
                               ?.copyWith(
@@ -1599,7 +1606,7 @@ class _CompletedBody extends ConsumerWidget {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'Remaining balance',
+                      'Số dư còn lại',
                       style: const TextStyle(
                         color: AppTheme.primary,
                         fontWeight: FontWeight.w600,
@@ -1610,7 +1617,7 @@ class _CompletedBody extends ConsumerWidget {
                   const SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      '${fmt.format(lifecycle.walletBalance ?? wallet!.balance)} ₫',
+                      '${fmt.format(lifecycle.walletBalance ?? wallet!.balance)} đ',
                       textAlign: TextAlign.end,
                       style: const TextStyle(
                         color: AppTheme.primary,
@@ -1628,13 +1635,13 @@ class _CompletedBody extends ConsumerWidget {
           ElevatedButton.icon(
             onPressed: () => context.push('/orders'),
             icon: const Icon(Icons.receipt_long_outlined, size: 18),
-            label: const Text('View Order Details'),
+            label: const Text('Xem chi tiết đơn hàng'),
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: () => context.push('/qr-scan'),
             icon: const Icon(Icons.qr_code_scanner_rounded, size: 18),
-            label: const Text('Open Another Cabinet'),
+            label: const Text('Mở tủ khác'),
           ),
           const SizedBox(height: 24),
         ],
@@ -1765,7 +1772,7 @@ class _CartSection extends StatelessWidget {
               color: AppTheme.textSecondary,
             ),
             const SizedBox(width: 8),
-            Text('Cart', style: Theme.of(context).textTheme.titleLarge),
+            Text('Giỏ hàng', style: Theme.of(context).textTheme.titleLarge),
             const Spacer(),
             Flexible(
               child: CartCountBadge(
@@ -1890,7 +1897,7 @@ class _CartItemCard extends StatelessWidget {
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text(
-                        '${fmt.format(item.unitPrice)} ₫ / ${ProductVisuals.unitLabel}',
+                        '${fmt.format(item.unitPrice)} đ / ${ProductVisuals.unitLabel}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: AppTheme.textSecondary,
                         ),
@@ -1929,7 +1936,7 @@ class _CartItemCard extends StatelessWidget {
               const SizedBox(height: 8),
               // Line total
               Text(
-                '${fmt.format(item.lineTotal)} ₫',
+                '${fmt.format(item.lineTotal)} đ',
                 style: Theme.of(context).textTheme.titleSmall?.copyWith(
                   fontWeight: FontWeight.w800,
                   color: AppTheme.textPrimary,
@@ -2017,13 +2024,13 @@ class _TrackingPlaceholder extends StatelessWidget {
   String _message() {
     switch (session.status) {
       case 'authorized':
-        return 'Cabinet is unlocking — items will appear here once you start shopping.';
+        return 'Tủ đang mở khóa — sản phẩm sẽ xuất hiện khi bạn bắt đầu mua sắm.';
       case 'unlocked':
-        return 'Open the door and pick your items. Your cart will update automatically.';
+        return 'Hãy mở cửa và lấy sản phẩm. Giỏ hàng sẽ tự động cập nhật.';
       case 'shopping':
-        return 'Items are being tracked by the cabinet. Your cart will update automatically as you take or return products.';
+        return 'Tủ đang ghi nhận sản phẩm. Giỏ hàng sẽ tự động cập nhật khi bạn lấy hoặc trả sản phẩm.';
       default:
-        return 'Your cart will appear here once the session progresses.';
+        return 'Giỏ hàng sẽ xuất hiện tại đây khi phiên mua sắm bắt đầu.';
     }
   }
 
@@ -2058,7 +2065,7 @@ class _TrackingPlaceholder extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Cart is empty',
+                  'Giỏ hàng đang trống',
                   style: Theme.of(
                     context,
                   ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),

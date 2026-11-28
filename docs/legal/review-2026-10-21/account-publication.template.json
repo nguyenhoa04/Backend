@@ -1,0 +1,16 @@
+{
+  "terms": {
+    "file": "release/terms-of-use-v1.1.md",
+    "version": "REPLACE_WITH_APPROVED_TERMS_VERSION",
+    "url": "https://REPLACE_WITH_APPROVED_HOST/terms-of-use-v1.1.md",
+    "sha256": "REPLACE_WITH_INDEPENDENTLY_APPROVED_SHA256",
+    "summary_file": "release/terms-registration-summary-v1.1.md",
+    "summary_sha256": "REPLACE_WITH_INDEPENDENTLY_APPROVED_SUMMARY_SHA256"
+  },
+  "privacy": {
+    "file": "release/privacy-policy-v1.0.md",
+    "version": "REPLACE_WITH_APPROVED_PRIVACY_VERSION",
+    "url": "https://REPLACE_WITH_APPROVED_HOST/privacy-policy-v1.0.md",
+    "sha256": "REPLACE_WITH_INDEPENDENTLY_APPROVED_SHA256"
+  }
+}

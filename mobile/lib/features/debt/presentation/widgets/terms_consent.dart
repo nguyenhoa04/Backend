@@ -21,9 +21,15 @@ class TermsConsent extends StatelessWidget {
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Text(
-        'Điều khoản & Điều kiện — phiên bản ${terms.version}',
+        'Thỏa thuận mua hàng & công nợ — phiên bản ${terms.version}',
         style: Theme.of(context).textTheme.titleSmall,
       ),
+      const SizedBox(height: 8),
+      const Text(
+        'Đọc cơ chế thanh toán từ ví, ghi nhận phần thiếu, tự động trả nợ khi nạp ví và điều kiện mở tủ trong bản đầy đủ bên dưới. '
+        'Thỏa thuận này riêng với Điều khoản tài khoản, Chính sách dữ liệu và lựa chọn nghiên cứu AI.',
+      ),
+      const SizedBox(height: 8),
       if (terms.documentUrl != null) SelectableText(terms.documentUrl!),
       if (verified && contentText != null)
         ConstrainedBox(
@@ -32,7 +38,7 @@ class TermsConsent extends StatelessWidget {
         ),
       if (!terms.isApproved)
         const Text(
-          'Tài liệu điều khoản chưa được phê duyệt. Vui lòng liên hệ đơn vị vận hành để đọc điều khoản.',
+          'Chưa có thỏa thuận mua hàng & công nợ được phê duyệt. Không thể chấp thuận bản dự thảo để sử dụng thanh toán kèm công nợ.',
         ),
       if (terms.isApproved && !verified)
         const Text(
@@ -49,7 +55,9 @@ class TermsConsent extends StatelessWidget {
                 !terms.isApproved
             ? null
             : (value) => onChanged!(value ?? false),
-        title: const Text('Tôi đã đọc và đồng ý với Điều khoản & Điều kiện.'),
+        title: const Text(
+          'Tôi đã đọc và đồng ý với Thỏa thuận mua hàng & công nợ, bao gồm thanh toán từ ví, ghi nhận phần thiếu và tự động trả nợ khi nạp ví.',
+        ),
       ),
     ],
   );

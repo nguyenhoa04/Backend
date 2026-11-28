@@ -139,7 +139,11 @@ async def post_temp_cart(
             detail="Cabinet-bound device authentication is required for telemetry.",
         )
 
-    session = SessionRepository(db).get_by_id(payload.session_id)
+    from app.services.session_reset_guard import ensure_session_not_reset
+    try:
+        session = ensure_session_not_reset(db, payload.session_id)
+    except NotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
     if session is None:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,

@@ -17,7 +17,7 @@ from app.core.config import settings
 from test_debt_foundation import schema_engine
 
 
-HEAD = "20261017_0019"
+HEAD = "20261029_0022"
 INITIAL = "20260322_0001"
 BACKEND = Path(__file__).parents[1]
 
@@ -193,7 +193,7 @@ def test_explicit_enum_creation_reuses_existing_type_and_roundtrips(
 @pytest.mark.parametrize("checkpoint", [
     INITIAL, "20260322_0002", "20260414_0004", "20260511_0005",
     "20260511_0006", "20260605_0010", "20261008_0015",
-    "20261016_0016", "20261016_0017", HEAD,
+    "20261016_0016", "20261016_0017", "20261017_0019", HEAD,
 ])
 def test_populated_real_checkpoint_to_head_preserves_history(migrated_database, checkpoint):
     engine, _ = migrated_database

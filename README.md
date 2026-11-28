@@ -131,3 +131,24 @@ Key references:
 - [Distributed operation](docs/distributed-run.md)
 - [API authorization](docs/API_AUTHORIZATION.md)
 - [State machines](docs/state-machines.md)
+
+
+# Backend:
+cd /Users/thanhhoa/Documents/Backend/backend
+
+unset ACADEMIC_DEMO_MODE ACADEMIC_DEMO_INSTANCE_ID RUNTIME_ENVIRONMENT
+set -a
+source /private/tmp/grab-and-go-registration-e2e-20261021/preview.env
+set +a
+
+../.venv/bin/python -m uvicorn main:app \
+  --host 0.0.0.0 --port 18000 --workers 1
+
+# Esp32:
+idf.py -p /dev/cu.usbserial-0001 build flash monitor
+
+# Pi:
+cd ~/smart-vending-v2
+
+BACKEND_BASE_URL=http://192.168.0.104:18000 \
+bash scripts/run_pi_gateway.sh

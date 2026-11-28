@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:smart_vending_app/features/sessions/presentation/widgets/settlement_receipt.dart';
 import 'dart:async';
 
@@ -33,8 +34,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   @override
   void initState() {
     super.initState();
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
-    _dateTimeFormat = DateFormat('dd/MM/yyyy HH:mm');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
+    _dateTimeFormat = AppVi.dateFormat('dd/MM/yyyy HH:mm');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _load();
       _startAutoRefresh();
@@ -124,11 +125,11 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
   }
 
   String _formatMoney(OrderModel order, double amount) {
-    return '${_currencyFormat.format(amount)} ${order.currency}';
+    return '${_currencyFormat.format(amount)} ${AppVi.currencySymbol(order.currency)}';
   }
 
   String _formatQuantity(OrderItemModel item) {
-    return item.quantity == 1 ? '1 item' : '${item.quantity} items';
+    return '${AppVi.number(item.quantity)} sản phẩm';
   }
 
   @override
@@ -145,11 +146,11 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(order?.orderCode ?? 'Order Detail'),
+        title: Text(order?.orderCode ?? 'Chi tiết đơn hàng'),
         actions: [
           IconButton(
             onPressed: orders.isRefreshing ? null : () => _load(refresh: true),
-            tooltip: 'Refresh order',
+            tooltip: 'Tải lại đơn hàng',
             icon: orders.isRefreshing
                 ? const SizedBox(
                     height: 18,
@@ -162,13 +163,13 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
       ),
       body: SafeArea(
         child: orders.isLoading && !orders.hasLoaded
-            ? const AppLoading(message: 'Loading order...')
+            ? const AppLoading(message: 'Đang tải đơn hàng...')
             : orders.error != null && order == null
             ? AppErrorView(message: orders.error!, onRetry: _load)
             : order == null
             ? const AppEmptyView(
                 icon: Icons.receipt_long_outlined,
-                message: 'Order not found.',
+                message: 'Không tìm thấy đơn hàng.',
               )
             : RefreshIndicator(
                 onRefresh: () => _load(refresh: true),
@@ -224,7 +225,7 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                     ],
                     const SizedBox(height: 24),
                     Text(
-                      'Items',
+                      'Sản phẩm',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -233,7 +234,8 @@ class _OrderDetailScreenState extends ConsumerState<OrderDetailScreen> {
                     if (order.items.isEmpty)
                       const AppEmptyView(
                         icon: Icons.shopping_basket_outlined,
-                        message: 'No line items were returned for this order.',
+                        message:
+                            'Chưa có thông tin sản phẩm trong đơn hàng này.',
                       )
                     else
                       ...order.items.map(
@@ -367,48 +369,48 @@ class _OrderSummaryCard extends StatelessWidget {
               runSpacing: 8,
               children: [
                 _DetailPill(
-                  label: order.status.toUpperCase(),
+                  label: AppVi.status(order.status),
                   color: statusColor,
                 ),
                 _DetailPill(
-                  label: order.paymentStatus.toUpperCase(),
+                  label: AppVi.status(order.paymentStatus),
                   color: paymentColor,
                 ),
               ],
             ),
             const SizedBox(height: 20),
             _SummaryRow(
-              label: 'Created',
+              label: 'Ngày tạo',
               value: dateTimeFormat.format(order.createdAt.toLocal()),
             ),
             _SummaryRow(
-              label: 'Updated',
+              label: 'Cập nhật',
               value: dateTimeFormat.format(order.updatedAt.toLocal()),
             ),
             _SummaryRow(
-              label: 'Session ID',
-              value: order.sessionId ?? 'Not linked',
+              label: 'Mã phiên mua sắm',
+              value: order.sessionId ?? 'Chưa liên kết',
             ),
             _SummaryRow(
-              label: 'Wallet ID',
-              value: order.walletId ?? 'Not linked',
+              label: 'Mã ví',
+              value: order.walletId ?? 'Chưa liên kết',
             ),
             _SummaryRow(
-              label: 'Subtotal',
+              label: 'Tạm tính',
               value: formatMoney(order.subtotalAmount),
             ),
             _SummaryRow(
-              label: 'Discount',
+              label: 'Giảm giá',
               value: formatMoney(order.discountAmount),
             ),
             _SummaryRow(
-              label: 'Final total',
+              label: 'Tổng tiền cuối cùng',
               value: formatMoney(order.finalAmount),
               emphasize: true,
             ),
             if (order.refundedAmount > 0)
               _SummaryRow(
-                label: 'Refunded',
+                label: 'Đã hoàn tiền',
                 value: formatMoney(order.refundedAmount),
               ),
             if (order.note != null && order.note!.trim().isNotEmpty)
@@ -496,19 +498,16 @@ class _OrderItemCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: _ItemMetric(label: 'Quantity', value: quantityLabel),
+                  child: _ItemMetric(label: 'Số lượng', value: quantityLabel),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: _ItemMetric(
-                    label: 'Unit price',
-                    value: unitPriceLabel,
-                  ),
+                  child: _ItemMetric(label: 'Đơn giá', value: unitPriceLabel),
                 ),
               ],
             ),
             const SizedBox(height: 12),
-            _ItemMetric(label: 'Line total', value: lineTotalLabel),
+            _ItemMetric(label: 'Thành tiền', value: lineTotalLabel),
           ],
         ),
       ),
@@ -577,7 +576,7 @@ class _SummaryNote extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Note',
+            'Ghi chú',
             style: Theme.of(context).textTheme.labelLarge?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
             ),

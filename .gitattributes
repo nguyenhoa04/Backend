@@ -1,0 +1,3 @@
+# Preserve exact imported draft bytes and intentional Markdown hard-break spaces.
+docs/legal/terms-of-use-v1.1-draft.md whitespace=-blank-at-eol
+docs/legal/privacy-policy-v1.0-draft.md whitespace=-blank-at-eol

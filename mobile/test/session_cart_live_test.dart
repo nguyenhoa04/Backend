@@ -474,7 +474,7 @@ void main() {
       await tester.pump();
       expect(find.text('Milo hop 180ml'), findsOneWidget);
       expect(find.text('Pepsi lon 330ml'), findsOneWidget);
-      expect(find.text('2 types · 3 items'), findsOneWidget);
+      expect(find.text('2 loại · 3 sản phẩm'), findsOneWidget);
       expect(provider.liveTempCart!.totalQuantity, 3);
       expect(
         provider.liveTempCart!.subtotal,
@@ -489,7 +489,7 @@ void main() {
       await tester.pump();
       expect(find.text('Milo hop 180ml'), findsNothing);
       expect(find.text('Pepsi lon 330ml'), findsNothing);
-      expect(find.text('0 types · 0 items'), findsOneWidget);
+      expect(find.text('0 loại · 0 sản phẩm'), findsOneWidget);
       expect(provider.liveTempCart!.totalQuantity, 0);
       await tester.pumpWidget(const SizedBox.shrink());
     },

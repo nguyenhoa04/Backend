@@ -294,6 +294,8 @@ def finalize_cart(
 ) -> FinalizeCartResponse:
     service = ShoppingSessionService(db)
     try:
+        from app.services.session_reset_guard import ensure_session_not_reset
+        ensure_session_not_reset(db, session_id, lock=False)
         session_to_finalize = service.get_session_by_id(session_id)
     except NotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc

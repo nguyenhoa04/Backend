@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:smart_vending_app/app/providers.dart';
 import '../widgets/terms_consent.dart';
+import '../../../auth/presentation/widgets/registration_terms_panel.dart';
+import '../../../auth/presentation/widgets/registration_purchase_consent.dart';
 
 class TermsScreen extends ConsumerStatefulWidget {
   const TermsScreen({super.key});
@@ -17,6 +19,7 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) ref.read(debtProvider).refresh();
+      if (mounted) ref.read(registrationTermsProvider).load();
     });
   }
 
@@ -24,13 +27,50 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
   Widget build(BuildContext context) {
     final state = ref.watch(debtProvider);
     final terms = state.terms;
+    final account = ref.watch(registrationTermsProvider);
+    if (terms?.mode == 'demo') {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Thỏa thuận thử nghiệm')),
+        body: ListView(
+          padding: const EdgeInsets.all(24),
+          children: [
+            if (state.accepted == true)
+              const Text(
+                'Đã ghi nhận xác nhận demo cho phiên bản hiện hành; không phải chấp thuận pháp lý.',
+              ),
+            RegistrationTermsPanel(controller: account, enabled: !_submitting),
+            RegistrationPurchaseConsent(
+              state: state,
+              demo: account.isDemo ? account : null,
+              checked: account.purchaseChecked,
+              enabled: !_submitting,
+              onChanged: (v) => account.choose('purchase', v),
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: !account.isDemo || !account.ready || _submitting
+                  ? null
+                  : () async {
+                      setState(() => _submitting = true);
+                      await state.acknowledgeDemo(
+                        account.demoAcknowledgements!,
+                      );
+                      if (mounted) setState(() => _submitting = false);
+                    },
+              child: const Text('Ghi nhận xác nhận demo'),
+            ),
+            if (state.error != null) Text(state.error!),
+          ],
+        ),
+      );
+    }
     return Scaffold(
-      appBar: AppBar(title: const Text('Điều khoản mua hàng')),
+      appBar: AppBar(title: const Text('Mua hàng & công nợ')),
       body: ListView(
         padding: const EdgeInsets.all(24),
         children: [
           const Text(
-            'Chấp nhận điều khoản hiện hành trước khi mua hàng. Bạn vẫn có thể sử dụng ví và trả nợ.',
+            'Bạn cần tự chọn chấp thuận phiên bản đã được phê duyệt trước khi mở tủ với tính năng công nợ. Bạn vẫn có thể sử dụng ví và trả nợ khi chưa chấp thuận.',
           ),
           const SizedBox(height: 16),
           if (terms != null)
@@ -62,7 +102,7 @@ class _TermsScreenState extends ConsumerState<TermsScreen> {
                     setState(() => _submitting = true);
                     final success = await ref
                         .read(debtProvider)
-                        .acceptCurrentTerms();
+                        .acceptCurrentTerms(expectedIdentity: terms.identity);
                     if (!mounted) return;
                     setState(() => _submitting = false);
                     if (success && context.mounted) {

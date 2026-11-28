@@ -21,7 +21,7 @@ class _DemoHomeScreenState extends ConsumerState<DemoHomeScreen> {
   @override
   void initState() {
     super.initState();
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
@@ -68,7 +68,7 @@ class _DemoHomeScreenState extends ConsumerState<DemoHomeScreen> {
 
   String _formatMoney(double? amount) {
     final value = amount ?? 0;
-    return '${_currencyFormat.format(value)} VND';
+    return '${_currencyFormat.format(value)} đ';
   }
 
   @override
@@ -77,15 +77,15 @@ class _DemoHomeScreenState extends ConsumerState<DemoHomeScreen> {
     final demo = ref.watch(demoProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Demo Flow')),
+      appBar: AppBar(title: const Text('Quy trình thử nghiệm')),
       body: SafeArea(
         child: auth.user == null
             ? const AppEmptyView(
                 icon: Icons.lock_outline,
-                message: 'Log in to open the Smart Grab-and-Go demo.',
+                message: 'Đăng nhập để mở thử nghiệm Smart Grab-and-Go.',
               )
             : demo.isLoading && !demo.hasLoaded
-            ? const AppLoading(message: 'Preparing demo data...')
+            ? const AppLoading(message: 'Đang chuẩn bị dữ liệu thử nghiệm...')
             : RefreshIndicator(
                 onRefresh: _bootstrap,
                 child: ListView(
@@ -102,13 +102,13 @@ class _DemoHomeScreenState extends ConsumerState<DemoHomeScreen> {
                     const AppInlineMessage(
                       tone: AppInlineMessageTone.info,
                       message:
-                          'Demo mode uses a Flutter cart UI plus real backend calls. Raspberry Pi is not required because the app simulates the required device events.',
+                          'Chế độ thử nghiệm dùng giao diện giỏ hàng Flutter và gọi máy chủ thực tế. Ứng dụng mô phỏng các sự kiện thiết bị nên không cần Raspberry Pi.',
                     ),
                     const SizedBox(height: 12),
                     const AppInlineMessage(
                       tone: AppInlineMessageTone.info,
                       message:
-                          'Put Back removes an item before payment. Refund is only for an already-paid order.',
+                          'Trả lại sẽ xóa sản phẩm trước thanh toán. Hoàn tiền chỉ áp dụng cho đơn đã thanh toán.',
                     ),
                     if (demo.error != null) ...[
                       const SizedBox(height: 12),
@@ -123,57 +123,57 @@ class _DemoHomeScreenState extends ConsumerState<DemoHomeScreen> {
                     ],
                     const SizedBox(height: 24),
                     Text(
-                      'Choose a demo path',
+                      'Chọn kịch bản thử nghiệm',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 12),
                     _ScenarioCard(
-                      title: 'Manual Demo Session',
+                      title: 'Phiên thử nghiệm thủ công',
                       subtitle:
-                          'Start a fresh session and add products manually from the demo catalog.',
+                          'Bắt đầu phiên mới và thêm sản phẩm thủ công từ danh mục thử nghiệm.',
                       icon: Icons.play_circle_outline,
                       steps: const [
-                        'Start session',
-                        'Add demo items',
-                        'Finalize cart',
-                        'Pay order',
+                        'Bắt đầu phiên',
+                        'Thêm sản phẩm thử nghiệm',
+                        'Chốt giỏ hàng',
+                        'Thanh toán đơn hàng',
                       ],
-                      actionLabel: 'Start Manual Demo',
+                      actionLabel: 'Bắt đầu thử nghiệm thủ công',
                       isBusy: demo.isLoading,
                       onPressed: _startManualFlow,
                     ),
                     const SizedBox(height: 12),
                     _ScenarioCard(
-                      title: 'Scenario 1: Normal Purchase',
+                      title: 'Kịch bản 1: Mua hàng thông thường',
                       subtitle:
-                          'Preload a clean cart so you can show a standard successful checkout.',
+                          'Tải sẵn giỏ hàng để thử quy trình thanh toán thành công.',
                       icon: Icons.shopping_cart_checkout_outlined,
                       steps: demo.purchaseApiSteps,
-                      actionLabel: 'Load Normal Purchase',
+                      actionLabel: 'Tải kịch bản mua hàng',
                       isBusy: demo.isLoading,
                       onPressed: _loadNormalScenario,
                     ),
                     const SizedBox(height: 12),
                     _ScenarioCard(
-                      title: 'Scenario 2: Put-Back Item',
+                      title: 'Kịch bản 2: Trả lại sản phẩm',
                       subtitle:
-                          'Preload extra items, then remove one before payment to prove the reduced final cart is charged.',
+                          'Tải sẵn sản phẩm rồi trả lại một món trước thanh toán để kiểm tra tổng tiền giỏ hàng đã giảm.',
                       icon: Icons.remove_shopping_cart_outlined,
                       steps: demo.purchaseApiSteps,
-                      actionLabel: 'Load Put-Back Demo',
+                      actionLabel: 'Tải kịch bản trả sản phẩm',
                       isBusy: demo.isLoading,
                       onPressed: _loadPutBackScenario,
                     ),
                     const SizedBox(height: 12),
                     _ScenarioCard(
-                      title: 'Scenario 3: True Refund',
+                      title: 'Kịch bản 3: Hoàn tiền sau thanh toán',
                       subtitle:
-                          'Use order history after a successful payment and refund a paid order.',
+                          'Mở lịch sử sau khi thanh toán thành công để hoàn tiền cho đơn đã trả.',
                       icon: Icons.assignment_return_outlined,
                       steps: demo.refundApiSteps,
-                      actionLabel: 'Open Refund Demo',
+                      actionLabel: 'Mở thử nghiệm hoàn tiền',
                       isBusy: false,
                       onPressed: () => context.push('/demo/history'),
                     ),
@@ -183,7 +183,7 @@ class _DemoHomeScreenState extends ConsumerState<DemoHomeScreen> {
                           ? null
                           : () => context.push('/demo/result'),
                       icon: const Icon(Icons.receipt_long_outlined),
-                      label: const Text('View Latest Payment Result'),
+                      label: const Text('Xem kết quả thanh toán mới nhất'),
                     ),
                   ],
                 ),
@@ -228,7 +228,7 @@ class _HeroCard extends StatelessWidget {
               borderRadius: BorderRadius.circular(999),
             ),
             child: const Text(
-              'DEMO MODE • NO RASPBERRY PI',
+              'CHẾ ĐỘ THỬ NGHIỆM • KHÔNG CẦN RASPBERRY PI',
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w700,
@@ -238,7 +238,7 @@ class _HeroCard extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           Text(
-            'Smart Grab-and-Go graduation demo',
+            'Thử nghiệm đề tài Smart Grab-and-Go',
             style: theme.textTheme.headlineSmall?.copyWith(
               color: Colors.white,
               fontWeight: FontWeight.bold,
@@ -246,7 +246,7 @@ class _HeroCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Use Flutter to simulate cart changes while the app executes the real backend session, finalize-cart, payment, and refund flow.',
+            'Dùng Flutter mô phỏng thay đổi giỏ hàng, đồng thời thực hiện quy trình phiên mua sắm, chốt giỏ, thanh toán và hoàn tiền qua máy chủ.',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: Colors.white.withValues(alpha: 0.9),
             ),
@@ -256,11 +256,11 @@ class _HeroCard extends StatelessWidget {
             spacing: 12,
             runSpacing: 12,
             children: [
-              _SummaryChip(label: 'Wallet', value: walletLabel),
-              _SummaryChip(label: 'Orders', value: '$orderCount'),
+              _SummaryChip(label: 'Ví', value: walletLabel),
+              _SummaryChip(label: 'Đơn hàng', value: '$orderCount'),
               _SummaryChip(
-                label: 'Latest',
-                value: latestOrderCode ?? 'No orders yet',
+                label: 'Gần nhất',
+                value: latestOrderCode ?? 'Chưa có đơn hàng',
               ),
             ],
           ),

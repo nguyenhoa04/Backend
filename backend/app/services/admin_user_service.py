@@ -48,6 +48,14 @@ class AdminUserService:
         return user
 
     def create_user(self, payload: AdminUserCreateRequest) -> User:
+        from app.services.account_consent_service import AccountConsentService
+        from app.services.terms_document_service import TermsConsentError
+
+        if AccountConsentService(self.db).effective_policy(lock=True) is not None:
+            raise TermsConsentError(
+                "ACCOUNT_SELF_REGISTRATION_REQUIRED",
+                "Users must register themselves and provide their own account consent.",
+            )
         self._ensure_unique_email(payload.email)
         self._ensure_unique_phone(payload.phone_number)
         user = User(

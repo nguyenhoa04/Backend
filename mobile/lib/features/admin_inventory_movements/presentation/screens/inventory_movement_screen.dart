@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -32,8 +33,8 @@ class _InventoryMovementScreenState
   @override
   void initState() {
     super.initState();
-    _dateTimeFormat = DateFormat('dd/MM/yyyy HH:mm');
-    _dateFormat = DateFormat('dd/MM/yyyy');
+    _dateTimeFormat = AppVi.dateFormat('dd/MM/yyyy HH:mm');
+    _dateFormat = AppVi.dateFormat('dd/MM/yyyy');
     Future.microtask(_initialize);
   }
 
@@ -62,7 +63,7 @@ class _InventoryMovementScreenState
       firstDate: DateTime(now.year - 5),
       lastDate: DateTime(now.year + 1),
       initialDateRange: provider.dateRange,
-      helpText: 'Filter movement dates',
+      helpText: 'Lọc ngày biến động kho',
     );
     if (selected != null) {
       await provider.applyDateRange(selected);
@@ -70,11 +71,11 @@ class _InventoryMovementScreenState
   }
 
   String _cabinetLabel(String? cabinetId, List<AdminCabinetModel> cabinets) {
-    if (cabinetId == null) return 'All cabinets';
+    if (cabinetId == null) return 'Tất cả tủ';
     for (final cabinet in cabinets) {
       if (cabinet.id == cabinetId) return cabinet.cabinetCode;
     }
-    return 'Selected cabinet';
+    return 'Tủ đã chọn';
   }
 
   @override
@@ -85,21 +86,21 @@ class _InventoryMovementScreenState
 
     if (auth.user?.isAdmin != true) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Inventory Movements')),
+        appBar: AppBar(title: const Text('Biến động kho')),
         body: const AppEmptyView(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin Access Only',
-          message: 'This area is only available for admin accounts.',
+          title: 'Chỉ dành cho quản trị viên',
+          message: 'Khu vực này chỉ dành cho tài khoản quản trị.',
         ),
       );
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Inventory Movements'),
+        title: const Text('Biến động kho'),
         actions: [
           IconButton(
-            tooltip: 'Refresh movements',
+            tooltip: 'Tải lại biến động kho',
             onPressed: provider.isLoading
                 ? null
                 : () => provider.loadMovements(reset: true),
@@ -117,7 +118,7 @@ class _InventoryMovementScreenState
               selectedCabinetId: provider.cabinetId,
               selectedMovementType: provider.movementType,
               dateLabel: provider.dateRange == null
-                  ? 'All dates'
+                  ? 'Tất cả ngày'
                   : '${_dateFormat.format(provider.dateRange!.start)} – ${_dateFormat.format(provider.dateRange!.end)}',
               onSearch: provider.applySearch,
               onCabinetSelected: (value) =>
@@ -149,7 +150,7 @@ class _InventoryMovementScreenState
 
   Widget _buildBody(InventoryMovementProvider provider) {
     if (provider.isLoading && provider.items.isEmpty) {
-      return const AppLoading(message: 'Loading inventory movements...');
+      return const AppLoading(message: 'Đang tải biến động kho...');
     }
     if (provider.error != null && provider.items.isEmpty) {
       return AppErrorView(
@@ -160,8 +161,8 @@ class _InventoryMovementScreenState
     if (provider.items.isEmpty) {
       return const AppEmptyView(
         icon: Icons.swap_vert_circle_outlined,
-        title: 'No Movements Found',
-        message: 'No inventory changes match the selected filters.',
+        title: 'Không tìm thấy biến động kho',
+        message: 'Không có biến động kho phù hợp bộ lọc đã chọn.',
       );
     }
 
@@ -187,7 +188,7 @@ class _InventoryMovementScreenState
                       )
                     : const Icon(Icons.expand_more),
                 label: Text(
-                  provider.isLoadingMore ? 'Loading...' : 'Load More',
+                  provider.isLoadingMore ? 'Đang tải...' : 'Xem thêm',
                 ),
               ),
             );
@@ -240,11 +241,11 @@ class _FilterPanel extends StatelessWidget {
         children: [
           SearchBar(
             controller: searchController,
-            hintText: 'Search product, SKU, cabinet or reference',
+            hintText: 'Tìm sản phẩm, SKU, tủ hoặc mã tham chiếu',
             leading: const Icon(Icons.search),
             trailing: [
               IconButton(
-                tooltip: 'Clear search',
+                tooltip: 'Xóa tìm kiếm',
                 onPressed: () {
                   searchController.clear();
                   onSearch('');
@@ -266,7 +267,7 @@ class _FilterPanel extends StatelessWidget {
                   itemBuilder: (_) => [
                     const PopupMenuItem(
                       value: _InventoryMovementScreenState._allCabinets,
-                      child: Text('All cabinets'),
+                      child: Text('Tất cả tủ'),
                     ),
                     ...cabinets.map(
                       (cabinet) => PopupMenuItem(
@@ -298,22 +299,22 @@ class _FilterPanel extends StatelessWidget {
             child: Row(
               children: [
                 _TypeChip(
-                  label: 'All',
+                  label: 'Tất cả',
                   selected: selectedMovementType == null,
                   onSelected: () => onMovementTypeSelected(null),
                 ),
                 _TypeChip(
-                  label: 'Refill',
+                  label: 'Bổ sung hàng',
                   selected: selectedMovementType == 'refill',
                   onSelected: () => onMovementTypeSelected('refill'),
                 ),
                 _TypeChip(
-                  label: 'Sale',
+                  label: 'Bán hàng',
                   selected: selectedMovementType == 'sale',
                   onSelected: () => onMovementTypeSelected('sale'),
                 ),
                 _TypeChip(
-                  label: 'Opening',
+                  label: 'Tồn đầu kỳ',
                   selected: selectedMovementType == 'opening_balance',
                   onSelected: () => onMovementTypeSelected('opening_balance'),
                 ),
@@ -419,7 +420,7 @@ class _MovementSummary extends StatelessWidget {
         children: [
           Expanded(
             child: _SummaryItem(
-              label: 'Records',
+              label: 'Bản ghi',
               value: '$total',
               color: Theme.of(context).colorScheme.primary,
             ),
@@ -427,7 +428,7 @@ class _MovementSummary extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: _SummaryItem(
-              label: 'Stock In',
+              label: 'Nhập kho',
               value: '+$quantityIn',
               color: Colors.green,
             ),
@@ -435,7 +436,7 @@ class _MovementSummary extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: _SummaryItem(
-              label: 'Stock Out',
+              label: 'Xuất kho',
               value: '-$quantityOut',
               color: Colors.red,
             ),
@@ -495,10 +496,10 @@ class _MovementCard extends StatelessWidget {
   final String dateLabel;
 
   String get _typeLabel => switch (movement.movementType) {
-    'refill' => 'Refill',
-    'sale' => 'Sale',
-    'opening_balance' => 'Opening Balance',
-    _ => movement.movementType.replaceAll('_', ' '),
+    'refill' => 'Bổ sung hàng',
+    'sale' => 'Bán hàng',
+    'opening_balance' => 'Tồn đầu kỳ',
+    _ => AppVi.status(movement.movementType),
   };
 
   IconData get _icon => switch (movement.movementType) {
@@ -514,7 +515,7 @@ class _MovementCard extends StatelessWidget {
     final color = positive ? Colors.green : Colors.red;
     final unitLabel = movement.productUnit.toLowerCase() == 'box'
         ? ProductVisuals.unitLabel
-        : movement.productUnit;
+        : AppVi.unit(movement.productUnit);
     final delta = positive
         ? '+${movement.quantityDelta}'
         : '${movement.quantityDelta}';

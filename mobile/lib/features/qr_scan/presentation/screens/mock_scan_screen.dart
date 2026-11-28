@@ -35,8 +35,8 @@ class _MockScanScreenState extends ConsumerState<MockScanScreen> {
     } on AppException catch (e) {
       if (!mounted) return;
       final message = switch (e.statusCode) {
-        401 => 'Not authenticated',
-        409 when e.errorCode == null => 'Cabinet is currently in use',
+        401 => 'Bạn chưa đăng nhập',
+        409 when e.errorCode == null => 'Tủ hiện đang được sử dụng',
         _ => e.message,
       };
       ScaffoldMessenger.of(context)
@@ -54,7 +54,7 @@ class _MockScanScreenState extends ConsumerState<MockScanScreen> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Mock Cabinet Scan')),
+      appBar: AppBar(title: const Text('Quét tủ thử nghiệm')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
@@ -71,7 +71,7 @@ class _MockScanScreenState extends ConsumerState<MockScanScreen> {
               controller: _cabinetIdController,
               enabled: !_isOpening,
               decoration: const InputDecoration(
-                labelText: 'Cabinet ID',
+                labelText: 'Mã tủ',
                 border: OutlineInputBorder(),
               ),
               textInputAction: TextInputAction.done,
@@ -100,7 +100,7 @@ class _MockScanScreenState extends ConsumerState<MockScanScreen> {
                         ),
                       )
                     : const Icon(Icons.lock_open),
-                label: Text(_isOpening ? 'Opening...' : 'Open Cabinet'),
+                label: Text(_isOpening ? 'Đang mở...' : 'Mở tủ'),
               ),
             ),
           ],

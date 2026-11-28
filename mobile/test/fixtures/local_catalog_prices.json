@@ -1,0 +1,239 @@
+{
+  "capture": "Canonical subset of local read-only GET products/inventory responses; no runtime seed.",
+  "products": {
+    "items": [
+      {
+        "id": "2e68de87-75f3-4e9c-bb55-43a17b3fd6e1",
+        "sku": "milo_180ml",
+        "name": "Milo 180ml",
+        "ai_class": "milo",
+        "unit": "box",
+        "unit_price": "12000.00",
+        "unit_weight_grams": 190.0,
+        "weight_tolerance_grams": 12.0,
+        "weight_mean_grams": null,
+        "weight_std_dev_grams": null,
+        "weight_min_grams": null,
+        "weight_max_grams": null,
+        "weight_sample_count": 0,
+        "image_url": null,
+        "is_active": true,
+        "created_at": "2026-09-29T05:25:48",
+        "updated_at": "2026-09-29T05:25:48",
+        "pricing_issue": null
+      },
+      {
+        "id": "3c6794a1-0c5b-4990-b3d4-e6ee19c70a2b",
+        "sku": "nabati_cheese_50g",
+        "name": "Nabati Wafer phô mai 50g",
+        "ai_class": "nabati",
+        "unit": "pack",
+        "unit_price": "10000.00",
+        "unit_weight_grams": 52.0,
+        "weight_tolerance_grams": 7.0,
+        "weight_mean_grams": null,
+        "weight_std_dev_grams": null,
+        "weight_min_grams": null,
+        "weight_max_grams": null,
+        "weight_sample_count": 0,
+        "image_url": null,
+        "is_active": true,
+        "created_at": "2026-09-29T05:25:48",
+        "updated_at": "2026-09-29T05:25:48",
+        "pricing_issue": null
+      },
+      {
+        "id": "dd2fc5a3-514f-4069-b9c1-927c3a8744aa",
+        "sku": "pepsi_can_330ml",
+        "name": "Pepsi lon 330ml",
+        "ai_class": "pepsi",
+        "unit": "can",
+        "unit_price": "15000.00",
+        "unit_weight_grams": 335.0,
+        "weight_tolerance_grams": 20.0,
+        "weight_mean_grams": null,
+        "weight_std_dev_grams": null,
+        "weight_min_grams": null,
+        "weight_max_grams": null,
+        "weight_sample_count": 0,
+        "image_url": null,
+        "is_active": true,
+        "created_at": "2026-09-29T05:25:48",
+        "updated_at": "2026-10-03T10:44:38",
+        "pricing_issue": null
+      },
+      {
+        "id": "bd068967-266e-433c-93f1-7408ae0cc8f2",
+        "sku": "pocky_strawberry_38g",
+        "name": "Pocky dâu 38g",
+        "ai_class": "pocky",
+        "unit": "box",
+        "unit_price": "30000.00",
+        "unit_weight_grams": 48.0,
+        "weight_tolerance_grams": 7.0,
+        "weight_mean_grams": null,
+        "weight_std_dev_grams": null,
+        "weight_min_grams": null,
+        "weight_max_grams": null,
+        "weight_sample_count": 0,
+        "image_url": null,
+        "is_active": true,
+        "created_at": "2026-09-29T05:25:48",
+        "updated_at": "2026-09-29T05:25:48",
+        "pricing_issue": null
+      },
+      {
+        "id": "fa01fee4-d12f-4d1d-8166-5ff4690a13ea",
+        "sku": "th_true_milk_110ml",
+        "name": "TH true MILK 110ml",
+        "ai_class": "th_milk",
+        "unit": "box",
+        "unit_price": "12000.00",
+        "unit_weight_grams": 113.0,
+        "weight_tolerance_grams": 10.0,
+        "weight_mean_grams": null,
+        "weight_std_dev_grams": null,
+        "weight_min_grams": null,
+        "weight_max_grams": null,
+        "weight_sample_count": 0,
+        "image_url": null,
+        "is_active": true,
+        "created_at": "2026-09-29T05:25:48",
+        "updated_at": "2026-09-29T05:25:48",
+        "pricing_issue": null
+      }
+    ],
+    "total": 5
+  },
+  "inventories": [
+    {
+      "cabinet_id": "2be8de05-00af-4598-93e5-8e9acd42b39a",
+      "cabinet_code": "CAB-DEMO-001",
+      "cabinet_name": "Demo Cabinet 1",
+      "cabinet_status": "active",
+      "has_active_session": false,
+      "items": [
+        {
+          "id": "8fb4c4b4-e878-40ef-ae28-c680fa03a8a4",
+          "cabinet_id": "2be8de05-00af-4598-93e5-8e9acd42b39a",
+          "sku": "milo_180ml",
+          "product_name": "Milo 180ml",
+          "unit_price": "12000.00",
+          "unit_weight_grams": 190.0,
+          "quantity": 0,
+          "created_at": "2026-09-29T05:25:48",
+          "updated_at": "2026-10-09T11:02:59"
+        },
+        {
+          "id": "459c61c0-6a69-4894-8500-6bfa112b7d39",
+          "cabinet_id": "2be8de05-00af-4598-93e5-8e9acd42b39a",
+          "sku": "nabati_cheese_50g",
+          "product_name": "Nabati Wafer phô mai 50g",
+          "unit_price": "10000.00",
+          "unit_weight_grams": 52.0,
+          "quantity": 0,
+          "created_at": "2026-10-04T07:36:43",
+          "updated_at": "2026-10-09T11:02:59"
+        },
+        {
+          "id": "071dae14-146f-4c69-82f0-61df99457475",
+          "cabinet_id": "2be8de05-00af-4598-93e5-8e9acd42b39a",
+          "sku": "pepsi_can_330ml",
+          "product_name": "Pepsi lon 330ml",
+          "unit_price": "15000.00",
+          "unit_weight_grams": 335.0,
+          "quantity": 1,
+          "created_at": "2026-09-29T05:25:48",
+          "updated_at": "2026-10-09T11:02:59"
+        },
+        {
+          "id": "a1fef5da-9f06-46df-9a6f-fa354297b735",
+          "cabinet_id": "2be8de05-00af-4598-93e5-8e9acd42b39a",
+          "sku": "pocky_strawberry_38g",
+          "product_name": "Pocky dâu 38g",
+          "unit_price": "30000.00",
+          "unit_weight_grams": 48.0,
+          "quantity": 1,
+          "created_at": "2026-10-04T07:36:43",
+          "updated_at": "2026-10-08T16:37:10"
+        },
+        {
+          "id": "2e5a1cf2-5103-4886-be75-698c7c0c3e39",
+          "cabinet_id": "2be8de05-00af-4598-93e5-8e9acd42b39a",
+          "sku": "th_true_milk_110ml",
+          "product_name": "TH true MILK 110ml",
+          "unit_price": "12000.00",
+          "unit_weight_grams": 113.0,
+          "quantity": 1,
+          "created_at": "2026-10-04T07:36:43",
+          "updated_at": "2026-10-05T08:29:07"
+        }
+      ]
+    },
+    {
+      "cabinet_id": "56edd68b-aded-463e-a299-e45b6075a7ea",
+      "cabinet_code": "CAB-DEMO-002",
+      "cabinet_name": "Demo Cabinet 2",
+      "cabinet_status": "active",
+      "has_active_session": false,
+      "items": [
+        {
+          "id": "190fd796-0441-47c1-9111-73c98bc5bc82",
+          "cabinet_id": "56edd68b-aded-463e-a299-e45b6075a7ea",
+          "sku": "milo_180ml",
+          "product_name": "Milo 180ml",
+          "unit_price": "12000.00",
+          "unit_weight_grams": 190.0,
+          "quantity": 4,
+          "created_at": "2026-09-29T05:25:48",
+          "updated_at": "2026-09-29T05:25:48"
+        },
+        {
+          "id": "7a75911e-5344-4533-bb48-bb12f31ab805",
+          "cabinet_id": "56edd68b-aded-463e-a299-e45b6075a7ea",
+          "sku": "nabati_cheese_50g",
+          "product_name": "Nabati Wafer phô mai 50g",
+          "unit_price": "10000.00",
+          "unit_weight_grams": 52.0,
+          "quantity": 3,
+          "created_at": "2026-09-29T05:25:48",
+          "updated_at": "2026-09-29T05:25:48"
+        },
+        {
+          "id": "4cf9ee21-b2bc-4e01-a44a-21815d64a9d4",
+          "cabinet_id": "56edd68b-aded-463e-a299-e45b6075a7ea",
+          "sku": "pepsi_can_330ml",
+          "product_name": "Pepsi lon 330ml",
+          "unit_price": "15000.00",
+          "unit_weight_grams": 345.0,
+          "quantity": 2,
+          "created_at": "2026-09-29T05:25:48",
+          "updated_at": "2026-09-29T05:25:48"
+        },
+        {
+          "id": "328871cc-ed1b-4275-8afd-5c5229456d4e",
+          "cabinet_id": "56edd68b-aded-463e-a299-e45b6075a7ea",
+          "sku": "pocky_strawberry_38g",
+          "product_name": "Pocky dâu 38g",
+          "unit_price": "30000.00",
+          "unit_weight_grams": 48.0,
+          "quantity": 3,
+          "created_at": "2026-09-29T05:25:48",
+          "updated_at": "2026-09-29T05:25:48"
+        },
+        {
+          "id": "c2ccbff1-634a-4eb0-a2e1-9e7f43f78a48",
+          "cabinet_id": "56edd68b-aded-463e-a299-e45b6075a7ea",
+          "sku": "th_true_milk_110ml",
+          "product_name": "TH true MILK 110ml",
+          "unit_price": "12000.00",
+          "unit_weight_grams": 113.0,
+          "quantity": 3,
+          "created_at": "2026-09-29T05:25:48",
+          "updated_at": "2026-09-29T05:25:48"
+        }
+      ]
+    }
+  ],
+  "minimum_balance": 10000
+}

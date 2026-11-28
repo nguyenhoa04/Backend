@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -46,24 +47,24 @@ class _AdminCabinetListScreenState
 
     if (auth.user?.isAdmin != true) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Admin Refill')),
+        appBar: AppBar(title: const Text('Quản lý bổ sung hàng')),
         body: const AppEmptyView(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin Access Only',
-          message: 'This area is only available for admin accounts.',
+          title: 'Chỉ dành cho quản trị viên',
+          message: 'Khu vực này chỉ dành cho tài khoản quản trị.',
         ),
       );
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Admin Cabinets'),
+        title: const Text('Quản lý tủ'),
         actions: [
           IconButton(
             onPressed: adminInventory.isCabinetsLoading
                 ? null
                 : () => _load(refresh: true),
-            tooltip: 'Refresh cabinets',
+            tooltip: 'Tải lại danh sách tủ',
             icon: adminInventory.isCabinetsLoading
                 ? const SizedBox(
                     height: 18,
@@ -78,14 +79,14 @@ class _AdminCabinetListScreenState
         child:
             adminInventory.isCabinetsLoading &&
                 !adminInventory.hasLoadedCabinets
-            ? const AppLoading(message: 'Loading cabinets...')
+            ? const AppLoading(message: 'Đang tải danh sách tủ...')
             : adminInventory.error != null && adminInventory.cabinets.isEmpty
             ? AppErrorView(message: adminInventory.error!, onRetry: _load)
             : adminInventory.cabinets.isEmpty
             ? const AppEmptyView(
                 icon: Icons.kitchen_outlined,
-                title: 'No Cabinets Yet',
-                message: 'There are no cabinets available for admin refill.',
+                title: 'Chưa có tủ',
+                message: 'Chưa có tủ để quản lý bổ sung hàng.',
               )
             : RefreshIndicator(
                 onRefresh: () => _load(refresh: true),
@@ -153,7 +154,7 @@ class _CabinetCard extends StatelessWidget {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      cabinet.status.toUpperCase(),
+                      AppVi.status(cabinet.status),
                       style: theme.textTheme.labelLarge?.copyWith(
                         color: statusColor,
                         fontWeight: FontWeight.w700,
@@ -172,7 +173,7 @@ class _CabinetCard extends StatelessWidget {
               if (cabinet.deviceCode != null) ...[
                 const SizedBox(height: 4),
                 Text(
-                  'Device: ${cabinet.deviceCode}',
+                  'Thiết bị: ${cabinet.deviceCode}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -189,7 +190,7 @@ class _CabinetCard extends StatelessWidget {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Open inventory and refill management',
+                      'Xem tồn kho và quản lý bổ sung hàng',
                       style: theme.textTheme.bodyMedium,
                       overflow: TextOverflow.ellipsis,
                     ),

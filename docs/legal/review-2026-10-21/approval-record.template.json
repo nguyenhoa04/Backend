@@ -1,0 +1,31 @@
+{
+  "status": "PENDING",
+  "approved_for_publication": false,
+  "environment": "isolated-local-development-only",
+  "account": {
+    "approver_identity": null,
+    "authority_or_role": null,
+    "approval_reference": null,
+    "approval_timestamp": null,
+    "approved_terms_version": null,
+    "approved_terms_sha256": null,
+    "approved_summary_sha256": null,
+    "approved_privacy_version": null,
+    "approved_privacy_sha256": null
+  },
+  "purchase": {
+    "approver_identity": null,
+    "authority_or_role": null,
+    "approval_reference": null,
+    "approval_timestamp": null,
+    "approved_version": null,
+    "approved_sha256": null
+  },
+  "publication_authorization": {
+    "operator": null,
+    "authorization_reference": null,
+    "authorization_timestamp": null,
+    "target_database": "/private/tmp/grab-and-go-registration-e2e-20261021/runtime.db"
+  },
+  "note": "Template only. Empty fields are not approval. Do not run publication CLIs until actual approval and authorization exist."
+}

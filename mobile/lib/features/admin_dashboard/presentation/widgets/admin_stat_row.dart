@@ -13,38 +13,38 @@ class AdminStatRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final onlineCabinets =
-        cabinets.where((c) => c.status == 'active').length;
-    final offlineCabinets =
-        cabinets.where((c) => c.status != 'active').length;
-    final maintenanceCabinets =
-        cabinets.where((c) => c.status == 'maintenance').length;
+    final onlineCabinets = cabinets.where((c) => c.status == 'active').length;
+    final offlineCabinets = cabinets.where((c) => c.status != 'active').length;
+    final maintenanceCabinets = cabinets
+        .where((c) => c.status == 'maintenance')
+        .length;
 
     final stats = <_StatItem>[
       _StatItem(
-        label: 'Total\nCabinets',
+        label: 'Tổng số\ntủ',
         value: cabinets.isEmpty ? '--' : '${cabinets.length}',
         color: const Color(0xFF1B9E5B),
         icon: Icons.kitchen_rounded,
         isLive: cabinets.isNotEmpty,
       ),
       _StatItem(
-        label: 'Online',
+        label: 'Trực tuyến',
         value: cabinets.isEmpty ? '--' : '$onlineCabinets',
         color: const Color(0xFF1B9E5B),
         icon: Icons.wifi_rounded,
         isLive: cabinets.isNotEmpty,
       ),
       _StatItem(
-        label: 'Offline',
+        label: 'Ngoại tuyến',
         value: cabinets.isEmpty ? '--' : '$offlineCabinets',
-        color:
-            offlineCabinets > 0 ? const Color(0xFFE53935) : const Color(0xFF9EAEAD),
+        color: offlineCabinets > 0
+            ? const Color(0xFFE53935)
+            : const Color(0xFF9EAEAD),
         icon: Icons.wifi_off_rounded,
         isLive: cabinets.isNotEmpty,
       ),
       _StatItem(
-        label: 'Maintenance',
+        label: 'Bảo trì',
         value: cabinets.isEmpty ? '--' : '$maintenanceCabinets',
         color: maintenanceCabinets > 0
             ? const Color(0xFFF59E0B)
@@ -54,7 +54,7 @@ class AdminStatRow extends StatelessWidget {
       ),
       // TODO: wire to a real orders endpoint when available
       _StatItem(
-        label: 'Unpaid\nOrders',
+        label: 'Đơn chưa\nthanh toán',
         value: '–',
         color: const Color(0xFFE53935),
         icon: Icons.pending_actions_rounded,
@@ -63,7 +63,7 @@ class AdminStatRow extends StatelessWidget {
       ),
       // TODO: wire to sessions endpoint when available
       _StatItem(
-        label: 'Active\nSessions',
+        label: 'Phiên đang\nhoạt động',
         value: '–',
         color: const Color(0xFF7C3AED),
         icon: Icons.shopping_cart_rounded,
@@ -73,7 +73,7 @@ class AdminStatRow extends StatelessWidget {
     ];
 
     return SizedBox(
-      height: 100,
+      height: 108 * MediaQuery.textScalerOf(context).scale(12) / 12,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         padding: const EdgeInsets.symmetric(vertical: 8),
@@ -113,7 +113,7 @@ class _StatCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 88,
+      width: 100 * MediaQuery.textScalerOf(context).scale(12) / 12,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,

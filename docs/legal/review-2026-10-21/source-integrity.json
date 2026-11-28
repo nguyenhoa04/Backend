@@ -1,0 +1,30 @@
+{
+  "packet_status": "DRAFT — NOT EFFECTIVE",
+  "approval_record": null,
+  "documents": {
+    "terms-of-use-v1.1-review.md": {
+      "source": "../terms-of-use-v1.1-draft.md",
+      "source_sha256": "fd8a82c77aa0d421aab85e99afbf74b12b9bbf01c90c3eb6e46dad422b7a9aca",
+      "review_copy_sha256": "fd8a82c77aa0d421aab85e99afbf74b12b9bbf01c90c3eb6e46dad422b7a9aca",
+      "approval_status": "PENDING"
+    },
+    "terms-registration-summary-v1.1-review.md": {
+      "source": "../terms-registration-summary-v1.1-draft.md",
+      "source_sha256": "87d5359eb0b97ddd7f637e262a317ea84464a343fd465b30f66fce6cc0b63ba9",
+      "review_copy_sha256": "87d5359eb0b97ddd7f637e262a317ea84464a343fd465b30f66fce6cc0b63ba9",
+      "approval_status": "PENDING"
+    },
+    "privacy-policy-v1.0-review.md": {
+      "source": "../privacy-policy-v1.0-draft.md",
+      "source_sha256": "4369fb029bff58979f82678a58a38a62ffc6cc2360b4324398055980cd6d9c6d",
+      "review_copy_sha256": "4369fb029bff58979f82678a58a38a62ffc6cc2360b4324398055980cd6d9c6d",
+      "approval_status": "PENDING"
+    },
+    "purchase-and-debt-agreement-v1.0-review.txt": {
+      "source": "../purchase-and-debt-agreement-v1.0-review.txt",
+      "source_sha256": "3456765d0bfd9f93bc773163e5fb56a8019a62988e5048f6d884a5a59eed5dc3",
+      "review_copy_sha256": "3456765d0bfd9f93bc773163e5fb56a8019a62988e5048f6d884a5a59eed5dc3",
+      "approval_status": "PENDING"
+    }
+  }
+}

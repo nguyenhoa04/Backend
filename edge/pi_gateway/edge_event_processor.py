@@ -61,6 +61,8 @@ class EdgeEventProcessor:
         return self._fusion.has_pending_evidence
 
     def start_session(self, session_id: str) -> TempCart:
+        if self._ledger.session_reset_blocked(session_id):
+            raise RuntimeError("Cannot restore a reset session")
         self._session_id = session_id
         self._fusion.reset_pending(processed_results=[
             entry.result for entry in self._ledger.list_session(session_id)

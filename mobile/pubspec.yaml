@@ -9,8 +9,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_localizations:
+    sdk: flutter
 
   cupertino_icons: ^1.0.8
+  flutter_svg: ^2.0.10
+  flutter_markdown_plus: ^1.0.12
 
   # State management — lightweight, modern, testable
   flutter_riverpod: ^2.6.1
@@ -44,3 +48,16 @@ flutter:
 
   assets:
     - assets/images/products/
+    - assets/logo/
+
+  fonts:
+    - family: BeVietnamPro
+      fonts:
+        - asset: assets/fonts/BeVietnamPro-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/BeVietnamPro-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/BeVietnamPro-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/BeVietnamPro-Bold.ttf
+          weight: 700

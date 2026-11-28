@@ -101,8 +101,8 @@ class _AdminProductFormScreenState
       SnackBar(
         content: Text(
           widget.isEditing
-              ? '${saved.name} was updated.'
-              : '${saved.name} was added to the catalog.',
+              ? 'Đã cập nhật ${saved.name}.'
+              : 'Đã thêm ${saved.name} vào danh mục.',
         ),
       ),
     );
@@ -115,13 +115,13 @@ class _AdminProductFormScreenState
   }
 
   String? _required(String? value, String label) {
-    if (value == null || value.trim().isEmpty) return '$label is required.';
+    if (value == null || value.trim().isEmpty) return 'Vui lòng nhập $label.';
     return null;
   }
 
   String? _nonNegativeNumber(String? value, String label) {
     final parsed = double.tryParse(value?.trim() ?? '');
-    if (parsed == null || parsed < 0) return 'Enter a valid $label.';
+    if (parsed == null || parsed < 0) return 'Vui lòng nhập $label hợp lệ.';
     return null;
   }
 
@@ -132,11 +132,11 @@ class _AdminProductFormScreenState
 
     if (auth.user?.isAdmin != true) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Product Management')),
+        appBar: AppBar(title: const Text('Quản lý sản phẩm')),
         body: const AppEmptyView(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin Access Only',
-          message: 'This area is only available for admin accounts.',
+          title: 'Chỉ dành cho quản trị viên',
+          message: 'Khu vực này chỉ dành cho tài khoản quản trị.',
         ),
       );
     }
@@ -144,22 +144,22 @@ class _AdminProductFormScreenState
     if (!_ready) {
       if (widget.isEditing && !provider.isLoading && provider.error != null) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Edit Product')),
+          appBar: AppBar(title: const Text('Sửa sản phẩm')),
           body: AppEmptyView(
             icon: Icons.error_outline,
-            title: 'Product Unavailable',
+            title: 'Sản phẩm không khả dụng',
             message: provider.error!,
           ),
         );
       }
       return const Scaffold(
-        body: SafeArea(child: AppLoading(message: 'Loading product...')),
+        body: SafeArea(child: AppLoading(message: 'Đang tải sản phẩm...')),
       );
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(widget.isEditing ? 'Edit Product' : 'Add Product'),
+        title: Text(widget.isEditing ? 'Sửa sản phẩm' : 'Thêm sản phẩm'),
       ),
       body: SafeArea(
         child: Form(
@@ -169,15 +169,15 @@ class _AdminProductFormScreenState
             children: [
               Text(
                 widget.isEditing
-                    ? 'Update ${_product?.name ?? 'product'}'
-                    : 'Create a catalog product',
+                    ? 'Cập nhật ${_product?.name ?? 'sản phẩm'}'
+                    : 'Tạo sản phẩm trong danh mục',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                'The catalog supports any number of products. Drinks use “can”; boxed products use “box”.',
+                'Danh mục hỗ trợ nhiều sản phẩm. Đồ uống dùng đơn vị lon, sản phẩm đóng hộp dùng đơn vị hộp.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -194,7 +194,8 @@ class _AdminProductFormScreenState
                   labelText: 'SKU',
                   hintText: 'milo, th_milk, ovaltine…',
                   border: OutlineInputBorder(),
-                  helperText: 'Unique system identifier; saved in lowercase.',
+                  helperText:
+                      'Mã định danh duy nhất; được lưu bằng chữ thường.',
                 ),
                 validator: (value) => _required(value, 'SKU'),
               ),
@@ -203,21 +204,21 @@ class _AdminProductFormScreenState
                 controller: _nameController,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(
-                  labelText: 'Display Name',
+                  labelText: 'Tên hiển thị',
                   hintText: 'Milo',
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) => _required(value, 'Display name'),
+                validator: (value) => _required(value, 'tên hiển thị'),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _aiClassController,
                 textCapitalization: TextCapitalization.none,
                 decoration: const InputDecoration(
-                  labelText: 'AI Class (optional)',
+                  labelText: 'Nhãn AI (không bắt buộc)',
                   hintText: 'milo',
                   border: OutlineInputBorder(),
-                  helperText: 'Unique label reserved for later AI mapping.',
+                  helperText: 'Nhãn duy nhất để ánh xạ mô hình AI.',
                 ),
               ),
               const SizedBox(height: 16),
@@ -228,11 +229,11 @@ class _AdminProductFormScreenState
                     child: TextFormField(
                       controller: _unitController,
                       decoration: const InputDecoration(
-                        labelText: 'Unit',
+                        labelText: 'Đơn vị',
                         hintText: 'box',
                         border: OutlineInputBorder(),
                       ),
-                      validator: (value) => _required(value, 'Unit'),
+                      validator: (value) => _required(value, 'Đơn vị'),
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -246,10 +247,10 @@ class _AdminProductFormScreenState
                         FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                       ],
                       decoration: const InputDecoration(
-                        labelText: 'Price (VND)',
+                        labelText: 'Giá (đ)',
                         border: OutlineInputBorder(),
                       ),
-                      validator: (value) => _nonNegativeNumber(value, 'price'),
+                      validator: (value) => _nonNegativeNumber(value, 'giá'),
                     ),
                   ),
                 ],
@@ -264,19 +265,20 @@ class _AdminProductFormScreenState
                   FilteringTextInputFormatter.allow(RegExp(r'[0-9.]')),
                 ],
                 decoration: const InputDecoration(
-                  labelText: 'Weight per Unit (grams)',
+                  labelText: 'Khối lượng mỗi sản phẩm (g)',
                   hintText: '600',
                   border: OutlineInputBorder(),
-                  helperText: 'Used by load-cell TAKE / RETURN calculations.',
+                  helperText:
+                      'Dùng để tính khối lượng khi lấy hoặc trả sản phẩm.',
                 ),
-                validator: (value) => _nonNegativeNumber(value, 'weight'),
+                validator: (value) => _nonNegativeNumber(value, 'khối lượng'),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _imageUrlController,
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
-                  labelText: 'Image URL (optional)',
+                  labelText: 'Địa chỉ ảnh (không bắt buộc)',
                   hintText: 'https://…',
                   border: OutlineInputBorder(),
                 ),
@@ -284,11 +286,11 @@ class _AdminProductFormScreenState
               const SizedBox(height: 16),
               SwitchListTile.adaptive(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                title: const Text('Active product'),
+                title: const Text('Sản phẩm đang hoạt động'),
                 subtitle: Text(
                   _isActive
-                      ? 'Visible in customer cabinet catalogs.'
-                      : 'Hidden from customers; history is preserved.',
+                      ? 'Hiển thị trong danh mục tủ của khách hàng.'
+                      : 'Ẩn với khách hàng; giữ nguyên lịch sử.',
                 ),
                 value: _isActive,
                 onChanged: (value) => setState(() => _isActive = value),
@@ -312,8 +314,8 @@ class _AdminProductFormScreenState
                     provider.isSubmitting
                         ? 'Saving...'
                         : widget.isEditing
-                        ? 'Save Changes'
-                        : 'Create Product',
+                        ? 'Lưu thay đổi'
+                        : 'Tạo sản phẩm',
                   ),
                 ),
               ),

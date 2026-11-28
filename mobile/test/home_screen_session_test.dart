@@ -181,33 +181,30 @@ void main() {
       final provider = SessionProvider(repo: repo, realtimeService: realtime);
       final router = await mountHome(tester, provider);
       expect(realtime.watchedSession, 'session-live');
-      expect(
-        find.text('Additional Top-up Required: 10,000 VND'),
-        findsOneWidget,
-      );
-      expect(find.text('Wallet Balance: 50,000 VND'), findsOneWidget);
-      expect(find.text('Cart Total: 60,000 VND'), findsOneWidget);
+      expect(find.text('Số tiền cần nạp thêm: 10.000 đ'), findsOneWidget);
+      expect(find.text('Số dư ví: 50.000 đ'), findsOneWidget);
+      expect(find.text('Tổng tiền giỏ hàng: 60.000 đ'), findsOneWidget);
       realtime.handler!(cart(1, [2, 1, 1, 1]));
       await tester.pump();
-      expect(find.text('4 types · 5 items'), findsOneWidget);
+      expect(find.text('4 loại · 5 sản phẩm'), findsOneWidget);
       realtime.handler!(cart(2, [1, 1, 1, 0]));
       realtime.balanceHandler!(balance(2, 1, warning: false));
       await tester.pump();
-      expect(find.text('3 types · 3 items'), findsOneWidget);
-      expect(find.textContaining('Additional Top-up Required'), findsNothing);
+      expect(find.text('3 loại · 3 sản phẩm'), findsOneWidget);
+      expect(find.textContaining('Số tiền cần nạp thêm'), findsNothing);
       realtime.handler!(cart(3, [2, 1, 1, 1]));
       realtime.balanceHandler!(balance(3, 1));
       await tester.pump();
       realtime.balanceHandler!(balance(3, 2, warning: false));
       await tester.pump();
-      expect(find.textContaining('Additional Top-up Required'), findsNothing);
-      expect(find.text('4 types · 5 items'), findsOneWidget);
+      expect(find.textContaining('Số tiền cần nạp thêm'), findsNothing);
+      expect(find.text('4 loại · 5 sản phẩm'), findsOneWidget);
       realtime.handler!(cart(4, [1]));
       await tester.pump();
-      expect(find.text('1 type · 1 item'), findsOneWidget);
+      expect(find.text('1 loại · 1 sản phẩm'), findsOneWidget);
       realtime.handler!(cart(5, []));
       await tester.pump();
-      expect(find.text('0 types · 0 items'), findsOneWidget);
+      expect(find.text('0 loại · 0 sản phẩm'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       router.dispose();
@@ -225,15 +222,15 @@ void main() {
       repo.lifecycleResponse = checkout('review_required', 2);
       await tester.pump(const Duration(seconds: 5));
       await tester.pump();
-      expect(find.textContaining('Additional Top-up Required'), findsNothing);
-      expect(find.text('Purchase requires verification'), findsOneWidget);
-      expect(find.text('Payment successful'), findsNothing);
+      expect(find.textContaining('Số tiền cần nạp thêm'), findsNothing);
+      expect(find.text('Giao dịch cần được xác minh'), findsOneWidget);
+      expect(find.text('Thanh toán thành công'), findsNothing);
       realtime.connected = false;
       repo.balanceResponse = balance(2, 2);
       repo.lifecycleResponse = checkout('payment_failed', 3);
       await tester.pump(const Duration(seconds: 5));
       await tester.pump();
-      expect(find.text('Payment failed'), findsOneWidget);
+      expect(find.text('Thanh toán thất bại'), findsOneWidget);
       expect(provider.balance!.insufficientBalance, isTrue);
       expect(provider.lifecycle!.lifecycleVersion, 3);
       // Stale snapshots cannot reinstate processing or erase the current warning.
@@ -241,7 +238,7 @@ void main() {
       repo.lifecycleResponse = checkout('finalizing', 1);
       await tester.pump(const Duration(seconds: 5));
       await tester.pump();
-      expect(find.text('Payment failed'), findsOneWidget);
+      expect(find.text('Thanh toán thất bại'), findsOneWidget);
       expect(provider.balance!.insufficientBalance, isTrue);
       await tester.pumpWidget(const SizedBox.shrink());
       router.dispose();
@@ -261,20 +258,20 @@ void main() {
       final router = await mountHome(tester, provider);
       realtime.lifecycleHandler!(checkout('finalizing', 1));
       await tester.pump();
-      expect(find.text('Processing checkout...'), findsOneWidget);
+      expect(find.text('Đang xử lý đơn hàng...'), findsOneWidget);
       realtime.lifecycleHandler!(checkout('review_required', 2));
       await tester.pump();
-      expect(find.text('Purchase requires verification'), findsOneWidget);
-      expect(find.text('Processing checkout...'), findsNothing);
+      expect(find.text('Giao dịch cần được xác minh'), findsOneWidget);
+      expect(find.text('Đang xử lý đơn hàng...'), findsNothing);
       realtime.lifecycleHandler!(checkout('payment_failed', 3));
       await tester.pump();
-      expect(find.text('Payment failed'), findsOneWidget);
-      await tester.tap(find.text('Review Order / Retry Payment'));
+      expect(find.text('Thanh toán thất bại'), findsOneWidget);
+      await tester.tap(find.text('Xem đơn hàng / Thử thanh toán lại'));
       await tester.pumpAndSettle();
       expect(find.text('Order retry flow'), findsOneWidget);
       router.pop();
       await tester.pump();
-      await tester.tap(find.text('Top Up Wallet'));
+      await tester.tap(find.text('Nạp tiền vào ví'));
       await tester.pumpAndSettle();
       expect(find.text('Top-up flow'), findsOneWidget);
       router.pop();
@@ -283,16 +280,16 @@ void main() {
         checkout('completed', 4, paymentStatus: 'unpaid'),
       );
       await tester.pump();
-      expect(find.text('Payment confirmation pending'), findsOneWidget);
-      expect(find.text('Payment successful'), findsNothing);
+      expect(find.text('Đang chờ xác nhận thanh toán'), findsOneWidget);
+      expect(find.text('Thanh toán thành công'), findsNothing);
       realtime.lifecycleHandler!(
         checkout('completed', 5, paymentStatus: 'paid'),
       );
       await tester.pump();
-      expect(find.text('Payment successful'), findsOneWidget);
-      expect(find.text('Your payment has been confirmed'), findsOneWidget);
-      expect(find.text('60.000 ₫'), findsOneWidget);
-      expect(find.text('10.000 ₫'), findsOneWidget);
+      expect(find.text('Thanh toán thành công'), findsOneWidget);
+      expect(find.text('Thanh toán đã được xác nhận'), findsOneWidget);
+      expect(find.text('60.000 đ'), findsOneWidget);
+      expect(find.text('10.000 đ'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       router.dispose();
     },
@@ -309,8 +306,8 @@ void main() {
       realtimeService: FakeRealtimeService(),
     );
     final router = await mountHome(tester, provider);
-    expect(find.text('Payment confirmation pending'), findsOneWidget);
-    expect(find.text('Payment successful'), findsNothing);
+    expect(find.text('Đang chờ xác nhận thanh toán'), findsOneWidget);
+    expect(find.text('Thanh toán thành công'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
     router.dispose();
   });

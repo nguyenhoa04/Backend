@@ -1,10 +1,13 @@
 from fastapi import APIRouter
 
 from app.api.v1.endpoints import (
+    account_terms,
+    academic_demo,
     admin_cabinets,
     admin_inventory_movements,
     admin_products,
     admin_users,
+    admin_sessions,
     auth,
     cabinets,
     device,
@@ -25,6 +28,9 @@ from app.api.v1.endpoints import (
 
 
 api_router = APIRouter()
+api_router.include_router(admin_sessions.router, prefix="/admin/sessions", tags=["Admin Sessions"])
+api_router.include_router(admin_sessions.device_router, prefix="/device", tags=["Device Reset"])
+api_router.include_router(academic_demo.router, prefix="/academic-demo", tags=["Academic Demo"])
 api_router.include_router(auth.router, prefix="/auth", tags=["Auth"])
 api_router.include_router(admin_cabinets.router, prefix="/admin/cabinets", tags=["Admin Cabinets"])
 api_router.include_router(
@@ -39,6 +45,7 @@ api_router.include_router(users.router, prefix="/users", tags=["Users"])
 api_router.include_router(wallets.router, prefix="/wallets", tags=["Wallets"])
 api_router.include_router(debts.router, prefix="/debts", tags=["Debts"])
 api_router.include_router(terms.router, prefix="/terms", tags=["Terms Acceptance"])
+api_router.include_router(account_terms.router, prefix="/account-terms", tags=["Account Consent"])
 api_router.include_router(qr_access.router, prefix="/qr-access", tags=["QR Access"])
 api_router.include_router(registration_qr.router, prefix="/registration-qr", tags=["Registration QR"])
 api_router.include_router(sessions.router, prefix="/sessions", tags=["Shopping Sessions"])

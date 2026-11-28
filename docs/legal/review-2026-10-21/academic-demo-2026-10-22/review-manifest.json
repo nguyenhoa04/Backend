@@ -1,0 +1,43 @@
+{
+  "status": "DRAFT — NOT EFFECTIVE",
+  "scope": "academic-research-demo-virtual-wallet-simulated-debt",
+  "approval_status": "PENDING",
+  "published": false,
+  "documents": {
+    "terms": {
+      "file": "terms-of-use-v1.1-academic-demo-review.md",
+      "version": "terms-1.1-academic-demo-review-20261022",
+      "sha256": "bc32a3a18b4c232e514a6b9a29e8b5c45120b206e2a71094d7ecff06a2b24ad7",
+      "approved_sha256": null,
+      "source": "../terms-of-use-v1.1-review.md",
+      "source_sha256": "fd8a82c77aa0d421aab85e99afbf74b12b9bbf01c90c3eb6e46dad422b7a9aca"
+    },
+    "summary": {
+      "file": "terms-registration-summary-v1.1-academic-demo-review.md",
+      "version": "terms-1.1-academic-demo-review-20261022",
+      "sha256": "2ebc9829565de23dfae937c1982a8be639ffb0c19064c73b385344ef2249303e",
+      "approved_sha256": null,
+      "source": "../terms-registration-summary-v1.1-review.md",
+      "source_sha256": "87d5359eb0b97ddd7f637e262a317ea84464a343fd465b30f66fce6cc0b63ba9"
+    },
+    "privacy": {
+      "file": "privacy-policy-v1.0-academic-demo-review.md",
+      "version": "privacy-1.0-academic-demo-review-20261022",
+      "sha256": "42653cd163bb7ce364396a4057f46c784e28823c3b625e5986a0f7b2f3d64edd",
+      "approved_sha256": null,
+      "source": "../privacy-policy-v1.0-review.md",
+      "source_sha256": "4369fb029bff58979f82678a58a38a62ffc6cc2360b4324398055980cd6d9c6d"
+    },
+    "purchase": {
+      "file": "purchase-and-debt-agreement-v1.0-academic-demo-review.txt",
+      "version": "purchase-debt-1.0-academic-demo-review-20261022",
+      "sha256": "15d33858f8ac9b80a52ddfe9fe5940c182f4d08bedd4d37d618cc7649645eb69",
+      "approved_sha256": null,
+      "source": "../purchase-and-debt-agreement-v1.0-review.txt",
+      "source_sha256": "3456765d0bfd9f93bc773163e5fb56a8019a62988e5048f6d884a5a59eed5dc3"
+    }
+  },
+  "review_date": "2026-10-22",
+  "publication_authorized": false,
+  "payment_activation_authorized": false
+}

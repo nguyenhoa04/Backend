@@ -39,8 +39,12 @@ def override_get_db() -> Generator[Session, None, None]:
 def setup_database() -> Generator[None, None, None]:
     previous_legacy_device_auth = settings.ALLOW_LEGACY_SHARED_DEVICE_KEY
     previous_auto_pay = settings.AUTO_PAY_ON_FINALIZE
+    previous_minimum = settings.MIN_WALLET_BALANCE_TO_UNLOCK
     settings.AUTO_CREATE_TABLES = False
     settings.AUTO_PAY_ON_FINALIZE = False
+    # Policy cases must not inherit an operator's local .env threshold. Tests
+    # for another minimum explicitly override this stable baseline themselves.
+    settings.MIN_WALLET_BALANCE_TO_UNLOCK = 50000
     # Older flow tests exercise the deprecated shared-key mode. Dedicated
     # authorization tests disable it and verify production behavior.
     settings.ALLOW_LEGACY_SHARED_DEVICE_KEY = True
@@ -50,6 +54,7 @@ def setup_database() -> Generator[None, None, None]:
     yield
     settings.ALLOW_LEGACY_SHARED_DEVICE_KEY = previous_legacy_device_auth
     settings.AUTO_PAY_ON_FINALIZE = previous_auto_pay
+    settings.MIN_WALLET_BALANCE_TO_UNLOCK = previous_minimum
     app.dependency_overrides.clear()
     Base.metadata.drop_all(bind=test_engine)
 

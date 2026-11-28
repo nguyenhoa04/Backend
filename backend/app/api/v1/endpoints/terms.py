@@ -18,6 +18,13 @@ router = APIRouter()
 
 @router.get("/current", response_model=DebtTermsStatusResponse)
 def get_current_terms(db: DBSessionDep):
+    if settings.ACADEMIC_DEMO_MODE:
+        from app.services.academic_demo_service import AcademicDemoService
+        doc = AcademicDemoService(db).documents()['documents']['purchase']
+        return DebtTermsStatusResponse(mode='demo', terms_version=doc['version'],
+            document_sha256=doc['document_sha256'], document_url=None,
+            acceptance_required_for_purchase=settings.DEBT_SETTLEMENT_ENABLED,
+            debt_settlement_enabled=settings.DEBT_SETTLEMENT_ENABLED)
     registry = TermsDocumentService(db)
     document, generation = registry.snapshot()
     return DebtTermsStatusResponse(
@@ -35,6 +42,10 @@ def get_current_terms(db: DBSessionDep):
 
 @router.get("/acceptance", response_model=TermsAcceptanceStatusResponse)
 def get_my_terms_acceptance(db: DBSessionDep, current_user: CurrentUserDep):
+    if settings.ACADEMIC_DEMO_MODE:
+        return TermsAcceptanceStatusResponse(mode='demo',
+            terms_version=TermsAcceptanceService(db).current_version(), accepted=False,
+            demo_acknowledged=TermsAcceptanceService(db).is_current_accepted(current_user.id))
     acceptance = TermsAcceptanceService(db).get_current(current_user.id)
     return TermsAcceptanceStatusResponse(
         terms_version=acceptance.terms_version if acceptance else TermsAcceptanceService(db).current_version(),

@@ -8,7 +8,7 @@ class AppEmptyView extends StatelessWidget {
 
   const AppEmptyView({
     super.key,
-    this.message = 'No data available.',
+    this.message = 'Chưa có dữ liệu.',
     this.icon = Icons.inbox_outlined,
     this.title,
   });

@@ -188,6 +188,10 @@ class SettlementReceiptService:
         return (transaction.wallet_id == wallet.id and transaction.user_id == wallet.user_id
                 and transaction.status == WalletTransactionStatus.COMPLETED and transaction.direction == direction)
 
+    def verify_payable_order(self, session, final, order):
+        """Recheck the original physical/cart proof before resuming payment."""
+        self._physical(SettlementProjection(session, final, order, None, None))
+
     def _physical(self, view):
         session, final, order = view.session, view.final, view.order
         assertion = SessionFinalRequest.model_validate(final.payload_json)

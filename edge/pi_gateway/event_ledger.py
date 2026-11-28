@@ -1,4 +1,5 @@
 from __future__ import annotations
+from session_reset_store import initialize_reset_schema, assert_live, blocked
 
 import json
 import sqlite3
@@ -53,6 +54,7 @@ class EventLedger:
         inserted = []
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            assert_live(connection, session_id)
             for result in results:
                 final = connection.execute("SELECT payload_json FROM edge_session_final WHERE session_id=?", (session_id,)).fetchone()
                 if final and json.loads(final[0])["final_status"] != "REVIEW_REQUIRED":
@@ -124,6 +126,9 @@ class EventLedger:
                 result.onset_id, result.event_id, committed_at, monotonic_ms,
             )
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if blocked(connection, session_id):
+                return inserted
             connection.executemany(
                 "INSERT OR IGNORE INTO delivery_commit_receipts(event_id, committed_at_unix_ms, committed_at_monotonic_ms) VALUES (?, ?, ?)",
                 [(result.event_id, committed_at, monotonic_ms) for result in inserted],
@@ -138,6 +143,8 @@ class EventLedger:
 
     def save_checkout_state(self, session_id: str, state: dict) -> None:
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            assert_live(connection, session_id)
             connection.execute("INSERT INTO edge_checkout_state VALUES (?, ?) ON CONFLICT(session_id) "
                                "DO UPDATE SET state_json=excluded.state_json", (session_id, json.dumps(state, sort_keys=True)))
 
@@ -153,13 +160,14 @@ class EventLedger:
 
     def list_session_finals(self) -> list[dict]:
         with self._connect() as connection:
-            rows = connection.execute("SELECT payload_json FROM edge_session_final ORDER BY created_at DESC").fetchall()
+            rows = connection.execute("SELECT payload_json FROM edge_session_final WHERE session_id NOT IN (SELECT session_id FROM session_reset_receipts) ORDER BY created_at DESC").fetchall()
         return [json.loads(row[0]) for row in rows]
 
     def commit_session_final(self, session_id: str, payload: dict, *, outbox_writer) -> dict:
         """One immutable final decision and outbox in the shared SQLite transaction."""
         with self._connect() as connection:
             connection.execute("BEGIN IMMEDIATE")
+            assert_live(connection, session_id)
             row = connection.execute("SELECT payload_json FROM edge_session_final WHERE session_id=?", (session_id,)).fetchone()
             if row:
                 return json.loads(row[0])
@@ -168,6 +176,9 @@ class EventLedger:
             outbox_writer(connection, session_id, payload)
             connection.commit()
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            if blocked(connection, session_id):
+                return payload
             connection.execute("INSERT OR IGNORE INTO delivery_commit_receipts VALUES (?, ?, ?)",
                                (payload["final_event_id"], time.time() * 1000, time.monotonic() * 1000))
         return payload
@@ -266,6 +277,8 @@ class EventLedger:
     ) -> None:
         now = _utc_now_iso()
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
+            assert_live(connection, session_id)
             connection.execute(
                 """
                 INSERT INTO session_vision_state (
@@ -313,8 +326,13 @@ class EventLedger:
             pending_interactions=pending,
         )
 
+    def session_reset_blocked(self, session_id) -> bool:
+        with self._connect() as connection:
+            return blocked(connection, session_id)
+
     def _init_db(self) -> None:
         with self._connect() as connection:
+            initialize_reset_schema(connection)
             connection.execute("CREATE TABLE IF NOT EXISTS edge_checkout_state (session_id TEXT PRIMARY KEY, state_json TEXT NOT NULL)")
             connection.execute("CREATE TABLE IF NOT EXISTS edge_session_final (session_id TEXT PRIMARY KEY, final_event_id TEXT UNIQUE NOT NULL, payload_json TEXT NOT NULL, created_at TEXT NOT NULL)")
             connection.execute("CREATE TABLE IF NOT EXISTS delivery_commit_receipts (event_id TEXT PRIMARY KEY, committed_at_unix_ms REAL NOT NULL, committed_at_monotonic_ms REAL NOT NULL)")

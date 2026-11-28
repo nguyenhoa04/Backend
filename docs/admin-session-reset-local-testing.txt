@@ -1,0 +1,236 @@
+HỦY VÀ ĐẶT LẠI PHIÊN BỊ KẸT — HƯỚNG DẪN KIỂM THỬ CỤC BỘ
+
+Phạm vi
+-------
+Thay đổi nguồn trên nhánh hiện tại; chưa triển khai, chưa migrate database
+đang dùng, chưa chạy Gateway hay thao tác phần cứng. Không thay đổi .env,
+giá, số dư, thanh toán, công nợ, calibration hoặc firmware.
+
+Luồng: Admin yêu cầu -> RESET_PENDING -> Pi xác nhận STATUS vật lý mới ->
+chặn gửi sự kiện cũ, dọn đúng phiên và bộ nhớ -> STATUS vật lý mới sau dọn ->
+ACK đã lưu ở Backend -> CANCELLED. Chỉ lúc đó phiên QR mới được phép tạo.
+
+Backend từ chối cả reset lẫn xóa nếu phiên đã có Order, Debt,
+WalletTransaction hoặc InventoryMovement. Dùng quy trình đối soát/bồi hoàn
+hiện có cho các phiên này; tính năng này không tự hoàn tiền hay xóa chứng từ.
+Giỏ hàng và lịch sử được giữ lại khi hủy thông thường. Admin phải kiểm tra
+hàng thực tế nếu phiên bị hủy đã có thao tác lấy/trả sản phẩm.
+
+API contract
+------------
+Authorization: Bearer <access_token của tài khoản ADMIN hiện có>.
+Operator/customer không có quyền này.
+
+GET /api/v1/admin/sessions?offset=0&limit=30
+  {items:[session details], total, offset, limit}; limit tối đa 100.
+GET /api/v1/admin/sessions/{session_id}
+  Có trạng thái, checkout_state, chứng từ liên quan, hardware mới nhất,
+  lý do/admin/trạng thái trước reset và thông tin ACK.
+POST /api/v1/admin/sessions/{session_id}/reset
+  {"reason":"Lý do ít nhất 5 ký tự", "confirm_session_code":"MÃ PHIÊN THẬT"}
+  202: {operation_id, session_id, cabinet_id, state:"RESET_PENDING", ...}
+  200: retry của operation đã COMPLETED, cùng operation_id.
+  Pi offline/cửa chưa an toàn: 202 RESET_PENDING với automatic_retry=true,
+  progress_message và gateway_error; chưa cleanup hoặc coi là hủy xong.
+  409: RESET_FINANCIAL_RECORDS,
+       RESET_SESSION_CONFLICT hoặc RESET_CONFIRMATION_REQUIRED.
+  403: không phải admin. 404: phiên không tồn tại. 422: payload sai schema.
+  Không trả thành công hoàn tất chỉ vì gửi được lệnh tới Pi.
+
+GET /api/v1/device/reset-commands
+  {commands:[{operation_id,session_id,cabinet_id,type:"CANCEL_RESET_SESSION",
+              state:"RESET_PENDING"}]}
+POST /api/v1/device/reset-commands/{operation_id}/ack
+  Cabinet-bound device authentication hiện có, không nhận shared-key legacy.
+  {session_id, outcome:"COMPLETED"|"RETRYABLE_FAILURE", error?,
+   door_state, lock_state, is_online, observed_at, active_session_id,
+   cleanup_receipt:{operation_id,session_id,complete:true,stores:[...]}}
+  Pi chỉ gửi COMPLETED sau khi kiểm tra cửa đóng, khóa an toàn, firmware
+  session idle nếu firmware cung cấp trường đó, dọn xong và đọc STATUS mới.
+  Backend kiểm tra cabinet, operation, freshness, active_session_id rỗng
+  và receipt trước khi lưu COMPLETED/CANCELLED. Retry ACK là idempotent.
+
+POST /api/v1/admin/sessions/{session_id}/hard-delete
+  Payload reset + "confirm_hard_delete":true; UI có xác nhận thứ hai.
+  Mặc định TẮT. Chỉ môi trường academic demo cô lập có marker/path/instance
+  hợp lệ, bật ADMIN_SESSION_HARD_DELETE_ENABLED=true, đã ACK và không có
+  chứng từ mới được xóa hàng phiên. Audit archive, raw telemetry, events,
+  dấu chặn Backend/Pi vẫn còn. Không xóa tombstone sau khi hoàn tất.
+
+Sự kiện cũ, kể cả duplicate idempotency key, nhận 409 SESSION_RESET.
+RESET_PENDING vẫn chiếm tủ và chặn unlock cho đến ACK. Không có lệnh mở
+khóa, TARE, CALIBRATE hoặc sự kiện cửa giả trong đường reset.
+
+Dữ liệu Gateway và khôi phục
+---------------------------
+Đường dẫn lấy từ queue/ledger đang hoạt động, nguồn settings tương ứng:
+PI_QUEUE_DB_PATH và EVENT_LEDGER_DB_PATH; đường dẫn tương đối phụ thuộc cwd.
+Hỗ trợ hai file riêng cho cleanup. Không đổi yêu cầu shared-store của luồng
+checkout hiện có.
+
+Xóa có điều kiện session_id từ outbox_queue, fusion_event_ledger,
+edge_session_final, edge_checkout_state, session_vision_state và chỉ các
+delivery_commit_receipts thuộc event_id của phiên. Giữ bản archive và
+session_reset_receipts ở từng file. Chặn enqueue, commit và gửi lại phiên cũ.
+Hai file SQLite không có một transaction crash-atomic chung: fence tất cả
+trước, transaction riêng từng file, retry theo journal; ACK chỉ sau tất cả
+đã CLEANED. Lỗi file/busy/schema hoặc mất mạng giữ pending, không giả ACK.
+
+HTTP đang gửi được drain trước cleanup, các HTTP lane thông thường vẫn chạy
+song song. Luồng UART không chờ reader HTTP đang bận. Trạng thái TempCart,
+SensorFusion, vision, checkout, shelf weights và baseline cũ được xóa đúng
+phiên; không đụng calibration hoặc NVS. Phiên mới phải lấy baseline mới.
+
+Lệnh chuẩn bị — CHỈ thực hiện sau khi duyệt thay đổi
+--------------------------------------------------
+1. Dừng Backend/Gateway của môi trường test trước khi thay code/migrate.
+   Không chạy hai Gateway cùng điều khiển một ESP32. Giữ nguyên .env,
+   camera/shelf config, firmware và DB hiện có. Không dùng git reset/clean.
+
+2. Chọn profile test đã xác nhận. Ví dụ trên Mac:
+
+   cd /Users/thanhhoa/Documents/Backend/backend
+   export BACKEND_PROFILE='/đường/dẫn/profile-test-đã-xác-nhận.env'
+   set -a
+   source "$BACKEND_PROFILE"
+   set +a
+
+   Kiểm tra DB thực sự được Settings chọn, không in khóa bí mật:
+
+   ../.venv/bin/python - <<'PY'
+   from pathlib import Path
+   from sqlalchemy.engine import make_url
+   from app.core.config import settings
+   import sqlite3
+   url = make_url(settings.DATABASE_URL)
+   assert url.drivername == 'sqlite', 'Chỉ dành cho SQLite local test'
+   path = Path(url.database).resolve(strict=True)
+   assert str(path).startswith('/private/tmp/'), 'DỪNG: chưa xác nhận DB cô lập'
+   with sqlite3.connect(path.as_uri()+'?mode=ro', uri=True) as db:
+       print('DATABASE:', path)
+       print('REVISION:', db.execute('SELECT version_num FROM alembic_version').fetchall())
+       print('INTEGRITY:', db.execute('PRAGMA integrity_check').fetchone())
+       print('FK ERRORS:', db.execute('PRAGMA foreign_key_check').fetchall())
+   print('HARD DELETE:', settings.ADMIN_SESSION_HARD_DELETE_ENABLED)
+   print('AUTO PAY:', settings.AUTO_PAY_ON_FINALIZE)
+   print('DEBT:', settings.DEBT_SETTLEMENT_ENABLED)
+   PY
+
+   Với academic demo, file DB có marker gắn chặt path/instance. KHÔNG copy
+   runtime.db sang đường dẫn mới rồi khởi động như một demo hợp lệ.
+   Có thể migrate bản copy để diễn tập nhưng marker của copy không hợp lệ
+   cho startup. Muốn test ở DB mới, dùng workflow academic demo hiện có với
+   clean isolated seed; không sửa marker để vượt qua kiểm tra.
+
+3. Sau khi xác nhận DB cô lập đích, backup SQLite bằng backup API trước
+   migration, tránh copy riêng file .db khi còn WAL chưa checkpoint:
+
+   ../.venv/bin/python - <<'PY'
+   from pathlib import Path
+   from datetime import datetime
+   from sqlalchemy.engine import make_url
+   from app.core.config import settings
+   import sqlite3
+   path = Path(make_url(settings.DATABASE_URL).database).resolve(strict=True)
+   assert str(path).startswith('/private/tmp/')
+   backup = path.with_name(path.name+'.before-admin-reset-'+datetime.now().strftime('%Y%m%d-%H%M%S')+'.bak')
+   assert not backup.exists()
+   with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as source, sqlite3.connect(backup) as target:
+       source.backup(target)
+       assert target.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+   backup.chmod(0o400)
+   print('BACKUP:', backup)
+   PY
+
+   AUTO_CREATE_TABLES=false ../.venv/bin/python -m alembic current
+   AUTO_CREATE_TABLES=false ../.venv/bin/python -m alembic upgrade 20261029_0022
+   AUTO_CREATE_TABLES=false ../.venv/bin/python -m alembic current
+
+   Chạy lại kiểm tra read-only ở bước 2. Không stamp revision hoặc bỏ qua
+   lỗi migration/schema. Chưa kiểm thử migration PostgreSQL ở máy này.
+
+4. Khởi động Backend test; giữ các cờ thanh toán đã được duyệt của profile.
+   Reset không cần bật debt/payment. Đặt hard-delete=false cho test thường.
+
+   ADMIN_SESSION_HARD_DELETE_ENABLED=false AUTO_CREATE_TABLES=false \
+     ../.venv/bin/python -m uvicorn main:app --host 0.0.0.0 --port 18000 --workers 1
+
+5. Pi: sao lưu riêng các file queue/ledger thật bằng SQLite backup API
+   tương tự bước 3, sau khi dừng Gateway. Đọc settings từ đúng cwd đang dùng:
+
+   cd ~/smart-vending-v2/edge/pi_gateway
+   python3 - <<'PY'
+   from pathlib import Path
+   from config import load_settings
+   s=load_settings()
+   print('BACKEND:', s.backend_base_url)
+   print('QUEUE:', Path(s.queue_db_path).resolve())
+   print('LEDGER:', Path(s.event_ledger_db_path).resolve())
+   print('CABINET:', s.cabinet_code)
+   PY
+
+   Dùng Python/venv đang có trên Pi. Cập nhật source qua quy trình đồng bộ
+   được duyệt riêng, không ghi đè .env/camera/calibration/DB. Device key phải
+   ràng buộc đúng cabinet; Mac và Pi cần đồng bộ giờ cho freshness.
+   Chỉ sau khi cho phép test phần cứng, chạy Gateway theo cách hiện có:
+
+   python3 app.py
+
+6. Flutter trên Mac hoặc điện thoại thật:
+
+   cd /Users/thanhhoa/Documents/Backend/mobile
+   flutter devices
+   flutter run -d <DEVICE_ID> --dart-define=BASE_URL=http://<MAC_WIFI_IP>:18000
+
+   Kiểm tra mục cài đặt Backend trong app: lựa chọn đã lưu có thể ghi đè
+   BASE_URL. Đăng nhập tài khoản admin thật của DB test, vào dashboard ->
+   Quản lý phiên mua sắm. Không tự tạo quyền/consent hoặc sửa số dư để test.
+
+E2E thủ công — chỉ với dữ liệu mô phỏng và sau khi được phép phần cứng
+--------------------------------------------------------------------
+A. Chọn phiên kẹt không có chứng từ, kiểm tra cửa thực sự đóng và khóa.
+   Nhập lý do + mã phiên, xác nhận. Phải thấy pending trước ACK, rồi cancelled.
+B. Cửa mở/unlocked hoặc telemetry cũ: giữ RESET_PENDING, tự thử lại; không
+   cleanup, không ACK hoàn tất, không phát UNLOCK/LOCK để vượt kiểm tra.
+C. Ngắt mạng Pi sau trạng thái an toàn mới: có thể pending, không báo hoàn tất.
+   Kết nối lại: retry cùng operation, chỉ hoàn tất sau cleanup và STATUS mới.
+   Nếu Pi đã offline/stale trước khi yêu cầu, Backend vẫn lưu intent pending
+   và tự chờ Pi, không yêu cầu admin bấm gửi lại.
+D. Retry/click lặp lại, ACK mất hoặc restart Pi/Backend: không tạo operation
+   thứ hai, không gửi lại event cũ. Đối chiếu audit/receipt, không xóa journal.
+E. Replay event/cart/SESSION_FINAL cũ trong bộ kiểm thử: 409 SESSION_RESET;
+   hai session khác vẫn còn nguyên queue/ledger/receipts/số dư/chứng từ.
+F. Phiên có order/debt/wallet/inventory record: nút bị khóa và API từ chối.
+G. Scan QR mới sau ACK: session UUID mới, giỏ rỗng, lấy baseline camera/cân
+   mới cho TỪNG kệ đang bật trước unlock; không cần restart Backend hay Pi.
+   Mọi guard consent/wallet/debt/inventory cũ vẫn áp dụng.
+H. Chỉ trong demo có marker hợp lệ, bật riêng hard-delete nếu thực sự cần,
+   xác nhận hai lần; thử lại phải idempotent, audit/tombstone phải còn nguyên.
+
+Giới hạn: lệnh UART UNLOCK đã phát trước khi reset tới Pi không thể thu hồi
+bằng HTTP. Reset không giả lập interlock: tiếp tục pending nếu STATUS vật lý
+chưa đóng/khóa/idle. Không dùng reset thay cho xử lý cửa/khóa lỗi.
+
+Rollback
+--------
+Chưa có reset record: có thể downgrade 0022 sau backup, hoặc phục hồi backup
+đúng runtime test đã dừng. Khi có tombstone, downgrade cố ý bị chặn: không
+xóa audit/reset receipts để ép chạy bản cũ. Ưu tiên sửa tiến về trước; giữ
+Backend/Pi có fence cùng phiên bản cho đến khi mọi reset đã được xử lý.
+Không phục hồi DB/queue cũ trong lúc hệ thống đang chạy: sẽ hồi sinh event.
+
+Kiểm thử tự động (không vận hành phần cứng)
+----------------------------------------
+Từ repository root:
+DATABASE_URL=sqlite:// AUTO_CREATE_TABLES=false REDIS_ENABLED=false \
+ACADEMIC_DEMO_MODE=false DEBT_SETTLEMENT_ENABLED=false DEBT_PROCESSING_JOB_ENABLED=false \
+  .venv/bin/python -m pytest backend/tests edge/pi_gateway/tests -q
+
+cd mobile
+flutter analyze
+flutter test test/admin_session_reset_test.dart
+flutter test
+cd ..
+git diff --check
+
+Kiểm thử mô phỏng UART/HTTP không chứng minh an toàn phần cứng thực tế.

@@ -31,6 +31,9 @@ class DeviceEventService:
         self.cart_committed_at_monotonic_ms = None
 
     def create_device_event(self, payload: DeviceEventCreate) -> DeviceEvent:
+        if payload.session_id:
+            from app.services.session_reset_guard import ensure_session_not_reset
+            ensure_session_not_reset(self.db, payload.session_id)
         cabinet = self.cabinet_repository.get_by_id(payload.cabinet_id)
         if not cabinet:
             raise NotFoundError("Cabinet not found.")

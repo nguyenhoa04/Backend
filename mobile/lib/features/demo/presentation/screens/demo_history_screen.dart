@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -22,8 +23,8 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
   @override
   void initState() {
     super.initState();
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
-    _dateFormat = DateFormat('dd/MM/yyyy HH:mm');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
+    _dateFormat = AppVi.dateFormat('dd/MM/yyyy HH:mm');
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -45,7 +46,7 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
 
   String _formatMoney(double? amount) {
     final value = amount ?? 0;
-    return '${_currencyFormat.format(value)} VND';
+    return '${_currencyFormat.format(value)} đ';
   }
 
   Color _paymentColor(String paymentStatus) {
@@ -66,18 +67,18 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Refund Demo'),
+        title: const Text('Thử nghiệm hoàn tiền'),
         actions: [
           IconButton(
             onPressed: demo.isLoading ? null : _load,
-            tooltip: 'Refresh history',
+            tooltip: 'Tải lại lịch sử',
             icon: const Icon(Icons.refresh),
           ),
         ],
       ),
       body: SafeArea(
         child: demo.isLoading && !demo.hasLoaded
-            ? const AppLoading(message: 'Loading refund demo...')
+            ? const AppLoading(message: 'Đang tải thử nghiệm hoàn tiền...')
             : RefreshIndicator(
                 onRefresh: _load,
                 child: ListView(
@@ -90,13 +91,13 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
                     const AppInlineMessage(
                       tone: AppInlineMessageTone.info,
                       message:
-                          'Refund requires an admin account and only applies to an order that was already paid.',
+                          'Hoàn tiền cần tài khoản quản trị và chỉ áp dụng cho đơn đã thanh toán.',
                     ),
                     const SizedBox(height: 12),
                     const AppInlineMessage(
                       tone: AppInlineMessageTone.info,
                       message:
-                          'Do not use refund to explain put-back behavior. Put-back belongs to the reduced final cart before checkout.',
+                          'Trả lại sản phẩm sẽ giảm giỏ hàng trước thanh toán; hoàn tiền chỉ áp dụng sau thanh toán.',
                     ),
                     if (demo.error != null) ...[
                       const SizedBox(height: 12),
@@ -111,7 +112,7 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
                     ],
                     const SizedBox(height: 24),
                     Text(
-                      'Refund API order',
+                      'Thứ tự yêu cầu hoàn tiền',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -144,7 +145,7 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
                     ),
                     const SizedBox(height: 24),
                     Text(
-                      'Paid orders',
+                      'Đơn đã thanh toán',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -154,7 +155,7 @@ class _DemoHistoryScreenState extends ConsumerState<DemoHistoryScreen> {
                       const AppEmptyView(
                         icon: Icons.history,
                         message:
-                            'No demo orders yet. Complete a normal purchase first, then come back here for the refund scenario.',
+                            'Chưa có đơn thử nghiệm. Hãy hoàn tất một lần mua hàng rồi quay lại thử hoàn tiền.',
                       )
                     else
                       ...demo.orderHistory.map(
@@ -218,7 +219,7 @@ class _WalletHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Demo wallet balance',
+                  'Số dư ví thử nghiệm',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -287,7 +288,7 @@ class _OrderCard extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: Text(
-                    order.paymentStatus.toUpperCase(),
+                    AppVi.status(order.paymentStatus),
                     style: TextStyle(
                       color: paymentColor,
                       fontWeight: FontWeight.bold,
@@ -298,7 +299,7 @@ class _OrderCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              '$dateLabel • ${order.items.length} line items',
+              '$dateLabel • ${order.items.length} dòng sản phẩm',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -313,8 +314,8 @@ class _OrderCard extends StatelessWidget {
             const SizedBox(height: 12),
             Text(
               order.paymentStatus == 'refunded'
-                  ? 'Refund complete.'
-                  : 'Use refund only if you want to show an after-payment correction.',
+                  ? 'Đã hoàn tiền.'
+                  : 'Chỉ dùng hoàn tiền để điều chỉnh sau khi thanh toán.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -326,7 +327,9 @@ class _OrderCard extends StatelessWidget {
                 onPressed: isLoading ? null : onRefund,
                 icon: const Icon(Icons.assignment_return_outlined),
                 label: Text(
-                  order.paymentStatus == 'refunded' ? 'Refunded' : 'Refund',
+                  order.paymentStatus == 'refunded'
+                      ? 'Đã hoàn tiền'
+                      : 'Hoàn tiền',
                 ),
               ),
             ),

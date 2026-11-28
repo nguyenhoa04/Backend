@@ -55,13 +55,13 @@ class QrScanProvider extends ChangeNotifier {
   Future<RegistrationQrValidationModel?> validateRegistrationQr() async {
     final content = _lastScan;
     if (content == null || !content.isRegister) {
-      setError('This QR code is not a registration QR.');
+      setError('Mã QR này không phải mã đăng ký.');
       return null;
     }
 
     if (content.registrationToken == null ||
         content.registrationToken!.isEmpty) {
-      setError('Registration QR is missing the backend validation token.');
+      setError('Mã QR đăng ký thiếu mã xác minh của máy chủ.');
       return null;
     }
 

@@ -48,6 +48,16 @@ Future<void> eventually(bool Function() condition) async {
 
 void main() {
   final url = Platform.environment['DEBT_E2E_URL'];
+  final initialDebt = int.parse(
+    Platform.environment['DEBT_E2E_DEBT'] ?? '10000',
+  );
+  final minimum = int.parse(
+    Platform.environment['DEBT_E2E_MINIMUM'] ?? '20000',
+  );
+  final topupAmount = int.parse(
+    Platform.environment['DEBT_E2E_TOPUP'] ?? '50000',
+  );
+  final balanceAfter = topupAmount - initialDebt;
   test(
     'Live Flutter repositories recover Pi settlement, repay once, reconnect and regain purchase eligibility',
     () async {
@@ -81,8 +91,9 @@ void main() {
       try {
         await debts.refresh();
         expect(debts.error, isNull);
-        expect(debts.summary!.outstandingDebtTotal, 10000);
-        expect(debts.summary!.requiredTopup, 30000);
+        expect(debts.summary!.outstandingDebtTotal, initialDebt);
+        expect(debts.summary!.minimumBalance, minimum);
+        expect(debts.summary!.requiredTopup, initialDebt + minimum);
         expect(debts.accepted, isTrue);
         expect(debts.purchaseBlocked, isTrue);
         await expectLater(
@@ -96,12 +107,17 @@ void main() {
           ),
         );
         expect(sessions.currentSession, isNull);
-        expect(sessions.unlockError!.details!['required_topup'], 30000);
+        expect(
+          sessions.unlockError!.details!['required_topup'],
+          initialDebt + minimum,
+        );
 
         sessions.watchTempCartForSession(sessionId);
         await sessions.loadLifecycleForSession(sessionId);
         await eventually(
-          () => socket.isConnected && sessions.lifecycle?.debtOriginal == 10000,
+          () =>
+              socket.isConnected &&
+              sessions.lifecycle?.debtOriginal == initialDebt,
         );
         expect(sessions.lifecycle!.paymentStatus, 'partially_paid');
         expect(sessions.lifecycle!.charged, 50000);
@@ -109,20 +125,22 @@ void main() {
           sessions.lifecycle!.isCompleted,
           isTrue,
         ); // Settled, still not paid.
-        expect(await wallet.topUp(userId, 50000), isTrue);
-        expect(wallet.lastTopupDebtApplied, 10000);
-        expect(wallet.lastTopupWalletBalance, 40000);
+        expect(sessions.lifecycle!.settlementState, 'SETTLED_WITH_DEBT');
+        expect(sessions.lifecycle!.total, 50000 + initialDebt);
+        expect(await wallet.topUp(userId, topupAmount), isTrue);
+        expect(wallet.lastTopupDebtApplied, initialDebt);
+        expect(wallet.lastTopupWalletBalance, balanceAfter);
         // Lost-response retry must replay the original wallet credit/allocation.
         final replay = await walletRepo.topUp(
           userId,
-          amount: 50000,
+          amount: topupAmount,
           idempotencyKey: 'flutter-live-topup',
         );
         expect(replay.transaction.id, wallet.lastTopupId);
-        expect(replay.wallet.balanceVnd, 40000);
+        expect(replay.wallet.balanceVnd, balanceAfter);
         await eventually(() => sessions.lifecycle?.paymentStatus == 'paid');
         expect(sessions.lifecycle!.charged, 50000);
-        expect(sessions.lifecycle!.debtOriginal, 10000);
+        expect(sessions.lifecycle!.debtOriginal, initialDebt);
         expect(sessions.lifecycle!.debtRemaining, 0);
 
         socket.stop();
@@ -130,16 +148,16 @@ void main() {
         await eventually(() => socket.isConnected);
         await sessions.loadLifecycleForSession(sessionId);
         await debts.refresh();
-        expect(debts.summary!.walletBalance, 40000);
+        expect(debts.summary!.walletBalance, balanceAfter);
         expect(debts.summary!.requiredTopup, 0);
         expect(debts.summary!.purchaseEligible, isTrue);
-        expect(debts.repayments.single.amount, 10000);
+        expect(debts.repayments.single.amount, initialDebt);
         expect(debts.repayments.single.topupId, wallet.lastTopupId);
         final restored = SessionProvider(repo: sessionRepo);
         restored.watchTempCartForSession(sessionId);
         await restored.loadLifecycleForSession(sessionId);
         expect(restored.lifecycle!.debtRemaining, 0);
-        expect(restored.lifecycle!.debtOriginal, 10000);
+        expect(restored.lifecycle!.debtOriginal, initialDebt);
         restored.dispose();
         final authorized = await sessionRepo.requestUnlock(cabinet);
         expect(authorized?.status, 'authorized');

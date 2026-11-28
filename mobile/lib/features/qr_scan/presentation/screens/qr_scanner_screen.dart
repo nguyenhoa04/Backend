@@ -89,7 +89,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen>
         backgroundColor: Colors.transparent,
         foregroundColor: Colors.white,
         elevation: 0,
-        title: const Text('Scan QR Code'),
+        title: const Text('Quét mã QR'),
       ),
       body: Stack(
         children: [
@@ -124,7 +124,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen>
                       ),
                       const SizedBox(height: 20),
                       Text(
-                        'Camera Permission Required',
+                        'Cần quyền truy cập camera',
                         style: theme.textTheme.titleLarge?.copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
@@ -133,7 +133,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen>
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Please allow camera access in your device settings to scan QR codes.',
+                        'Vui lòng cấp quyền camera trong cài đặt thiết bị để quét mã QR.',
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: Colors.white70,
                         ),
@@ -145,7 +145,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen>
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
                               content: Text(
-                                'Please go to Settings → Privacy → Camera and enable access for this app.',
+                                'Vào Cài đặt → Quyền riêng tư → Camera và cấp quyền cho ứng dụng.',
                               ),
                             ),
                           );
@@ -162,7 +162,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen>
                           ),
                         ),
                         icon: const Icon(Icons.settings_outlined),
-                        label: const Text('How to Enable'),
+                        label: const Text('Cách cấp quyền'),
                       ),
                     ],
                   ),
@@ -206,7 +206,7 @@ class _QrScannerScreenState extends ConsumerState<QrScannerScreen>
               left: 0,
               right: 0,
               child: Text(
-                'Point your camera at a QR code',
+                'Hướng camera vào mã QR',
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyLarge?.copyWith(
                   color: Colors.white,

@@ -21,7 +21,7 @@ class DemoProvider extends ChangeNotifier {
   bool _hasLoaded = false;
   String? _error;
   String? _infoMessage;
-  String _scenarioLabel = 'Manual Demo';
+  String _scenarioLabel = 'Thử nghiệm thủ công';
 
   List<DemoProduct> get catalog => _service.catalog;
   DemoSession? get session => _session;
@@ -61,7 +61,7 @@ class DemoProvider extends ChangeNotifier {
     'GET /cabinets/code/{cabinet_code}/inventory',
     'POST /sessions/request-unlock',
     'POST /device-events (unlock_sent, door_opened)',
-    'POST /device-telemetry/temp-cart (after every TAKE/RETURN)',
+    'POST /device-telemetry/temp-cart (sau mỗi lần lấy/trả sản phẩm)',
     'POST /device-events (door_closed, cart_ready)',
     'POST /sessions/{session_id}/finalize-cart',
     'POST /payments/orders/{order_id}/pay',
@@ -91,9 +91,9 @@ class DemoProvider extends ChangeNotifier {
       _cart.clear();
       await _service.syncTempCart(session: _session!, items: const []);
       _checkoutResult = null;
-      _scenarioLabel = 'Manual Demo';
+      _scenarioLabel = 'Thử nghiệm thủ công';
       _infoMessage =
-          'Session started on cabinet ${_session!.cabinetCode}. The app already simulated unlock and door-open events, so you can add items and go to checkout.';
+          'Đã bắt đầu phiên tại tủ ${_session!.cabinetCode}. Ứng dụng đã mô phỏng mở khóa và mở cửa; bạn có thể thêm sản phẩm rồi thanh toán.';
     });
   }
 
@@ -102,19 +102,16 @@ class DemoProvider extends ChangeNotifier {
       _session = await _service.startSession(userId: userId);
       _cart
         ..clear()
-        ..['milo'] = DemoCartItem(
-          product: _productBySku('milo'),
-          quantity: 1,
-        )
+        ..['milo'] = DemoCartItem(product: _productBySku('milo'), quantity: 1)
         ..['th_milk'] = DemoCartItem(
           product: _productBySku('th_milk'),
           quantity: 1,
         );
       await _service.syncTempCart(session: _session!, items: cartItems);
       _checkoutResult = null;
-      _scenarioLabel = 'Normal Purchase';
+      _scenarioLabel = 'Mua hàng thông thường';
       _infoMessage =
-          'Normal purchase loaded. The final cart matches the live cart, so every listed item will be charged when the app sends the real backend checkout flow.';
+          'Đã tải kịch bản mua hàng thông thường. Giỏ hàng cuối cùng khớp giỏ hàng trực tiếp; máy chủ sẽ thanh toán các sản phẩm có trong danh sách.';
     });
   }
 
@@ -123,10 +120,7 @@ class DemoProvider extends ChangeNotifier {
       _session = await _service.startSession(userId: userId);
       _cart
         ..clear()
-        ..['milo'] = DemoCartItem(
-          product: _productBySku('milo'),
-          quantity: 1,
-        )
+        ..['milo'] = DemoCartItem(product: _productBySku('milo'), quantity: 1)
         ..['ovaltine'] = DemoCartItem(
           product: _productBySku('ovaltine'),
           quantity: 1,
@@ -137,9 +131,9 @@ class DemoProvider extends ChangeNotifier {
         );
       await _service.syncTempCart(session: _session!, items: cartItems);
       _checkoutResult = null;
-      _scenarioLabel = 'Put-Back Item';
+      _scenarioLabel = 'Trả lại sản phẩm';
       _infoMessage =
-          'Put-back scenario loaded. Tap "Put Back" on Ovaltine before checkout so it is removed from the final cart before the real finalize-cart call.';
+          'Đã tải kịch bản trả sản phẩm. Chạm "Trả lại" trên Ovaltine trước khi thanh toán để xóa sản phẩm khỏi giỏ hàng cuối cùng.';
     });
   }
 
@@ -185,14 +179,14 @@ class DemoProvider extends ChangeNotifier {
       return;
     }
     _infoMessage =
-        '${removed.product.name} was removed from the final cart. This is a put-back, not a refund.';
+        'Đã trả lại ${removed.product.name} và xóa khỏi giỏ hàng cuối cùng. Đây là trả sản phẩm trước thanh toán, không phải hoàn tiền.';
     notifyListeners();
     await _syncLiveCart();
   }
 
   Future<void> clearCart() async {
     _cart.clear();
-    _infoMessage = 'Cart cleared.';
+    _infoMessage = 'Đã xóa giỏ hàng.';
     notifyListeners();
     await _syncLiveCart();
   }
@@ -201,10 +195,10 @@ class DemoProvider extends ChangeNotifier {
     DemoCheckoutResult? result;
     await _run(() async {
       if (_session == null) {
-        throw StateError('Start a session before checkout.');
+        throw StateError('Hãy bắt đầu phiên mua sắm trước khi thanh toán.');
       }
       if (_cart.isEmpty) {
-        throw StateError('Add at least one item before checkout.');
+        throw StateError('Hãy thêm ít nhất một sản phẩm trước khi thanh toán.');
       }
 
       final finalized = await _service.finalizeCart(
@@ -229,7 +223,7 @@ class DemoProvider extends ChangeNotifier {
       _walletBalance = balance;
       _orderHistory = history;
       _infoMessage =
-          'Payment completed through the real backend. Only items still present in the final cart were charged.';
+          'Máy chủ đã hoàn tất thanh toán cho các sản phẩm còn lại trong giỏ hàng cuối cùng.';
     });
     return result;
   }
@@ -258,7 +252,7 @@ class DemoProvider extends ChangeNotifier {
             )
           : _checkoutResult;
       _infoMessage =
-          'Refund completed for ${refunded.orderCode}. Refund is only for an already-paid order.';
+          'Đã hoàn tiền cho ${refunded.orderCode}. Chỉ hoàn tiền cho đơn đã thanh toán.';
     });
   }
 
@@ -280,7 +274,7 @@ class DemoProvider extends ChangeNotifier {
     try {
       await _service.syncTempCart(session: activeSession, items: cartItems);
     } catch (error) {
-      _error = 'Could not sync live cart: $error';
+      _error = 'Không thể đồng bộ giỏ hàng. Vui lòng thử lại.';
       notifyListeners();
     }
   }
@@ -295,7 +289,7 @@ class DemoProvider extends ChangeNotifier {
     _hasLoaded = false;
     _error = null;
     _infoMessage = null;
-    _scenarioLabel = 'Manual Demo';
+    _scenarioLabel = 'Thử nghiệm thủ công';
     notifyListeners();
   }
 
@@ -308,7 +302,7 @@ class DemoProvider extends ChangeNotifier {
     } on StateError catch (error) {
       _error = error.message;
     } catch (error) {
-      _error = 'Demo action failed: $error';
+      _error = 'Thao tác thử nghiệm thất bại. Vui lòng thử lại.';
     } finally {
       _isLoading = false;
       notifyListeners();

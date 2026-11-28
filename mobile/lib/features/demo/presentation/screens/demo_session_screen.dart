@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -24,7 +25,7 @@ class _DemoSessionScreenState extends ConsumerState<DemoSessionScreen> {
   @override
   void initState() {
     super.initState();
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
   }
 
   Future<void> _startManualSession() async {
@@ -63,7 +64,7 @@ class _DemoSessionScreenState extends ConsumerState<DemoSessionScreen> {
   }
 
   String _formatMoney(double amount) {
-    return '${_currencyFormat.format(amount)} VND';
+    return '${_currencyFormat.format(amount)} đ';
   }
 
   @override
@@ -72,20 +73,20 @@ class _DemoSessionScreenState extends ConsumerState<DemoSessionScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Shopping Session Demo'),
+        title: const Text('Thử nghiệm phiên mua sắm'),
         actions: [
           IconButton(
             onPressed: demo.isLoading
                 ? null
                 : () => context.push('/demo/history'),
-            tooltip: 'Open order history',
+            tooltip: 'Xem lịch sử đơn hàng',
             icon: const Icon(Icons.receipt_long_outlined),
           ),
         ],
       ),
       body: SafeArea(
         child: demo.isLoading && !demo.hasActiveSession && !demo.hasCartItems
-            ? const AppLoading(message: 'Preparing demo session...')
+            ? const AppLoading(message: 'Đang chuẩn bị phiên thử nghiệm...')
             : ListView(
                 padding: const EdgeInsets.all(24),
                 children: [
@@ -99,19 +100,19 @@ class _DemoSessionScreenState extends ConsumerState<DemoSessionScreen> {
                   const AppInlineMessage(
                     tone: AppInlineMessageTone.info,
                     message:
-                        'Put Back removes an item before checkout. It must disappear from the final cart and it must not be charged.',
+                        'Trả lại sản phẩm trước thanh toán sẽ xóa sản phẩm khỏi giỏ hàng cuối cùng và không tính tiền sản phẩm đó.',
                   ),
                   const SizedBox(height: 12),
                   const AppInlineMessage(
                     tone: AppInlineMessageTone.info,
                     message:
-                        'This screen uses the real backend. The app simulates unlock, door, and cart-ready device events internally so Raspberry Pi is not needed.',
+                        'Màn hình này gọi máy chủ thực tế. Ứng dụng mô phỏng mở khóa, cửa và giỏ hàng sẵn sàng nên không cần Raspberry Pi.',
                   ),
                   const SizedBox(height: 12),
                   const AppInlineMessage(
                     tone: AppInlineMessageTone.info,
                     message:
-                        'Refund is different. Refund only happens after payment from the order history screen.',
+                        'Hoàn tiền được thực hiện sau thanh toán tại màn hình lịch sử đơn hàng.',
                   ),
                   if (demo.error != null) ...[
                     const SizedBox(height: 12),
@@ -126,7 +127,7 @@ class _DemoSessionScreenState extends ConsumerState<DemoSessionScreen> {
                   ],
                   const SizedBox(height: 24),
                   Text(
-                    'Quick setup',
+                    'Thiết lập nhanh',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -137,22 +138,22 @@ class _DemoSessionScreenState extends ConsumerState<DemoSessionScreen> {
                     runSpacing: 12,
                     children: [
                       _ActionChipButton(
-                        label: 'Start Manual Session',
+                        label: 'Bắt đầu phiên thủ công',
                         onPressed: demo.isLoading ? null : _startManualSession,
                       ),
                       _ActionChipButton(
-                        label: 'Load Normal Purchase',
+                        label: 'Tải kịch bản mua hàng',
                         onPressed: demo.isLoading ? null : _loadNormalScenario,
                       ),
                       _ActionChipButton(
-                        label: 'Load Put-Back Demo',
+                        label: 'Tải kịch bản trả sản phẩm',
                         onPressed: demo.isLoading ? null : _loadPutBackScenario,
                       ),
                     ],
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Demo catalog',
+                    'Danh mục thử nghiệm',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -171,7 +172,7 @@ class _DemoSessionScreenState extends ConsumerState<DemoSessionScreen> {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Live cart',
+                    'Giỏ hàng trực tiếp',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -181,7 +182,7 @@ class _DemoSessionScreenState extends ConsumerState<DemoSessionScreen> {
                     const AppEmptyView(
                       icon: Icons.shopping_cart_outlined,
                       message:
-                          'No items in the cart. Start a session, then add products or load a scenario.',
+                          'Giỏ hàng đang trống. Hãy bắt đầu phiên rồi thêm sản phẩm hoặc tải kịch bản.',
                     )
                   else
                     Card(
@@ -231,7 +232,7 @@ class _DemoSessionScreenState extends ConsumerState<DemoSessionScreen> {
                             ),
                           )
                         : const Icon(Icons.payment_outlined),
-                    label: const Text('Finalize Cart and Pay'),
+                    label: const Text('Chốt giỏ hàng và thanh toán'),
                   ),
                 ],
               ),
@@ -268,7 +269,7 @@ class _SessionHeaderCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Demo Mode Session',
+            'Phiên thử nghiệm',
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.bold,
             ),
@@ -276,21 +277,21 @@ class _SessionHeaderCard extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             sessionId == null
-                ? 'No active session yet.'
-                : 'Session ID: $sessionId',
+                ? 'Chưa có phiên đang hoạt động.'
+                : 'Mã phiên: $sessionId',
             style: theme.textTheme.bodyMedium,
           ),
           const SizedBox(height: 6),
           if (cabinetCode != null)
             Text(
-              'Cabinet: $cabinetCode • Status: ${status ?? '-'}',
+              'Tủ: $cabinetCode • Trạng thái: ${AppVi.status(status)}',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
           if (cabinetCode != null) const SizedBox(height: 6),
           Text(
-            'Scenario: $scenarioLabel',
+            'Kịch bản: $scenarioLabel',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurfaceVariant,
             ),
@@ -366,7 +367,7 @@ class _CatalogCard extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    '${product.sku} • ${product.unitLabel}',
+                    '${product.sku} • ${AppVi.unit(product.unitLabel)}',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -385,7 +386,7 @@ class _CatalogCard extends StatelessWidget {
             const SizedBox(width: 12),
             ElevatedButton(
               onPressed: isBusy ? null : onAdd,
-              child: const Text('Add'),
+              child: const Text('Thêm'),
             ),
           ],
         ),
@@ -454,7 +455,7 @@ class _CartItemTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${item.product.sku} • ${item.quantity} ${item.product.unitLabel}',
+                      '${item.product.sku} • ${item.quantity} ${AppVi.unit(item.product.unitLabel)}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -491,7 +492,7 @@ class _CartItemTile extends StatelessWidget {
               TextButton.icon(
                 onPressed: onPutBack,
                 icon: const Icon(Icons.undo_outlined),
-                label: const Text('Put Back'),
+                label: const Text('Trả lại'),
               ),
             ],
           ),
@@ -524,14 +525,14 @@ class _SummaryCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Final cart preview',
+              'Xem trước giỏ hàng cuối cùng',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'This exact cart will be sent to finalize-cart. Items removed with Put Back will not be charged.',
+              'Giỏ hàng này sẽ được gửi để chốt đơn. Sản phẩm đã trả lại sẽ không bị tính tiền.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -540,17 +541,17 @@ class _SummaryCard extends StatelessWidget {
             Row(
               children: [
                 Expanded(
-                  child: _StatTile(label: 'Items', value: '$itemCount'),
+                  child: _StatTile(label: 'Sản phẩm', value: '$itemCount'),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: _StatTile(label: 'Total', value: totalLabel),
+                  child: _StatTile(label: 'Tổng cộng', value: totalLabel),
                 ),
               ],
             ),
             const SizedBox(height: 16),
             Text(
-              'Backend API order',
+              'Thứ tự yêu cầu đến máy chủ',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.bold,
               ),

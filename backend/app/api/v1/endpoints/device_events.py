@@ -53,6 +53,12 @@ async def create_device_event(
             status_code=status.HTTP_409_CONFLICT,
             detail="Event device code does not match the authenticated device.",
         )
+    if payload.session_id:
+        from app.services.session_reset_guard import ensure_session_not_reset
+        try:
+            ensure_session_not_reset(db, payload.session_id)
+        except NotFoundError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
     service = DeviceEventService(db)
     try:
         idempotency_record = begin_idempotent_request(

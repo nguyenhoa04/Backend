@@ -49,7 +49,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             // ── Hero header ──────────────────────────────────────
             SliverToBoxAdapter(
               child: _AdminHeroHeader(
-                adminName: user?.fullName ?? 'Admin',
+                adminName: user?.fullName ?? 'Quản trị viên',
                 adminEmail: user?.email ?? '',
                 onLogout: () async {
                   await ref.read(authProvider).logout();
@@ -72,7 +72,8 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: AdminCabinetStatusBanner(
                   cabinets: adminInventory.cabinets,
-                  isLoading: adminInventory.isCabinetsLoading &&
+                  isLoading:
+                      adminInventory.isCabinetsLoading &&
                       !adminInventory.hasLoadedCabinets,
                 ),
               ),
@@ -85,11 +86,11 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
                 child: Text(
-                  'Quick Actions',
+                  'Thao tác nhanh',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: const Color(0xFF1A2E23),
-                      ),
+                    fontWeight: FontWeight.w700,
+                    color: const Color(0xFF1A2E23),
+                  ),
                 ),
               ),
             ),
@@ -98,9 +99,7 @@ class _AdminDashboardScreenState extends ConsumerState<AdminDashboardScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: AdminActionGrid(
-                  cabinets: adminInventory.cabinets,
-                ),
+                child: AdminActionGrid(cabinets: adminInventory.cabinets),
               ),
             ),
 
@@ -201,9 +200,7 @@ class _AdminHeroHeader extends StatelessWidget {
                       children: [
                         Text(
                           'Smart Vending',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
+                          style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: Colors.white.withValues(alpha: 0.8),
                                 fontWeight: FontWeight.w500,
@@ -211,9 +208,7 @@ class _AdminHeroHeader extends StatelessWidget {
                         ),
                         Text(
                           adminName,
-                          style: Theme.of(context)
-                              .textTheme
-                              .titleMedium
+                          style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(
                                 color: Colors.white,
                                 fontWeight: FontWeight.w700,
@@ -225,7 +220,7 @@ class _AdminHeroHeader extends StatelessWidget {
                   // Logout
                   IconButton(
                     onPressed: onLogout,
-                    tooltip: 'Logout',
+                    tooltip: 'Đăng xuất',
                     style: IconButton.styleFrom(
                       backgroundColor: Colors.white.withValues(alpha: 0.15),
                       foregroundColor: Colors.white,
@@ -238,8 +233,10 @@ class _AdminHeroHeader extends StatelessWidget {
 
               // Admin panel label
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
                   color: Colors.white.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(8),
@@ -260,11 +257,11 @@ class _AdminHeroHeader extends StatelessWidget {
                     ),
                     const SizedBox(width: 8),
                     Text(
-                      'Admin Control Panel',
+                      'Bảng điều khiển quản trị',
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        color: Colors.white,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -282,10 +279,7 @@ class _AdminHeroHeader extends StatelessWidget {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class _AdminBottomNav extends StatelessWidget {
-  const _AdminBottomNav({
-    required this.currentIndex,
-    required this.onTap,
-  });
+  const _AdminBottomNav({required this.currentIndex, required this.onTap});
 
   final int currentIndex;
   final ValueChanged<int> onTap;
@@ -323,27 +317,27 @@ class _AdminBottomNav extends StatelessWidget {
           BottomNavigationBarItem(
             icon: Icon(Icons.dashboard_outlined),
             activeIcon: Icon(Icons.dashboard_rounded),
-            label: 'Dashboard',
+            label: 'Tổng quan',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.kitchen_outlined),
             activeIcon: Icon(Icons.kitchen_rounded),
-            label: 'Cabinets',
+            label: 'Tủ bán hàng',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.add_box_outlined),
             activeIcon: Icon(Icons.add_box_rounded),
-            label: 'Refill',
+            label: 'Bổ sung hàng',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.receipt_long_outlined),
             activeIcon: Icon(Icons.receipt_long_rounded),
-            label: 'Orders',
+            label: 'Đơn hàng',
           ),
           BottomNavigationBarItem(
             icon: Icon(Icons.person_outline_rounded),
             activeIcon: Icon(Icons.person_rounded),
-            label: 'Profile',
+            label: 'Tài khoản',
           ),
         ],
       ),

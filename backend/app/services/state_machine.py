@@ -76,6 +76,15 @@ SESSION_ALLOWED_TRANSITIONS: dict[ShoppingSessionStatus, set[ShoppingSessionStat
     ShoppingSessionStatus.COMPLETED: set(),
     ShoppingSessionStatus.CANCELLED: set(),
     ShoppingSessionStatus.FAILED: set(),
+    ShoppingSessionStatus.RESET_PENDING: {ShoppingSessionStatus.CANCELLED},
+}
+
+# Reset is a fenced administrative cancellation, never a payment completion.
+for _source in tuple(SESSION_ALLOWED_TRANSITIONS):
+    if _source != ShoppingSessionStatus.RESET_PENDING:
+        SESSION_ALLOWED_TRANSITIONS[_source].add(ShoppingSessionStatus.RESET_PENDING)
+SESSION_ALLOWED_TRANSITIONS[ShoppingSessionStatus.ACTIVE] = {
+    ShoppingSessionStatus.RESET_PENDING,
 }
 
 

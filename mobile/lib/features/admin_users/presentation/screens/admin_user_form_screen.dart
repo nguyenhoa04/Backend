@@ -104,8 +104,8 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
       SnackBar(
         content: Text(
           widget.isEditing
-              ? '${saved.fullName} was updated.'
-              : '${saved.fullName} account was created.',
+              ? 'Đã cập nhật ${saved.fullName}.'
+              : 'Đã tạo tài khoản ${saved.fullName}.',
         ),
       ),
     );
@@ -118,7 +118,7 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
   }
 
   String? _required(String? value, String label) {
-    if (value == null || value.trim().isEmpty) return '$label is required.';
+    if (value == null || value.trim().isEmpty) return 'Vui lòng nhập $label.';
     return null;
   }
 
@@ -127,16 +127,16 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
     if (requiredError != null) return requiredError;
     final email = value!.trim();
     if (!email.contains('@') || email.startsWith('@') || email.endsWith('@')) {
-      return 'Enter a valid email address.';
+      return 'Vui lòng nhập email hợp lệ.';
     }
     return null;
   }
 
   String? _validatePassword(String? value) {
     final password = value ?? '';
-    if (!widget.isEditing && password.isEmpty) return 'Password is required.';
+    if (!widget.isEditing && password.isEmpty) return 'Vui lòng nhập mật khẩu.';
     if (password.isNotEmpty && password.length < 8) {
-      return 'Password must contain at least 8 characters.';
+      return 'Mật khẩu phải có ít nhất 8 ký tự.';
     }
     return null;
   }
@@ -148,11 +148,11 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
 
     if (auth.user?.isAdmin != true) {
       return Scaffold(
-        appBar: AppBar(title: const Text('User Management')),
+        appBar: AppBar(title: const Text('Quản lý người dùng')),
         body: const AppEmptyView(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin Access Only',
-          message: 'This area is only available for admin accounts.',
+          title: 'Chỉ dành cho quản trị viên',
+          message: 'Khu vực này chỉ dành cho tài khoản quản trị.',
         ),
       );
     }
@@ -160,21 +160,23 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
     if (!_ready) {
       if (widget.isEditing && !provider.isLoading && provider.error != null) {
         return Scaffold(
-          appBar: AppBar(title: const Text('Edit User')),
+          appBar: AppBar(title: const Text('Sửa người dùng')),
           body: AppEmptyView(
             icon: Icons.person_off_outlined,
-            title: 'Account Unavailable',
+            title: 'Tài khoản không khả dụng',
             message: provider.error!,
           ),
         );
       }
       return const Scaffold(
-        body: SafeArea(child: AppLoading(message: 'Loading account...')),
+        body: SafeArea(child: AppLoading(message: 'Đang tải tài khoản...')),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text(widget.isEditing ? 'Edit User' : 'Add User')),
+      appBar: AppBar(
+        title: Text(widget.isEditing ? 'Sửa người dùng' : 'Thêm người dùng'),
+      ),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -183,15 +185,15 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
             children: [
               Text(
                 widget.isEditing
-                    ? 'Update ${_user?.fullName ?? 'account'}'
-                    : 'Create a user or staff account',
+                    ? 'Cập nhật ${_user?.fullName ?? 'tài khoản'}'
+                    : 'Tạo tài khoản khách hàng hoặc nhân viên',
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                'Admins and operators use the same account system as customers. Access is controlled by role and account status.',
+                'Quản trị viên, nhân viên và khách hàng dùng chung hệ thống tài khoản. Quyền truy cập phụ thuộc vai trò và trạng thái tài khoản.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -200,7 +202,7 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
                 const SizedBox(height: 16),
                 const AppInlineMessage(
                   message:
-                      'You can edit your profile and password, but cannot remove your own admin role or disable your account.',
+                      'Bạn có thể sửa thông tin và mật khẩu, nhưng không thể tự xóa quyền quản trị hoặc vô hiệu hóa tài khoản của mình.',
                   tone: AppInlineMessageTone.info,
                 ),
               ],
@@ -226,17 +228,17 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
                 controller: _nameController,
                 textCapitalization: TextCapitalization.words,
                 decoration: const InputDecoration(
-                  labelText: 'Full Name',
+                  labelText: 'Họ và tên',
                   border: OutlineInputBorder(),
                 ),
-                validator: (value) => _required(value, 'Full name'),
+                validator: (value) => _required(value, 'họ và tên'),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
                 decoration: const InputDecoration(
-                  labelText: 'Phone Number (optional)',
+                  labelText: 'Số điện thoại (không bắt buộc)',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -251,16 +253,14 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
                     : const [AutofillHints.newPassword],
                 decoration: InputDecoration(
                   labelText: widget.isEditing
-                      ? 'New Password (optional)'
-                      : 'Password',
+                      ? 'Mật khẩu mới (không bắt buộc)'
+                      : 'Mật khẩu',
                   helperText: widget.isEditing
-                      ? 'Leave blank to keep the current password.'
-                      : 'Minimum 8 characters.',
+                      ? 'Để trống để giữ mật khẩu hiện tại.'
+                      : 'Tối thiểu 8 ký tự.',
                   border: const OutlineInputBorder(),
                   suffixIcon: IconButton(
-                    tooltip: _passwordVisible
-                        ? 'Hide password'
-                        : 'Show password',
+                    tooltip: _passwordVisible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu',
                     onPressed: () =>
                         setState(() => _passwordVisible = !_passwordVisible),
                     icon: Icon(
@@ -276,13 +276,19 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
               DropdownButtonFormField<String>(
                 initialValue: _role,
                 decoration: const InputDecoration(
-                  labelText: 'Role',
+                  labelText: 'Vai trò',
                   border: OutlineInputBorder(),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'user', child: Text('Customer')),
-                  DropdownMenuItem(value: 'operator', child: Text('Operator')),
-                  DropdownMenuItem(value: 'admin', child: Text('Admin')),
+                  DropdownMenuItem(value: 'user', child: Text('Khách hàng')),
+                  DropdownMenuItem(
+                    value: 'operator',
+                    child: Text('Nhân viên vận hành'),
+                  ),
+                  DropdownMenuItem(
+                    value: 'admin',
+                    child: Text('Quản trị viên'),
+                  ),
                 ],
                 onChanged: _isSelf
                     ? null
@@ -294,13 +300,16 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
               DropdownButtonFormField<String>(
                 initialValue: _status,
                 decoration: const InputDecoration(
-                  labelText: 'Account Status',
+                  labelText: 'Trạng thái tài khoản',
                   border: OutlineInputBorder(),
                 ),
                 items: const [
-                  DropdownMenuItem(value: 'active', child: Text('Active')),
-                  DropdownMenuItem(value: 'inactive', child: Text('Inactive')),
-                  DropdownMenuItem(value: 'blocked', child: Text('Blocked')),
+                  DropdownMenuItem(value: 'active', child: Text('Hoạt động')),
+                  DropdownMenuItem(
+                    value: 'inactive',
+                    child: Text('Ngừng hoạt động'),
+                  ),
+                  DropdownMenuItem(value: 'blocked', child: Text('Bị khóa')),
                 ],
                 onChanged: _isSelf
                     ? null
@@ -310,7 +319,7 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
               ),
               const SizedBox(height: 12),
               Text(
-                'Inactive and blocked accounts cannot log in. Role, status, and password changes revoke active refresh sessions.',
+                'Tài khoản ngừng hoạt động hoặc bị khóa không thể đăng nhập. Thay đổi vai trò, trạng thái hoặc mật khẩu sẽ thu hồi các phiên đăng nhập hiện có.',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -334,8 +343,8 @@ class _AdminUserFormScreenState extends ConsumerState<AdminUserFormScreen> {
                     provider.isSubmitting
                         ? 'Saving...'
                         : widget.isEditing
-                        ? 'Save Changes'
-                        : 'Create Account',
+                        ? 'Lưu thay đổi'
+                        : 'Tạo tài khoản',
                   ),
                 ),
               ),

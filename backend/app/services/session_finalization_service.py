@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from app.core.config import settings
 from app.core.exceptions import BusinessValidationError, ConflictError, NotFoundError
 from app.models.device_event import DeviceEvent, DeviceEventType
-from app.models.order import Order
+from app.models.order import Order, OrderPaymentStatus, OrderStatus
 from app.models.wallet_transaction import WalletTransaction, WalletTransactionType
 from app.models.session_finalization import SessionFinalization
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
@@ -30,6 +30,8 @@ class SessionFinalizationService:
 
     def current_ack(self, session_id, *, cabinet_id=None):
         """Project settlement without overwriting the immutable evidence/receipt."""
+        from app.services.session_reset_guard import ensure_session_not_reset
+        ensure_session_not_reset(self.db, session_id, lock=False)
         from app.services.settlement_receipt_service import SettlementReceiptService
         projection = SettlementReceiptService(self.db).get(session_id)
         session, record, order = projection.session, projection.final, projection.order
@@ -51,6 +53,17 @@ class SessionFinalizationService:
                 response.update(ack_state="RETRYABLE_FAILURE", historical_ack_state=record.status)
             else:
                 response.update(ack_state="REVIEW_REQUIRED", reason="orphan_settlement_requires_review")
+        # A read only advertises recovery; money is moved only by a replay of
+        # the same authenticated immutable POST, never by this GET projection.
+        if self._can_resume(projection):
+            from app.services.terms_acceptance_service import TermsAcceptanceService
+            from app.services.settlement_receipt_service import SettlementReceiptService
+            try:
+                SettlementReceiptService(self.db).verify_payable_order(session, record, order)
+                if TermsAcceptanceService(self.db).is_current_accepted(session.user_id):
+                    response["settlement_retryable"] = True
+            except (BusinessValidationError, ValueError, TypeError):
+                pass
         response.update(projection.fields)
         response["payment_status"] = order.payment_status.value if order else None
         response["wallet_balance"] = str(projection.wallet.balance) if projection.wallet else None
@@ -70,7 +83,21 @@ class SessionFinalizationService:
             "backend_clock_id": BACKEND_CLOCK_ID,
             "backend_final_received_at_unix_ms": time.time() * 1000,
             "backend_final_received_at_monotonic_ms": time.monotonic() * 1000}
-        session = self.db.scalar(select(ShoppingSession).where(ShoppingSession.id == session_id).with_for_update())
+        if settings.DEBT_SETTLEMENT_ENABLED and settings.AUTO_PAY_ON_FINALIZE:
+            # Recovery of a committed order uses the same order -> session lock
+            # order as manual payment. Initial finalization has no visible order.
+            # This avoids a session/order deadlock against a concurrent retry.
+            candidate = self.db.scalar(select(Order.id).join(SessionFinalization,
+                SessionFinalization.session_id == Order.session_id).where(
+                    Order.session_id == session_id,
+                    Order.idempotency_key == payload.final_event_id,
+                    Order.payment_status == OrderPaymentStatus.UNPAID,
+                    SessionFinalization.status.in_(("PAYMENT_REQUIRED", "PAYMENT_FAILED"))))
+            if candidate is not None:
+                from app.repositories.order_repository import OrderRepository
+                OrderRepository(self.db).get_by_id_for_update(candidate)
+        from app.services.session_reset_guard import ensure_session_not_reset
+        session = ensure_session_not_reset(self.db, session_id)
         if session is None:
             raise NotFoundError("Shopping session not found.")
         if cabinet_id is not None and session.cabinet_id != cabinet_id:
@@ -96,6 +123,10 @@ class SessionFinalizationService:
             self.db.refresh(session)
             if record.payload_json != body or record.final_event_id != payload.final_event_id:
                 raise ConflictError("Immutable SESSION_FINAL was retried with conflicting evidence.")
+            if (record.status in {"PAYMENT_REQUIRED", "PAYMENT_FAILED"}
+                    and settings.DEBT_SETTLEMENT_ENABLED and settings.AUTO_PAY_ON_FINALIZE
+                    and self.db.scalar(select(Order.id).where(Order.session_id == session_id)) is not None):
+                return self._resume_verified_settlement(record, session)
             old_failure_without_order = (record.status == "PAYMENT_FAILED"
                 and self.current_ack(session_id, cabinet_id=cabinet_id).get("ack_state") == "RETRYABLE_FAILURE")
             if old_failure_without_order:
@@ -220,6 +251,57 @@ class SessionFinalizationService:
         except IntegrityError as exc:
             self.db.rollback()
             raise ConflictError("Final payment transaction conflict; retry immutable final.") from exc
+        except Exception:
+            self.db.rollback()
+            raise
+
+    @staticmethod
+    def _can_resume(projection):
+        session, record, order = projection.session, projection.final, projection.order
+        return (settings.DEBT_SETTLEMENT_ENABLED and settings.AUTO_PAY_ON_FINALIZE
+            and record is not None and record.status in {"PAYMENT_REQUIRED", "PAYMENT_FAILED"}
+            and order is not None and order.idempotency_key == record.final_event_id
+            and order.status == OrderStatus.CONFIRMED and order.payment_status == OrderPaymentStatus.UNPAID
+            and session.status == ShoppingSessionStatus.PENDING_CHECKOUT
+            and projection.debt is None and not projection.review and not projection.settled)
+
+    def _resume_verified_settlement(self, record, session):
+        from app.services.settlement_receipt_service import SettlementReceiptService
+        from app.services.session_settlement_service import SessionSettlementService
+        from app.services.terms_acceptance_service import TermsAcceptanceService
+        receipts = SettlementReceiptService(self.db)
+        projection = receipts.get(session.id)
+        if not self._can_resume(projection):
+            return self._finish(record, session, "REVIEW_REQUIRED", "settlement_recovery_evidence_inconsistent")
+        try:
+            receipts.verify_payable_order(session, record, projection.order)
+        except (BusinessValidationError, ValueError, TypeError):
+            return self._finish(record, session, "REVIEW_REQUIRED", "settlement_recovery_physical_proof_invalid")
+        try:
+            TermsAcceptanceService(self.db).require_current(session.user_id)
+        except ConflictError:
+            return self._finish(record, session, record.status, "terms_acceptance_required")
+        savepoint = self.db.begin_nested()
+        try:
+            if record.status == "PAYMENT_FAILED":
+                previous = dict(record.response_json or {})
+                history = list(previous.get("failure_history", []))
+                failure = {"status": record.status, "reason": previous.get("reason")}
+                if not history or history[-1] != failure:
+                    history.append(failure)
+                record.response_json = {**previous, "failure_history": history}
+            record.status = "PAYMENT_REQUIRED"
+            session.checkout_state = "pending_checkout"
+            self.db.flush()
+            SessionSettlementService(self.db).settle_verified_order(projection.order, session, record)
+            savepoint.commit()
+            return self._finish(record, session, "COMPLETED", None)
+        except (BusinessValidationError, NotFoundError, ConflictError) as exc:
+            if not savepoint.is_active:
+                self.db.rollback()
+                raise
+            savepoint.rollback()
+            return self._finish(record, session, record.status, str(exc))
         except Exception:
             self.db.rollback()
             raise

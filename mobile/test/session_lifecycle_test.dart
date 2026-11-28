@@ -153,7 +153,7 @@ void main() {
       final router = await mount(tester, provider, orders);
       realtime.lifecycleHandler!(lifecycle('processing', 1, version: 2));
       await tester.pump();
-      expect(find.text('Processing checkout...'), findsOneWidget);
+      expect(find.text('Đang xử lý đơn hàng...'), findsOneWidget);
       expect(provider.lifecycle!.walletBalance, 88000);
       realtime.lifecycleHandler!(lifecycle('shopping', 20, version: 1));
       realtime.lifecycleHandler!(lifecycle('completed', 21, version: 2));
@@ -161,7 +161,7 @@ void main() {
       expect(provider.lifecycle!.status, 'processing');
       realtime.lifecycleHandler!(lifecycle('review_required', 0, version: 3));
       await tester.pump();
-      expect(find.text('Purchase requires verification'), findsOneWidget);
+      expect(find.text('Giao dịch cần được xác minh'), findsOneWidget);
       expect(provider.lifecycle!.isCompleted, isFalse);
       expect(router.routeInformationProvider.value.uri.path, '/active');
       await tester.pumpWidget(const SizedBox.shrink());
@@ -213,14 +213,14 @@ void main() {
       expect(find.text('Milo hop 180ml'), findsOneWidget);
       realtime.lifecycleHandler!(lifecycle('finalizing', 1));
       await tester.pump();
-      expect(find.text('Processing checkout...'), findsOneWidget);
+      expect(find.text('Đang xử lý đơn hàng...'), findsOneWidget);
       expect(router.routeInformationProvider.value.uri.path, '/active');
       realtime.lifecycleHandler!(lifecycle('pending_checkout', 2));
       await tester.pump();
       expect(router.routeInformationProvider.value.uri.path, '/active');
       realtime.lifecycleHandler!(lifecycle('payment_processing', 3));
       await tester.pump();
-      expect(find.text('Processing payment...'), findsOneWidget);
+      expect(find.text('Đang xử lý thanh toán...'), findsOneWidget);
       expect(router.routeInformationProvider.value.uri.path, '/active');
       realtime.lifecycleHandler!(lifecycle('completed', 4));
       realtime.lifecycleHandler!(lifecycle('completed', 4));
@@ -232,7 +232,7 @@ void main() {
       expect(find.byType(SessionActiveScreen), findsNothing);
       expect(find.byType(OrderDetailScreen), findsOneWidget);
       expect(find.text('ORD-LIVE'), findsWidgets);
-      expect(find.text('PAID'), findsOneWidget);
+      expect(find.text('Đã thanh toán'), findsOneWidget);
       expect(
         orders.selectedOrder!.finalAmount,
         12000,
@@ -255,10 +255,13 @@ void main() {
       final router = await mount(tester, provider, orders);
       realtime.lifecycleHandler!(lifecycle('payment_failed', 2));
       await tester.pump();
-      expect(find.text('Payment failed'), findsOneWidget);
-      expect(find.text('Insufficient wallet balance.'), findsOneWidget);
-      expect(find.text('Review Order / Retry Payment'), findsOneWidget);
-      expect(find.text('Top Up Wallet'), findsOneWidget);
+      expect(find.text('Thanh toán thất bại'), findsOneWidget);
+      expect(
+        find.text('Số dư ví không đủ. Vui lòng nạp tiền và thử lại.'),
+        findsOneWidget,
+      );
+      expect(find.text('Xem đơn hàng / Thử thanh toán lại'), findsOneWidget);
+      expect(find.text('Nạp tiền vào ví'), findsOneWidget);
       expect(router.routeInformationProvider.value.uri.path, '/active');
       realtime.lifecycleHandler!(
         lifecycle('completed', 3, paymentStatus: 'unpaid'),
@@ -267,7 +270,7 @@ void main() {
       expect(router.routeInformationProvider.value.uri.path, '/active');
       realtime.lifecycleHandler!(lifecycle('payment_failed', 4));
       await tester.pump();
-      await tester.tap(find.text('Top Up Wallet'));
+      await tester.tap(find.text('Nạp tiền vào ví'));
       await tester.pumpAndSettle();
       expect(find.text('Top-up flow'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());

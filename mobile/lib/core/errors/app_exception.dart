@@ -29,21 +29,21 @@ class ApiException extends AppException {
 /// Thrown when the network is unreachable.
 class NetworkException extends AppException {
   const NetworkException({
-    super.message = 'Network error. Please check your connection.',
+    super.message = 'Lỗi kết nối. Vui lòng kiểm tra mạng.',
   });
 }
 
 /// Thrown when a request times out.
 class TimeoutException extends AppException {
   const TimeoutException({
-    super.message = 'Request timed out. Please try again.',
+    super.message = 'Yêu cầu quá thời gian chờ. Vui lòng thử lại.',
   });
 }
 
 /// Thrown when the user is not authenticated.
 class UnauthorizedException extends AppException {
   const UnauthorizedException({
-    super.message = 'Unauthorized. Please log in again.',
+    super.message = 'Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.',
     super.statusCode = 401,
   });
 }

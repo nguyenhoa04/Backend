@@ -25,6 +25,9 @@ class TermsAcceptanceService:
         self.registry = documents.TermsDocumentService(db)
 
     def current_version(self):
+        if settings.ACADEMIC_DEMO_MODE:
+            from app.services.academic_demo_service import AcademicDemoService
+            return AcademicDemoService(self.db).documents()['documents']['purchase']['version']
         document = self.registry.current()
         return document.terms_version if document else settings.PURCHASE_TERMS_VERSION
 
@@ -36,10 +39,17 @@ class TermsAcceptanceService:
                 TermsConsentEvidence.user_id == user_id))
 
     def is_current_accepted(self, user_id):
+        if settings.ACADEMIC_DEMO_MODE:
+            from app.services.academic_demo_service import AcademicDemoService
+            return AcademicDemoService(self.db).current_purchase(user_id) is not None
         return self.get_current(user_id) is not None
 
     def require_current(self, user_id):
-        acceptance = self.get_current(user_id)
+        if settings.ACADEMIC_DEMO_MODE:
+            from app.services.academic_demo_service import AcademicDemoService
+            acceptance = AcademicDemoService(self.db).current_purchase(user_id)
+        else:
+            acceptance = self.get_current(user_id)
         if acceptance is None:
             raise ConflictError("Acceptance of the current approved purchase terms is required.")
         return acceptance

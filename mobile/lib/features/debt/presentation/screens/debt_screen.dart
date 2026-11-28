@@ -1,7 +1,7 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:smart_vending_app/app/providers.dart';
 import '../../data/models/debt_models.dart';
 import '../widgets/debt_summary_card.dart';
@@ -66,7 +66,7 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text('Trạng thái: ${debt.status}'),
+                      Text('Trạng thái: ${AppVi.debtStatus(debt.status)}'),
                       Text(
                         'Công nợ ban đầu: ${formatVnd(debt.originalAmount)}',
                       ),
@@ -75,11 +75,11 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
-                        'Ngày phát sinh: ${DateFormat('dd/MM/yyyy HH:mm').format(debt.createdAt.toLocal())}',
+                        'Ngày phát sinh: ${AppVi.dateFormat('dd/MM/yyyy HH:mm').format(debt.createdAt.toLocal())}',
                       ),
                       if (debt.dueAt != null)
                         Text(
-                          'Hạn trả: ${DateFormat('dd/MM/yyyy').format(debt.dueAt!.toLocal())}',
+                          'Hạn trả: ${AppVi.dateFormat('dd/MM/yyyy').format(debt.dueAt!.toLocal())}',
                         ),
                       if (debt.writtenOffAt != null && debt.remainingAmount > 0)
                         const Text(
@@ -103,7 +103,7 @@ class _DebtScreenState extends ConsumerState<DebtScreen> {
                           contentPadding: EdgeInsets.zero,
                           title: Text(formatVnd(repayment.amount)),
                           subtitle: Text(
-                            '${DateFormat('dd/MM/yyyy HH:mm').format(repayment.repaidAt.toLocal())}\nMã nạp: ${repayment.topupId ?? repayment.walletTransactionId}',
+                            '${AppVi.dateFormat('dd/MM/yyyy HH:mm').format(repayment.repaidAt.toLocal())}\nMã nạp: ${repayment.topupId ?? repayment.walletTransactionId}',
                           ),
                           isThreeLine: true,
                         ),

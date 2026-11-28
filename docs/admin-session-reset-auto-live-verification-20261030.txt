@@ -1,0 +1,149 @@
+ADMIN HỦY & ĐẶT LẠI — TRIỂN KHAI VÀ XÁC MINH THỰC TẾ 30/10/2026
+
+KẾT QUẢ THỰC TẾ
+Session 231b97ee-4057-492d-9ad7-ebb603a3b9aa đã tự chuyển:
+RESET_PENDING -> CANCELLED, checkout_state=cancelled.
+Operation 45759e45-74fb-41de-9d79-ff52d2d0b932 có state=COMPLETED,
+acknowledged_at=2026-10-30 09:24:35.754037 UTC (16:24:35 giờ Việt Nam).
+COMPLETED ở đây là trạng thái OPERATION RESET; shopping session là CANCELLED,
+không phải COMPLETED dành cho checkout.
+
+Pi nhận lệnh 16:24:34; dọn và ACK 16:24:35. Timestamp log có độ phân giải giây,
+nên đây là khoảng một giây sau nhận lệnh, không phải cam kết SLA.
+Gateway khởi động lúc 16:24:32, tự nhận pending command cũ; không có POST reset
+lần hai, SQL UPDATE/DELETE thủ công, ACK giả, UNLOCK, TARE hay CALIBRATE.
+
+ACK thật xác nhận door_state=closed, lock_state=locked, is_online=true,
+active_session_id=null, observed_at=2026-10-30T09:24:35.763361Z.
+Pi đã yêu cầu STATUS thật trước VÀ sau cleanup. Backend chỉ hủy sau ACK hợp lệ.
+
+Các hàng đúng session được dọn khỏi nguồn replay, đồng thời giữ nguyên archive:
+outbox_queue 302; fusion_event_ledger 6; edge_session_final 1;
+edge_checkout_state 1; session_vision_state 1; delivery_commit_receipts 7.
+Read-only verification: tất cả bảng trên còn 0 hàng của session mục tiêu;
+session_reset_receipts còn tombstone CLEANED và archive đủ các số hàng trên.
+
+API thật từ Pi sau ACK:
+GET /api/v1/device/reset-commands -> 200 {commands:[]}
+GET /api/v1/device/current-session -> 200 null
+GET /api/v1/device/pending-unlock -> 200 null
+Tủ không còn bị phiên cũ chiếm. QR tiếp theo vẫn phải qua các guard hiện có.
+
+Digest toàn bộ dữ liệu trước/sau của orders, order_items, wallets,
+wallet_transactions, debts, inventory_movements, cabinet_inventory trùng nhau.
+Không tạo đơn, công nợ, thanh toán hoặc điều chỉnh tồn kho trong phép thử reset.
+
+NGUYÊN NHÂN TRÊN MÔI TRƯỜNG THỰC
+- Repository Pi chưa có admin_session_reset.py/session_reset_store.py/
+  session_delivery_gate.py và controller không gọi reset polling.
+- Không có Gateway process đang chạy lúc bắt đầu kiểm tra qua SSH.
+- .env nền của Pi trỏ 192.168.0.105:18000 (connection refused); Backend thật
+  trên Mac là 192.168.0.104:18000. Sau override URL đúng, device credentials
+  hiện có GET được chính operation pending này với HTTP200.
+- Pi có sửa chưa commit về settlement_retryable. Đã đối chiếu và giữ nguyên
+  logic đó trong source đồng bộ, kèm bản git diff gốc ở backup.
+
+LUỒNG TỰ ĐỘNG SAU CẬP NHẬT
+1. Admin chọn phiên, nhập lý do/mã xác nhận và gửi yêu cầu một lần.
+2. Backend ghi intent RESET_PENDING ngay; chặn checkout/unlock/sự kiện cũ.
+   Nếu Pi offline hoặc hardware chưa xác nhận, vẫn lưu pending kèm thông tin
+   chờ để tự tiếp tục. Không cleanup hoặc coi là hủy xong tại bước này.
+3. Pi polling control-plane mỗi 0,5 giây, độc lập outbox và HTTP data lanes.
+   409 SESSION_RESET đánh thức polling và ngừng gửi/enqueue dữ liệu phiên cũ.
+4. Pi chỉ dọn khi có command đúng cabinet + STATUS mới đóng/khóa an toàn;
+   khi unsafe/offline/busy thì tự retry. Giao dịch cleanup và fence được giữ.
+5. Pi đọc lại STATUS sau cleanup, gửi ACK thật; Backend chuyển CANCELLED.
+6. Flutter kiểm tra từng session pending mỗi giây và tự hiển thị Đã hủy.
+   Không còn nút yêu cầu người dùng bấm lại cho operation đang pending.
+7. Khi POST mất phản hồi, Flutter GET trạng thái trước khi retry POST cùng
+   xác nhận; không retry lỗi quyền/chứng từ vĩnh viễn, không báo thành công giả.
+
+Không cần SSH, SQL thủ công hoặc restart giữa các lần reset bình thường.
+Offline/unsafe có thể giữ pending lâu vì không được bỏ qua safety/ACK; hệ thống
+tự tiếp tục khi điều kiện trở lại. Phiên có chứng từ vẫn bị từ chối reset.
+Không có timeout tự coi reset thành công hoặc tự biến session thành completed.
+
+THAY ĐỔI NGUỒN TRONG LƯỢT NÀY
+backend/app/services/session_reset_service.py
+backend/tests/test_admin_session_reset.py
+edge/pi_gateway/admin_session_reset.py
+edge/pi_gateway/tests/test_admin_session_reset.py
+edge/pi_gateway/tests/test_admin_reset_recovery.py
+mobile/lib/features/admin_sessions/data/admin_session_repository.dart
+mobile/lib/features/admin_sessions/presentation/admin_session_provider.dart
+mobile/lib/features/admin_sessions/presentation/admin_sessions_screen.dart
+mobile/test/admin_session_reset_test.dart
+docs/admin-session-reset-local-testing.txt
+docs/admin-session-reset-auto-live-verification-20261030.txt
+
+Backend: lưu intent chờ khi hardware chưa sẵn sàng, progress_message tiếng Việt;
+giữ nguyên kiểm tra physical ACK/chứng từ/transaction/audit.
+Gateway: giảm độ trễ polling; STATUS mới được xử lý ngay, có thời gian chờ
+phản hồi UART thay vì gửi failure ACK quá sớm; không thay filter/calibration.
+Flutter: polling theo ID, giữ phiên ngoài trang đầu, auto retry có backoff khi
+POST chưa xác nhận, disable thao tác gửi lặp trong lúc pending; cancelled luôn
+được tách khỏi completed của thanh toán.
+
+TRIỂN KHAI ĐÃ THỰC HIỆN
+Branch Mac và Pi: feat/wallet-balance-guard-realtime. Không commit/push/merge.
+Mac repository: /Users/thanhhoa/Documents/Backend.
+Pi repository: /home/tuduchiep123/smart-vending-v2, địa chỉ 192.168.0.126.
+
+Pi đã đồng bộ 8 file reset và phụ thuộc, có manifest SHA-256/compile check:
+backend_client.py, session_controller.py, admin_session_reset.py,
+session_reset_store.py, session_delivery_gate.py, durable_queue.py,
+event_ledger.py, edge_event_processor.py.
+Chỉ đổi BACKEND_BASE_URL trong .env Pi sang http://192.168.0.104:18000.
+Các khóa cấu hình khác và hash shelf_config.json được đối chiếu giữ nguyên.
+Firmware, calibration, NVS và camera config không bị sửa.
+
+Backend đã restart một lần để nạp bản mới, giữ NGUYÊN toàn bộ môi trường
+process cũ trong bộ nhớ (không in/lưu credentials), PID hiện tại 57089.
+DATABASE_URL=sqlite:////private/tmp/grab-and-go-registration-e2e-20261021/runtime.db
+Revision vẫn 20261029_0022, không chạy migration trên runtime.
+AUTO_PAY_ON_FINALIZE=true, DEBT_SETTLEMENT_ENABLED=false,
+DEBT_PROCESSING_JOB_ENABLED=false, MIN_WALLET_BALANCE_TO_UNLOCK=10000:
+đây là các giá trị đã có, không kích hoạt debt hay đổi business rules.
+
+Gateway PID 4289 được chạy detached bằng scripts/run_pi_gateway.sh sau backup;
+tiếp tục hoạt động độc lập phiên SSH. Backend tiếp tục nhận polling/telemetry
+200 từ Pi sau khi reset hoàn tất và sau gián đoạn của công cụ.
+
+Flutter: build iOS debug trên iPhone EXCOM thành công, đã cài/chạy và đồng bộ
+source. Log xác nhận Dart VM kết nối, API tới 192.168.0.104:18000 trả200.
+Phiên flutter run trước đã kết thúc nên hot reload lần đầu không được xác
+nhận; đã triển khai bằng run có chỉ định thiết bị, PID runner hiện tại 60219.
+Đây là lần nạp bản cập nhật, không phải yêu cầu restart cho mỗi reset.
+Không trực tiếp quan sát/tap UI vật lý iPhone; tự đổi label và không cần bấm
+lần hai được xác nhận bằng widget tests. Không giả định test mô phỏng là test
+phần cứng: reset/STATUS/ACK nói trên đã kiểm chứng thật, còn QR unlock mới và
+offline/unsafe/multi-shelf được kiểm thử cô lập, không mở tủ thật để thử thêm.
+
+KIỂM THỬ
+Backend + Gateway full: 1417 passed, 92 skipped, 24 warnings; exit0.
+Reset feature suite: 53 passed; exit0.
+Flutter full: 181 passed, 3 skipped; exit0.
+Flutter Admin widget tests cuối: 13 passed; exit0.
+Flutter analyze cuối: No issues found.
+git diff --check và kiểm tra whitespace file mới: đạt.
+Warning là datetime deprecation SQLite của test migration cũ; các test
+PostgreSQL/live opt-in thiếu môi trường riêng bị skip.
+
+Test mới chứng minh: một xác nhận -> pending -> GET có Pi ACK -> Đã hủy tự
+động; mất POST response không tạo yêu cầu trùng; permanent rejection không
+retry; giữ pending ngoài trang đầu; sample cả hai kệ và inventory baseline mới
+bắt buộc trước unlock, không dùng lại baseline/cân cũ.
+
+BACKUP VÀ EVIDENCE
+Mac source trước lượt sửa: /private/tmp/admin-reset-auto-before-_svp3l51
+Mac DB backup/evidence: /private/tmp/admin-reset-auto-runtime-gz5ujgep
+  before.db, financial-before.json, financial-after.json,
+  live-reset-evidence.json, backend-process.json, backend.log.
+Pi backup: /home/tuduchiep123/admin-reset-auto-backup-20261030T091934Z
+  code/, git-before.patch, manifest.json, store-0.db, stores.json,
+  deployed-manifest.json, gateway-process.json, gateway.log.
+SQLite Pi thực tế: /home/tuduchiep123/smart-vending-v2/edge/pi_gateway/data/pi_gateway_retest_20261016-100314.db
+Queue và ledger dùng chung file này; code vẫn hỗ trợ cleanup hai file riêng.
+Flutter log: /private/tmp/admin-reset-auto-flutter-device.log (mode0600).
+Không restore DB/outbox backup khi đang chạy hoặc xóa tombstone: sẽ có nguy cơ
+hồi sinh sự kiện cũ. Ưu tiên khắc phục tiến về trước khi đã có reset audit.

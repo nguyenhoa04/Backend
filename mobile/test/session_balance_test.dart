@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:smart_vending_app/app/theme/app_theme.dart';
 import 'package:smart_vending_app/core/errors/api_error_parser.dart';
 import 'package:smart_vending_app/features/sessions/data/models/session_balance_model.dart';
 import 'package:smart_vending_app/features/sessions/data/services/session_cart_realtime_service.dart';
@@ -182,17 +183,14 @@ void main() {
         ),
       );
       await show(balance(1, 1));
-      expect(find.text('Top Up Wallet'), findsOneWidget);
-      expect(
-        find.text('Additional Top-up Required: 10,000 VND'),
-        findsOneWidget,
-      );
-      expect(find.textContaining('50,000'), findsOneWidget);
-      expect(find.textContaining('60,000'), findsOneWidget);
-      expect(find.textContaining('10,000'), findsOneWidget);
+      expect(find.text('Nạp tiền vào ví'), findsOneWidget);
+      expect(find.text('Số tiền cần nạp thêm: 10.000 đ'), findsOneWidget);
+      expect(find.textContaining('50.000 đ'), findsOneWidget);
+      expect(find.textContaining('60.000 đ'), findsOneWidget);
+      expect(find.textContaining('10.000 đ'), findsOneWidget);
       expect(find.byType(AlertDialog), findsNothing);
       await show(balance(1, 2, warning: false));
-      expect(find.textContaining('Additional Top-up Required'), findsNothing);
+      expect(find.textContaining('Số tiền cần nạp thêm'), findsNothing);
     },
   );
 
@@ -219,10 +217,88 @@ void main() {
       ),
     );
     await show(warning: true);
-    expect(find.text('Additional Top-up Required: 12,345 VND'), findsOneWidget);
+    expect(find.text('Số tiền cần nạp thêm: 12.345 đ'), findsOneWidget);
     await show(warning: false);
-    expect(find.textContaining('Additional Top-up Required'), findsNothing);
-    expect(find.text('Top Up Wallet'), findsNothing);
+    expect(find.textContaining('Số tiền cần nạp thêm'), findsNothing);
+    expect(find.text('Nạp tiền vào ví'), findsNothing);
+  });
+
+  testWidgets('Vietnamese banner wraps at 320px and 1.5x text scale', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    var topUps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(1.5)),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: SessionBalanceBanner(
+              balance: const SessionBalanceModel(
+                sessionId: 'session-live',
+                cartVersion: 1,
+                walletVersion: 1,
+                walletBalance: 20000,
+                cartTotal: 27000,
+                shortfallAmount: 7000,
+                insufficientBalance: true,
+              ),
+              onTopUp: () => topUps++,
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Số tiền cần nạp thêm: 7.000 đ'), findsOneWidget);
+    expect(find.text('Số dư ví: 20.000 đ'), findsOneWidget);
+    expect(find.text('Tổng tiền giỏ hàng: 27.000 đ'), findsOneWidget);
+    expect(
+      find.text(
+        'Vui lòng nạp thêm tiền vào ví trước khi thanh toán. Trong khi mua sắm, bạn cũng có thể trả lại sản phẩm để giảm tổng tiền giỏ hàng.',
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+    final button = find.widgetWithText(TextButton, 'Nạp tiền vào ví');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    expect(topUps, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Missing wallet balance uses Vietnamese unavailable text', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SessionBalanceBanner(
+            balance: const SessionBalanceModel(
+              sessionId: 'session-live',
+              cartVersion: 1,
+              walletVersion: 1,
+              walletBalance: null,
+              cartTotal: 27000,
+              shortfallAmount: 27000,
+              insufficientBalance: true,
+            ),
+            onTopUp: () {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Số dư ví: Chưa có thông tin'), findsOneWidget);
+    expect(find.text('Số dư ví: 0 đ'), findsNothing);
   });
 
   test(
@@ -254,7 +330,7 @@ void main() {
         expect(parsed.errorCode, code);
         expect(parsed.message, contains('nạp tiền'));
         if (code == 'INSUFFICIENT_BALANCE_TO_UNLOCK') {
-          expect(parsed.message, contains('60000'));
+          expect(parsed.message, contains('60.000 đ'));
         }
       }
     },

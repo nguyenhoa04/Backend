@@ -15,26 +15,26 @@ class DemoResultScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final demo = ref.watch(demoProvider);
     final result = demo.checkoutResult;
-    final currencyFormat = NumberFormat('#,###', 'vi_VN');
+    final currencyFormat = NumberFormat('#,##0', 'vi_VN');
 
     String formatMoney(double amount) {
-      return '${currencyFormat.format(amount)} VND';
+      return '${currencyFormat.format(amount)} đ';
     }
 
     if (result == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Payment Result')),
+        appBar: AppBar(title: const Text('Kết quả thanh toán')),
         body: const SafeArea(
           child: AppEmptyView(
             icon: Icons.receipt_long_outlined,
-            message: 'No completed demo checkout yet.',
+            message: 'Chưa có giao dịch thử nghiệm hoàn tất.',
           ),
         ),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Payment Result')),
+      appBar: AppBar(title: const Text('Kết quả thanh toán')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
@@ -49,7 +49,7 @@ class DemoResultScreen extends ConsumerWidget {
             const AppInlineMessage(
               tone: AppInlineMessageTone.success,
               message:
-                  'Payment succeeded. Only the final cart was charged. Put-back items should not appear below.',
+                  'Thanh toán thành công cho giỏ hàng cuối cùng. Sản phẩm đã trả lại không nằm trong danh sách dưới đây.',
             ),
             if (demo.infoMessage != null) ...[
               const SizedBox(height: 12),
@@ -60,7 +60,7 @@ class DemoResultScreen extends ConsumerWidget {
             ],
             const SizedBox(height: 24),
             Text(
-              'Charged items',
+              'Sản phẩm đã thanh toán',
               style: Theme.of(
                 context,
               ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
@@ -95,17 +95,17 @@ class DemoResultScreen extends ConsumerWidget {
                 ElevatedButton.icon(
                   onPressed: () => context.push('/demo/history'),
                   icon: const Icon(Icons.history),
-                  label: const Text('Order History'),
+                  label: const Text('Lịch sử đơn hàng'),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => context.push('/demo/session'),
                   icon: const Icon(Icons.shopping_cart_checkout_outlined),
-                  label: const Text('Back to Shopping'),
+                  label: const Text('Tiếp tục mua sắm'),
                 ),
                 OutlinedButton.icon(
                   onPressed: () => context.go('/demo'),
                   icon: const Icon(Icons.home_outlined),
-                  label: const Text('Demo Home'),
+                  label: const Text('Trang thử nghiệm'),
                 ),
               ],
             ),
@@ -162,7 +162,7 @@ class _ResultHero extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  'Payment Successful',
+                  'Thanh toán thành công',
                   style: theme.textTheme.headlineSmall?.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -181,7 +181,7 @@ class _ResultHero extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            'Session $sessionId',
+            'Phiên $sessionId',
             style: theme.textTheme.bodyMedium?.copyWith(color: Colors.white70),
           ),
           const SizedBox(height: 18),
@@ -189,8 +189,8 @@ class _ResultHero extends StatelessWidget {
             spacing: 12,
             runSpacing: 12,
             children: [
-              _MetricPill(label: 'Charged', value: totalLabel),
-              _MetricPill(label: 'Wallet After Payment', value: walletLabel),
+              _MetricPill(label: 'Đã thanh toán', value: totalLabel),
+              _MetricPill(label: 'Số dư ví sau thanh toán', value: walletLabel),
             ],
           ),
         ],
@@ -268,7 +268,7 @@ class _ChargedItemTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${item.product.sku} • Qty ${item.quantity}',
+                  '${item.product.sku} • Số lượng ${item.quantity}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),
@@ -305,14 +305,14 @@ class _ApiStepsCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Backend API call order',
+              'Thứ tự yêu cầu đến máy chủ',
               style: theme.textTheme.titleMedium?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              'Use this sequence in your graduation explanation.',
+              'Dùng trình tự này để trình bày quy trình của đề tài.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

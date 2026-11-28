@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -23,7 +24,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _dateFormat = DateFormat('dd/MM/yyyy');
+    _dateFormat = AppVi.dateFormat('dd/MM/yyyy');
     WidgetsBinding.instance.addPostFrameCallback(
       (_) => _refreshProfileIfNeeded(),
     );
@@ -80,11 +81,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profile'),
+        title: const Text('Tài khoản'),
         actions: [
           IconButton(
             onPressed: auth.isLoading ? null : _refreshProfile,
-            tooltip: 'Refresh profile',
+            tooltip: 'Tải lại tài khoản',
             icon: auth.isLoading
                 ? const SizedBox(
                     height: 18,
@@ -98,12 +99,12 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
       body: SafeArea(
         child: user == null
             ? auth.isLoading
-                  ? const AppLoading(message: 'Loading profile...')
+                  ? const AppLoading(message: 'Đang tải thông tin tài khoản...')
                   : auth.error != null
                   ? AppErrorView(message: auth.error!, onRetry: _refreshProfile)
                   : const AppEmptyView(
                       icon: Icons.person_outline,
-                      message: 'No user information available.',
+                      message: 'Chưa có thông tin người dùng.',
                     )
             : RefreshIndicator(
                 onRefresh: _refreshProfile,
@@ -158,7 +159,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 borderRadius: BorderRadius.circular(999),
                               ),
                               child: Text(
-                                user.status.toUpperCase(),
+                                AppVi.status(user.status),
                                 style: Theme.of(context).textTheme.labelLarge
                                     ?.copyWith(
                                       color: statusColor,
@@ -176,7 +177,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ],
                     const SizedBox(height: 24),
                     Text(
-                      'Account information',
+                      'Thông tin tài khoản',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -186,24 +187,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       items: [
                         _ProfileInfoItem(
                           icon: Icons.badge_outlined,
-                          label: 'User ID',
+                          label: 'Mã người dùng',
                           value: user.id,
                         ),
                         _ProfileInfoItem(
                           icon: Icons.phone_outlined,
-                          label: 'Phone number',
+                          label: 'Số điện thoại',
                           value: user.phoneNumber?.trim().isNotEmpty == true
                               ? user.phoneNumber!
-                              : 'Not provided',
+                              : 'Chưa cung cấp',
                         ),
                         _ProfileInfoItem(
                           icon: Icons.calendar_today_outlined,
-                          label: 'Joined',
+                          label: 'Ngày tham gia',
                           value: _dateFormat.format(user.createdAt.toLocal()),
                         ),
                         _ProfileInfoItem(
                           icon: Icons.update_outlined,
-                          label: 'Last updated',
+                          label: 'Cập nhật gần nhất',
                           value: _dateFormat.format(user.updatedAt.toLocal()),
                         ),
                       ],
@@ -219,7 +220,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           }
                         },
                         icon: const Icon(Icons.logout),
-                        label: const Text('Sign out'),
+                        label: const Text('Đăng xuất'),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.red.shade600,
                         ),

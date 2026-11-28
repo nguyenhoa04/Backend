@@ -67,6 +67,9 @@ class QueueItem:
         return 0 if self.item_type in COMMERCE_TYPES else 1 if self.item_type in {"telemetry:temp_cart", "device_event:checkout_started"} else 2
 
 
+from session_reset_store import initialize_reset_schema, assert_live, blocked
+
+
 class DurableQueue:
     def __init__(self, db_path: str | Path) -> None:
         self.db_path = Path(db_path)
@@ -100,6 +103,7 @@ class DurableQueue:
         with (nullcontext(connection) if connection is not None else self._connect()) as conn:
             if connection is None:
                 conn.execute("BEGIN IMMEDIATE")
+            assert_live(conn, session_id or payload.get("session_id"))
             if dedupe_by_idempotency:
                 row = conn.execute(
                     "SELECT * FROM outbox_queue WHERE event_id = ? OR idempotency_key = ? ORDER BY id LIMIT 1",
@@ -337,8 +341,13 @@ class DurableQueue:
             row = conn.execute("SELECT COALESCE(MAX(sequence_no), 0) + 1 AS next_sequence FROM outbox_queue").fetchone()
         return int(row["next_sequence"])
 
+    def session_reset_blocked(self, session_id) -> bool:
+        with self._connect() as connection:
+            return blocked(connection, session_id)
+
     def _init_db(self) -> None:
         with self._connect() as conn:
+            initialize_reset_schema(conn)
             conn.execute(
                 """
                 CREATE TABLE IF NOT EXISTS outbox_queue (

@@ -5,7 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:smart_vending_app/app/providers.dart';
 
 String formatVnd(int amount) =>
-    '${NumberFormat('#,###', 'vi_VN').format(amount)} VND';
+    '${NumberFormat('#,##0', 'vi_VN').format(amount)} đ';
 
 /// All displayed eligibility and top-up amounts come from Backend REST data.
 class DebtSummaryCard extends ConsumerWidget {

@@ -24,8 +24,9 @@ class AdminCabinetStatusBanner extends StatelessWidget {
     if (cabinets.isEmpty) return const SizedBox.shrink();
 
     final offline = cabinets.where((c) => c.status == 'inactive').toList();
-    final maintenance =
-        cabinets.where((c) => c.status == 'maintenance').toList();
+    final maintenance = cabinets
+        .where((c) => c.status == 'maintenance')
+        .toList();
 
     if (offline.isEmpty && maintenance.isEmpty) {
       return _HealthyBanner();
@@ -36,7 +37,7 @@ class AdminCabinetStatusBanner extends StatelessWidget {
         if (offline.isNotEmpty)
           _AlertChip(
             icon: Icons.wifi_off_rounded,
-            label: '${offline.length} cabinet(s) offline',
+            label: '${offline.length} tủ ngoại tuyến',
             color: const Color(0xFFEF4444),
             bgColor: const Color(0xFFFEF2F2),
           ),
@@ -45,7 +46,7 @@ class AdminCabinetStatusBanner extends StatelessWidget {
         if (maintenance.isNotEmpty)
           _AlertChip(
             icon: Icons.build_rounded,
-            label: '${maintenance.length} cabinet(s) in maintenance',
+            label: '${maintenance.length} tủ đang bảo trì',
             color: const Color(0xFFF59E0B),
             bgColor: const Color(0xFFFFFBEB),
           ),
@@ -76,7 +77,7 @@ class _HealthyBanner extends StatelessWidget {
           const SizedBox(width: 10),
           Expanded(
             child: Text(
-              'All cabinets are online and operational',
+              'Tất cả tủ đang trực tuyến và hoạt động',
               style: const TextStyle(
                 fontSize: 13,
                 fontWeight: FontWeight.w600,

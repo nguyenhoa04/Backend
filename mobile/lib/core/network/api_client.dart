@@ -262,6 +262,8 @@ class ApiClient {
           'access_token',
           'refresh_token',
           'device_api_key',
+          // FastAPI validation responses can echo a submitted password here.
+          'input',
         }.contains(key.toString().toLowerCase());
         return MapEntry(key, sensitive ? '***' : _redactedData(value));
       });

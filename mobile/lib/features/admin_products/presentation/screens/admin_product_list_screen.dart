@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,7 +30,7 @@ class _AdminProductListScreenState
   @override
   void initState() {
     super.initState();
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
     Future.microtask(() => ref.read(adminProductProvider).loadProducts());
   }
 
@@ -72,8 +73,8 @@ class _AdminProductListScreenState
         SnackBar(
           content: Text(
             active
-                ? '${updated.name} is now available.'
-                : '${updated.name} has been hidden from customer catalogs.',
+                ? '${updated.name} đã được hiển thị.'
+                : 'Đã ẩn ${updated.name} khỏi danh mục khách hàng.',
           ),
         ),
       );
@@ -94,21 +95,21 @@ class _AdminProductListScreenState
 
     if (auth.user?.isAdmin != true) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Product Management')),
+        appBar: AppBar(title: const Text('Quản lý sản phẩm')),
         body: const AppEmptyView(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin Access Only',
-          message: 'This area is only available for admin accounts.',
+          title: 'Chỉ dành cho quản trị viên',
+          message: 'Khu vực này chỉ dành cho tài khoản quản trị.',
         ),
       );
     }
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Product Management'),
+        title: const Text('Quản lý sản phẩm'),
         actions: [
           IconButton(
-            tooltip: 'Refresh products',
+            tooltip: 'Tải lại sản phẩm',
             onPressed: provider.isLoading ? null : _search,
             icon: const Icon(Icons.refresh),
           ),
@@ -117,7 +118,7 @@ class _AdminProductListScreenState
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => context.push('/admin/products/new'),
         icon: const Icon(Icons.add),
-        label: const Text('Add Product'),
+        label: const Text('Thêm sản phẩm'),
       ),
       body: SafeArea(
         child: Column(
@@ -129,12 +130,12 @@ class _AdminProductListScreenState
                   Expanded(
                     child: SearchBar(
                       controller: _searchController,
-                      hintText: 'Search name, SKU or AI class',
+                      hintText: 'Tìm tên, SKU hoặc nhãn AI',
                       leading: const Icon(Icons.search),
                       trailing: [
                         if (_searchController.text.isNotEmpty)
                           IconButton(
-                            tooltip: 'Clear search',
+                            tooltip: 'Xóa tìm kiếm',
                             onPressed: () {
                               _searchController.clear();
                               setState(() {});
@@ -149,21 +150,21 @@ class _AdminProductListScreenState
                   ),
                   const SizedBox(width: 10),
                   PopupMenuButton<_ProductFilter>(
-                    tooltip: 'Filter products',
+                    tooltip: 'Lọc sản phẩm',
                     initialValue: _currentFilter(provider.activeFilter),
                     onSelected: _setFilter,
                     itemBuilder: (_) => const [
                       PopupMenuItem(
                         value: _ProductFilter.all,
-                        child: Text('All products'),
+                        child: Text('Tất cả sản phẩm'),
                       ),
                       PopupMenuItem(
                         value: _ProductFilter.active,
-                        child: Text('Active only'),
+                        child: Text('Đang hoạt động'),
                       ),
                       PopupMenuItem(
                         value: _ProductFilter.inactive,
-                        child: Text('Inactive only'),
+                        child: Text('Ngừng hoạt động'),
                       ),
                     ],
                     child: Badge(
@@ -182,7 +183,7 @@ class _AdminProductListScreenState
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '${provider.total} product${provider.total == 1 ? '' : 's'}',
+                  '${AppVi.number(provider.total)} sản phẩm',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
@@ -199,7 +200,7 @@ class _AdminProductListScreenState
 
   Widget _buildBody(AdminProductProvider provider) {
     if (provider.isLoading && !provider.hasLoaded) {
-      return const AppLoading(message: 'Loading products...');
+      return const AppLoading(message: 'Đang tải sản phẩm...');
     }
     if (provider.error != null && provider.products.isEmpty) {
       return AppErrorView(message: provider.error!, onRetry: _search);
@@ -207,10 +208,10 @@ class _AdminProductListScreenState
     if (provider.products.isEmpty) {
       return AppEmptyView(
         icon: Icons.inventory_2_outlined,
-        title: 'No Products Found',
+        title: 'Không tìm thấy sản phẩm',
         message: provider.search.isEmpty
-            ? 'Create the first product in your catalog.'
-            : 'Try another name, SKU or AI class.',
+            ? 'Tạo sản phẩm đầu tiên trong danh mục.'
+            : 'Thử tên, SKU hoặc nhãn AI khác.',
       );
     }
 
@@ -224,7 +225,7 @@ class _AdminProductListScreenState
           final product = provider.products[index];
           return _ProductCard(
             product: product,
-            priceLabel: '${_currencyFormat.format(product.unitPrice)} VND',
+            priceLabel: '${_currencyFormat.format(product.unitPrice)} đ',
             isSubmitting: provider.isSubmitting,
             onEdit: () => context.push('/admin/products/${product.id}/edit'),
             onActiveChanged: (active) => _toggleActive(product, active),
@@ -255,7 +256,7 @@ class _ProductCard extends StatelessWidget {
     final theme = Theme.of(context);
     final unitLabel = product.unit.toLowerCase() == 'box'
         ? ProductVisuals.unitLabel
-        : product.unit;
+        : AppVi.unit(product.unit);
     return Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -298,7 +299,7 @@ class _ProductCard extends StatelessWidget {
                     Text('$priceLabel / $unitLabel'),
                     const SizedBox(height: 3),
                     Text(
-                      '${product.unitWeightGrams.toStringAsFixed(0)} g/$unitLabel'
+                      '${AppVi.number(product.unitWeightGrams, decimals: 0)} g/$unitLabel'
                       '${product.aiClass == null ? '' : '  •  AI: ${product.aiClass}'}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
@@ -307,8 +308,8 @@ class _ProductCard extends StatelessWidget {
                     const SizedBox(height: 8),
                     Text(
                       product.isActive
-                          ? 'Visible to customers'
-                          : 'Inactive — hidden from customers',
+                          ? 'Hiển thị cho khách hàng'
+                          : 'Ngừng hoạt động — ẩn với khách hàng',
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: product.isActive ? Colors.green : Colors.orange,
                         fontWeight: FontWeight.w600,

@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -27,8 +28,8 @@ class _SessionStatusScreenState extends ConsumerState<SessionStatusScreen> {
   @override
   void initState() {
     super.initState();
-    _dateTimeFormat = DateFormat('dd/MM/yyyy HH:mm');
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
+    _dateTimeFormat = AppVi.dateFormat('dd/MM/yyyy HH:mm');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
     WidgetsBinding.instance.addPostFrameCallback((_) => _bootstrap());
   }
 
@@ -78,31 +79,37 @@ class _SessionStatusScreenState extends ConsumerState<SessionStatusScreen> {
   String _statusDescription(SessionModel session) {
     switch (session.status) {
       case 'authorized':
-        return 'QR was accepted and the cabinet is preparing to unlock.';
+        return 'Mã QR đã được chấp nhận, tủ đang chuẩn bị mở khóa.';
       case 'unlocked':
-        return 'The cabinet has been unlocked. The door can be opened.';
+        return 'Tủ đã được mở khóa. Bạn có thể mở cửa.';
       case 'shopping':
-        return 'Shopping is in progress. Polling will continue until checkout finishes.';
+        return 'Phiên mua sắm đang diễn ra. Thông tin sẽ được cập nhật đến khi thanh toán hoàn tất.';
       case 'pending_checkout':
-        return 'The cabinet has the cart result and checkout is pending.';
+        return 'Giỏ hàng đã được ghi nhận, đang chờ thanh toán.';
       case 'completed':
-        return 'This session is complete.';
+        return 'Phiên mua sắm đã hoàn tất.';
       case 'cancelled':
-        return session.cancelReason ?? 'This session was cancelled.';
+        return AppVi.errorMessage(
+          session.cancelReason,
+          fallback: 'Phiên mua sắm đã bị hủy.',
+        );
       case 'failed':
-        return session.cancelReason ?? 'The session failed before completion.';
+        return AppVi.errorMessage(
+          session.cancelReason,
+          fallback: 'Phiên mua sắm gặp lỗi trước khi hoàn tất.',
+        );
       default:
-        return 'Waiting for the next backend update.';
+        return 'Đang chờ cập nhật từ máy chủ.';
     }
   }
 
   String _formatMoney(double amount) {
-    return '${_currencyFormat.format(amount)} VND';
+    return '${_currencyFormat.format(amount)} đ';
   }
 
   String _formatTime(DateTime? value) {
     if (value == null) {
-      return 'Not available';
+      return 'Chưa có thông tin';
     }
 
     return _dateTimeFormat.format(value.toLocal());
@@ -115,11 +122,11 @@ class _SessionStatusScreenState extends ConsumerState<SessionStatusScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Session Status'),
+        title: const Text('Trạng thái phiên mua sắm'),
         actions: [
           IconButton(
             onPressed: sessions.isRefreshing ? null : _refresh,
-            tooltip: 'Refresh sessions',
+            tooltip: 'Tải lại phiên mua sắm',
             icon: sessions.isRefreshing
                 ? const SizedBox(
                     height: 18,
@@ -134,10 +141,10 @@ class _SessionStatusScreenState extends ConsumerState<SessionStatusScreen> {
         child: auth.user == null
             ? const AppEmptyView(
                 icon: Icons.lock_outline,
-                message: 'Log in to view shopping sessions.',
+                message: 'Đăng nhập để xem các phiên mua sắm.',
               )
             : sessions.isLoading && !sessions.hasLoaded
-            ? const AppLoading(message: 'Loading session status...')
+            ? const AppLoading(message: 'Đang tải trạng thái phiên mua sắm...')
             : sessions.error != null && !sessions.hasSessions
             ? AppErrorView(message: sessions.error!, onRetry: _bootstrap)
             : RefreshIndicator(
@@ -161,7 +168,7 @@ class _SessionStatusScreenState extends ConsumerState<SessionStatusScreen> {
                       const AppEmptyView(
                         icon: Icons.shopping_bag_outlined,
                         message:
-                            'No shopping sessions yet. A session will appear here after a QR code is scanned.',
+                            'Chưa có phiên mua sắm. Phiên sẽ xuất hiện tại đây sau khi quét mã QR.',
                       ),
                     if (sessions.currentSession != null ||
                         sessions.liveTelemetry != null) ...[
@@ -193,7 +200,7 @@ class _SessionStatusScreenState extends ConsumerState<SessionStatusScreen> {
                     ],
                     const SizedBox(height: 24),
                     Text(
-                      'Recent sessions',
+                      'Các phiên gần đây',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -202,7 +209,7 @@ class _SessionStatusScreenState extends ConsumerState<SessionStatusScreen> {
                     if (!sessions.hasSessions)
                       const AppEmptyView(
                         icon: Icons.history,
-                        message: 'No recent sessions to show.',
+                        message: 'Chưa có phiên mua sắm gần đây.',
                       )
                     else
                       ...sessions.sessions.map(
@@ -281,7 +288,7 @@ class _SessionOverviewCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        session.status.toUpperCase(),
+                        AppVi.status(session.status),
                         style: theme.textTheme.labelLarge?.copyWith(
                           color: statusColor,
                           fontWeight: FontWeight.w700,
@@ -292,7 +299,7 @@ class _SessionOverviewCard extends StatelessWidget {
                 ),
                 if (session.isActive)
                   Text(
-                    'Live updates enabled',
+                    'Đang cập nhật trực tiếp',
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: theme.colorScheme.onSurfaceVariant,
                     ),
@@ -313,14 +320,14 @@ class _SessionOverviewCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MetricTile(
-                    label: 'Cabinet',
-                    value: session.cabinetCode ?? 'N/A',
+                    label: 'Tủ bán hàng',
+                    value: session.cabinetCode ?? 'Chưa có thông tin',
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _MetricTile(
-                    label: 'Total amount',
+                    label: 'Tổng tiền',
                     value: formatMoney(session.totalAmount),
                   ),
                 ),
@@ -331,14 +338,14 @@ class _SessionOverviewCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MetricTile(
-                    label: 'Opened',
+                    label: 'Thời điểm mở',
                     value: formatTime(session.openedAt),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _MetricTile(
-                    label: 'Completed',
+                    label: 'Hoàn tất',
                     value: formatTime(session.completedAt),
                   ),
                 ),
@@ -382,32 +389,32 @@ class _SessionTimelineCard extends StatelessWidget {
     final theme = Theme.of(context);
     final steps = <_TimelineStep>[
       _TimelineStep(
-        label: 'Authorized',
-        detail: 'QR accepted by backend',
+        label: 'Đã xác thực',
+        detail: 'Máy chủ đã chấp nhận mã QR',
         reached: _isReached('authorized'),
         timestamp: formatTime(session.createdAt),
       ),
       _TimelineStep(
-        label: 'Unlocked',
-        detail: 'Cabinet unlock sequence',
+        label: 'Đã mở khóa',
+        detail: 'Tiến trình mở khóa tủ',
         reached: _isReached('unlocked'),
         timestamp: formatTime(session.openedAt),
       ),
       _TimelineStep(
-        label: 'Shopping',
-        detail: 'Door opened / items selected',
+        label: 'Đang mua sắm',
+        detail: 'Đã mở cửa / chọn sản phẩm',
         reached: _isReached('shopping'),
         timestamp: formatTime(session.openedAt),
       ),
       _TimelineStep(
-        label: 'Checkout',
-        detail: 'Waiting for final cart',
+        label: 'Thanh toán',
+        detail: 'Đang chờ chốt giỏ hàng',
         reached: _isReached('pending_checkout'),
         timestamp: formatTime(session.closedAt),
       ),
       _TimelineStep(
-        label: 'Completed',
-        detail: 'Session finalized',
+        label: 'Hoàn tất',
+        detail: 'Đã chốt phiên mua sắm',
         reached: _isReached('completed'),
         timestamp: formatTime(session.completedAt),
       ),
@@ -420,7 +427,7 @@ class _SessionTimelineCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Timeline',
+              'Tiến trình',
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -527,7 +534,7 @@ class _SessionListTile extends StatelessWidget {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      '${session.status.toUpperCase()} • ${session.cabinetCode ?? 'N/A'}',
+                      '${AppVi.status(session.status)} • ${session.cabinetCode ?? 'Chưa có thông tin'}',
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       ),
@@ -608,9 +615,9 @@ class _LiveWeightCard extends StatelessWidget {
 
   String _formatWeight(double? value) {
     if (value == null) {
-      return 'No data';
+      return 'Chưa có dữ liệu';
     }
-    return '${value.toStringAsFixed(2)} g';
+    return '${AppVi.number(value, decimals: 2)} g';
   }
 
   @override
@@ -625,7 +632,7 @@ class _LiveWeightCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Live Weight',
+              'Khối lượng trực tiếp',
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -633,8 +640,8 @@ class _LiveWeightCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               telemetry == null
-                  ? 'Waiting for Raspberry Pi telemetry...'
-                  : 'Raw loadcell telemetry from the cabinet. Demo mode works even without an active session.',
+                  ? 'Đang chờ dữ liệu từ Raspberry Pi...'
+                  : 'Dữ liệu cảm biến cân trực tiếp từ tủ. Chế độ thử nghiệm hoạt động cả khi chưa có phiên mua sắm.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -644,14 +651,14 @@ class _LiveWeightCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MetricTile(
-                    label: 'Current weight',
+                    label: 'Khối lượng hiện tại',
                     value: _formatWeight(telemetry?.currentWeightG),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _MetricTile(
-                    label: 'Stable weight',
+                    label: 'Khối lượng ổn định',
                     value: _formatWeight(telemetry?.stableWeightG),
                   ),
                 ),
@@ -662,16 +669,16 @@ class _LiveWeightCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MetricTile(
-                    label: 'Baseline',
+                    label: 'Mốc ban đầu',
                     value: _formatWeight(telemetry?.baselineWeightG),
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _MetricTile(
-                    label: 'Updated',
+                    label: 'Cập nhật',
                     value: telemetry == null
-                        ? 'No data'
+                        ? 'Chưa có dữ liệu'
                         : formatTime(telemetry!.updatedAt),
                   ),
                 ),
@@ -682,7 +689,7 @@ class _LiveWeightCard extends StatelessWidget {
               const AppInlineMessage(
                 tone: AppInlineMessageTone.info,
                 message:
-                    'No demo price match yet. Put a product with a supported demo weight on the loadcell to see an estimated price.',
+                    'Chưa xác định được giá thử nghiệm. Đặt sản phẩm có khối lượng được hỗ trợ lên cân để xem giá ước tính.',
               )
             else
               Container(
@@ -702,8 +709,8 @@ class _LiveWeightCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Estimated from weight match ${estimate.matchedWeightG.toStringAsFixed(2)} g '
-                      '(residual ${estimate.residualG.toStringAsFixed(2)} g)',
+                      'Ước tính theo khối lượng khớp ${AppVi.number(estimate.matchedWeightG, decimals: 2)} g '
+                      '(sai lệch ${AppVi.number(estimate.residualG, decimals: 2)} g)',
                       style: theme.textTheme.bodyMedium,
                     ),
                     const SizedBox(height: 12),
@@ -711,14 +718,14 @@ class _LiveWeightCard extends StatelessWidget {
                       children: [
                         Expanded(
                           child: _MetricTile(
-                            label: 'Quantity',
+                            label: 'Số lượng',
                             value: estimate.quantity.toString(),
                           ),
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: _MetricTile(
-                            label: 'Estimated price',
+                            label: 'Giá ước tính',
                             value: formatMoney(estimate.estimatedTotalPrice),
                           ),
                         ),
@@ -756,7 +763,7 @@ class _LiveTempCartCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Temporary Cart',
+              'Giỏ hàng tạm thời',
               style: theme.textTheme.titleLarge?.copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -764,8 +771,8 @@ class _LiveTempCartCard extends StatelessWidget {
             const SizedBox(height: 8),
             Text(
               cart == null
-                  ? 'Waiting for Raspberry Pi to infer temporary cart items...'
-                  : 'Latest temporary cart snapshot inferred from loadcell deltas.',
+                  ? 'Đang chờ Raspberry Pi nhận diện sản phẩm trong giỏ hàng tạm thời...'
+                  : 'Giỏ hàng tạm thời mới nhất được suy ra từ thay đổi khối lượng.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),
@@ -775,30 +782,32 @@ class _LiveTempCartCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _MetricTile(
-                    label: 'Item count',
+                    label: 'Số lượng sản phẩm',
                     value: cart?.totalQuantity.toString() ?? '0',
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _MetricTile(
-                    label: 'Subtotal',
-                    value: cart == null ? '0 VND' : formatMoney(cart!.subtotal),
+                    label: 'Tạm tính',
+                    value: cart == null ? '0 đ' : formatMoney(cart!.subtotal),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 12),
             _MetricTile(
-              label: 'Updated',
-              value: cart == null ? 'No data' : formatTime(cart!.updatedAt),
+              label: 'Cập nhật',
+              value: cart == null
+                  ? 'Chưa có dữ liệu'
+                  : formatTime(cart!.updatedAt),
             ),
             const SizedBox(height: 16),
             if (cart == null || cart!.items.isEmpty)
               const AppInlineMessage(
                 tone: AppInlineMessageTone.info,
                 message:
-                    'No inferred items yet. Start a session first, then put an object on the loadcell whose weight delta matches your configured demo product.',
+                    'Chưa nhận diện được sản phẩm. Hãy bắt đầu phiên rồi đặt sản phẩm phù hợp cấu hình thử nghiệm lên cân.',
               )
             else
               ...cart!.items.map(
@@ -824,7 +833,7 @@ class _LiveTempCartCard extends StatelessWidget {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                '${item.quantity} x ${formatMoney(item.unitPrice)} • ${item.unitWeightGrams.toStringAsFixed(2)} g',
+                                '${item.quantity} x ${formatMoney(item.unitPrice)} • ${AppVi.number(item.unitWeightGrams, decimals: 2)} g',
                                 style: theme.textTheme.bodyMedium?.copyWith(
                                   color: theme.colorScheme.onSurfaceVariant,
                                 ),

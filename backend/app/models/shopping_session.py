@@ -16,6 +16,7 @@ class ShoppingSessionStatus(str, enum.Enum):
     UNLOCKED = "unlocked"
     SHOPPING = "shopping"
     PENDING_CHECKOUT = "pending_checkout"
+    RESET_PENDING = "reset_pending"
     COMPLETED = "completed"
     CANCELLED = "cancelled"
     FAILED = "failed"

@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -31,7 +32,7 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
   bool _completionHandled = false;
   final _moneyFormat = NumberFormat.currency(
     locale: 'vi_VN',
-    symbol: 'VND',
+    symbol: 'đ',
     decimalDigits: 0,
   );
 
@@ -133,7 +134,7 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
         : widget.session.sessionId.substring(0, 8);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Active Session')),
+      appBar: AppBar(title: const Text('Phiên mua sắm hiện tại')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
@@ -169,7 +170,7 @@ class _SessionActiveScreenState extends ConsumerState<SessionActiveScreen> {
               child: OutlinedButton.icon(
                 onPressed: () => context.pop(),
                 icon: const Icon(Icons.close),
-                label: const Text('Close session'),
+                label: const Text('Kết thúc phiên'),
               ),
             ),
           ],
@@ -221,7 +222,7 @@ class _SessionHeader extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Cabinet is open',
+                  'Tủ đang mở',
                   style: theme.textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w800,
                     color: theme.colorScheme.onPrimaryContainer,
@@ -229,7 +230,7 @@ class _SessionHeader extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Session $shortSessionId',
+                  'Phiên $shortSessionId',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     color: theme.colorScheme.onPrimaryContainer.withValues(
                       alpha: 0.72,
@@ -278,7 +279,7 @@ class _TempCartPanel extends StatelessWidget {
                 const SizedBox(width: 10),
                 Expanded(
                   child: Text(
-                    'Temporary Cart',
+                    'Giỏ hàng tạm thời',
                     style: theme.textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w800,
                     ),
@@ -315,7 +316,7 @@ class _TempCartPanel extends StatelessWidget {
               Row(
                 children: [
                   Text(
-                    'Subtotal',
+                    'Tạm tính',
                     style: theme.textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -378,7 +379,7 @@ class _TempCartItemTile extends StatelessWidget {
                   children: [
                     _ItemMetaChip(
                       icon: Icons.scale_outlined,
-                      label: '${totalWeight.toStringAsFixed(0)} g',
+                      label: '${AppVi.number(totalWeight)} g',
                     ),
                     _ItemMetaChip(
                       icon: Icons.close,
@@ -504,7 +505,7 @@ class _EmptyCartState extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Text(
-              'Pick up a product to add it to your cart.',
+              'Lấy sản phẩm để thêm vào giỏ hàng.',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

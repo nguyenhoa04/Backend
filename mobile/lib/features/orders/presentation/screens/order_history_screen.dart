@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -28,8 +29,8 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
   @override
   void initState() {
     super.initState();
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
-    _dateFormat = DateFormat('dd/MM/yyyy HH:mm');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
+    _dateFormat = AppVi.dateFormat('dd/MM/yyyy HH:mm');
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _load();
       _startAutoRefresh();
@@ -91,7 +92,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
   }
 
   String _formatMoney(OrderModel order, double amount) {
-    return '${_currencyFormat.format(amount)} ${order.currency}';
+    return '${_currencyFormat.format(amount)} ${AppVi.currencySymbol(order.currency)}';
   }
 
   @override
@@ -102,11 +103,11 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Order History'),
+        title: const Text('Lịch sử đơn hàng'),
         actions: [
           IconButton(
             onPressed: orders.isRefreshing ? null : () => _load(refresh: true),
-            tooltip: 'Refresh orders',
+            tooltip: 'Tải lại đơn hàng',
             icon: orders.isRefreshing
                 ? const SizedBox(
                     height: 18,
@@ -121,10 +122,10 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
         child: auth.user == null
             ? const AppEmptyView(
                 icon: Icons.lock_outline,
-                message: 'Log in to view order history.',
+                message: 'Đăng nhập để xem lịch sử đơn hàng.',
               )
             : orders.isLoading && !orders.hasLoaded
-            ? const AppLoading(message: 'Loading orders...')
+            ? const AppLoading(message: 'Đang tải đơn hàng...')
             : orders.error != null && !orders.hasOrders
             ? AppErrorView(message: orders.error!, onRetry: _load)
             : RefreshIndicator(
@@ -148,7 +149,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                     else
                       const AppEmptyView(
                         icon: Icons.receipt_long_outlined,
-                        message: 'No orders yet.',
+                        message: 'Chưa có đơn hàng.',
                       ),
                     if (orders.error != null && orders.hasOrders) ...[
                       const SizedBox(height: 16),
@@ -157,7 +158,7 @@ class _OrderHistoryScreenState extends ConsumerState<OrderHistoryScreen> {
                     if (orders.hasOrders) ...[
                       const SizedBox(height: 24),
                       Text(
-                        'All orders',
+                        'Tất cả đơn hàng',
                         style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -219,7 +220,7 @@ class _LatestOrderCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Latest order',
+                'Đơn hàng mới nhất',
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -244,11 +245,11 @@ class _LatestOrderCard extends StatelessWidget {
                 runSpacing: 8,
                 children: [
                   _StatusPill(
-                    label: order.status.toUpperCase(),
+                    label: AppVi.status(order.status),
                     color: theme.colorScheme.primary,
                   ),
                   _StatusPill(
-                    label: order.paymentStatus.toUpperCase(),
+                    label: AppVi.status(order.paymentStatus),
                     color: paymentColor,
                   ),
                 ],
@@ -327,11 +328,11 @@ class _OrderListTile extends StatelessWidget {
                       runSpacing: 8,
                       children: [
                         _StatusPill(
-                          label: order.status.toUpperCase(),
+                          label: AppVi.status(order.status),
                           color: statusColor,
                         ),
                         _StatusPill(
-                          label: order.paymentStatus.toUpperCase(),
+                          label: AppVi.status(order.paymentStatus),
                           color: paymentColor,
                         ),
                       ],

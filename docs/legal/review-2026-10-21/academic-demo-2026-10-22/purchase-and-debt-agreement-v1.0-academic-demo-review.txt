@@ -1,0 +1,83 @@
+THỎA THUẬN MUA HÀNG VÀ CÔNG NỢ — GRAB-AND-GO
+
+Phiên bản để duyệt: purchase-debt-1.0-academic-demo-review-20261022
+Trạng thái: DỰ THẢO — CHƯA CÓ HIỆU LỰC (DRAFT — NOT EFFECTIVE)
+Ngày có hiệu lực: [Chưa xác nhận; chỉ áp dụng sau phê duyệt và công bố]
+Phạm vi: Demo nghiên cứu học thuật cục bộ, chỉ ví ảo và công nợ khách hàng mô phỏng
+Điều kiện người tham gia thử nghiệm: [Chưa xác nhận và chưa phê duyệt]
+Đơn vị vận hành: [Tên pháp lý/cá nhân chịu trách nhiệm — chờ xác nhận]
+Email hỗ trợ và khiếu nại: [Email đã xác nhận]
+Số điện thoại hỗ trợ: [Số điện thoại đã xác nhận]
+Địa chỉ liên hệ: [Địa chỉ đầy đủ đã xác nhận]
+
+1. Phạm vi và trạng thái thử nghiệm
+
+Thỏa thuận này mô tả việc mua hàng, thanh toán bằng ví và ghi nhận, hoàn trả công nợ trong môi trường phát triển cục bộ của hệ thống tủ bán hàng thông minh Grab-and-Go. Toàn bộ số dư ví ảo, khoản nạp, thanh toán, hoàn số dư và công nợ trong demo là số liệu mô phỏng, không đại diện cho tiền thật, không có giá trị quy đổi thành tiền thật và không tạo nghĩa vụ tài chính bằng tiền thật có thể yêu cầu thi hành đối với người tham gia. Đơn vị VND/đ chỉ là tham chiếu tính toán. Không yêu cầu chuyển tiền thật để nạp ví ảo hoặc trả công nợ mô phỏng; không dùng sổ nợ này để cưỡng chế hoặc khởi kiện đòi tiền thật.
+
+Phạm vi này không loại trừ quyền và trách nhiệm riêng về an toàn, hàng hóa vật lý hoặc bảo vệ dữ liệu cá nhân. Tài liệu không tự cho phép vận hành phần cứng hoặc bật tính năng thanh toán mô phỏng; những bước đó cần cho phép riêng.
+
+Đây là bản nội dung hoàn chỉnh để con người rà soát và quyết định phê duyệt; các trường còn để trống chưa được xác nhận. Tài liệu chưa được phê duyệt hoặc công bố có hiệu lực. Việc đọc, chọn ô hoặc thử giao diện đối với bản dự thảo không tạo ra bằng chứng chấp thuận có hiệu lực. Trước khi sử dụng ngoài phạm vi thử nghiệm, đơn vị vận hành phải rà soát lại nội dung, thông tin vận hành và quy trình phê duyệt tương ứng.
+
+2. Giá sản phẩm, giỏ hàng và kết thúc phiên
+
+Người dùng kiểm tra sản phẩm, số lượng, đơn giá và số dư ví trong ứng dụng. Giỏ hàng có thể thay đổi khi lấy hoặc trả sản phẩm; các số tiền hiển thị trước khi chốt đơn là dự kiến.
+
+Khi người dùng đóng cửa tủ sau phiên mua hàng, hệ thống đối soát giỏ hàng cuối cùng và bằng chứng kết thúc phiên. Chỉ sau khi dữ liệu SESSION_FINAL và điều kiện vật lý được xác minh thành công, hệ thống mới thực hiện thanh toán và ghi nhận công nợ theo thỏa thuận này. Việc đóng cửa đơn thuần không thay thế bước xác minh.
+
+Phiên có dữ liệu chưa đầy đủ, không khớp hoặc cần kiểm tra (REVIEW_REQUIRED) không được tự động trừ ví hoặc tạo công nợ trước khi việc đối soát được giải quyết. Người dùng có thể gửi phản ánh qua kênh hỗ trợ để kiểm tra giao dịch sai.
+
+3. Thanh toán từ ví và ghi nhận phần thiếu
+
+Sau khi thỏa thuận hiện hành đã được phê duyệt và người dùng tự chấp thuận riêng, đối với đơn đã được xác minh và tính năng được phép hoạt động, hệ thống tự động dùng số dư ví ảo khả dụng để thanh toán mô phỏng tối đa bằng tổng tiền của đơn. Hệ thống không trừ ví xuống số âm.
+
+Các phép thanh toán, số dư, khoản nạp và nợ ở Mục 2–5 đều là mô phỏng, kể cả các trạng thái kỹ thuật paid, unpaid, partially_paid và SETTLED_WITH_DEBT. Chúng không xác nhận đã thu hoặc còn phải thu tiền thật.
+
+Nếu số dư ví đủ, hệ thống thanh toán toàn bộ đơn trong mô phỏng. Nếu không đủ, hệ thống thanh toán phần có thể từ ví và ghi nhận số tiền còn thiếu là công nợ gắn với người dùng, đơn hàng và phiên mua hàng. Nếu ví bằng 0, toàn bộ giá trị đơn được ghi nhận là công nợ và không có khoản trừ ví.
+
+Ví dụ minh họa: tổng tiền đơn 65.000 VND, ví 50.000 VND thì thanh toán từ ví 50.000 VND, ví còn 0 VND và công nợ là 15.000 VND. Khi ví bằng 0 VND, công nợ của cùng đơn là 65.000 VND.
+
+Sau khi thanh toán một phần và ghi nợ thành công, phiên mua hàng được hoàn tất; kết quả checkout có thể là SETTLED_WITH_DEBT. Việc hoàn tất phiên không có nghĩa đơn đã thanh toán đủ. Đơn được thể hiện là thanh toán một phần (partially_paid) khi đã trừ một phần từ ví; nếu chưa trừ khoản nào, trạng thái thanh toán vẫn là chưa thanh toán (unpaid). Đơn chỉ được đánh dấu thanh toán đủ khi số tiền còn thiếu đã được thanh toán hết.
+
+4. Tự động trả nợ khi nạp ví
+
+Trong phạm vi chấp thuận riêng nêu trên, các khoản nạp ví ảo được xác nhận tự động ưu tiên thanh toán công nợ mô phỏng hiện có trước, không phải chuyển hoặc thu tiền thật. Hệ thống phân bổ theo thứ tự công nợ cũ trước; phần tiền nạp còn lại sau khi trả nợ mới được giữ làm số dư ví khả dụng. Nếu khoản nạp không đủ trả hết nợ, toàn bộ khoản nạp được dùng trả nợ và phần nợ còn lại tiếp tục được ghi nhận.
+
+Ví dụ: nợ 15.000 VND, ví 0 VND và nạp 25.000 VND thì trả nợ 15.000 VND, hết nợ và ví còn 10.000 VND. Nạp 10.000 VND trong cùng tình huống thì còn nợ 5.000 VND và ví vẫn bằng 0 VND.
+
+Thông tin nạp ví, phân bổ trả nợ và số dư sau xử lý được ghi nhận để đối chiếu. Gửi lại yêu cầu hoặc khôi phục sau lỗi không được tạo khoản trừ hoặc khoản nợ trùng cho cùng nghiệp vụ.
+
+5. Điều kiện trước lần mở tủ tiếp theo
+
+Trước khi được mở tủ với tính năng công nợ, người dùng phải đồng thời không còn công nợ chưa thanh toán, có số dư ví ít nhất 10.000 VND và đã chấp thuận phiên bản thỏa thuận mua hàng và công nợ hiện hành được phê duyệt. Các điều kiện an toàn, trạng thái tài khoản, tủ, phiên và đơn chưa thanh toán khác của hệ thống vẫn áp dụng.
+
+Ví dụ: không nợ và ví 9.999 VND chưa đủ điều kiện; không nợ và ví 10.000 VND đáp ứng điều kiện tài chính; còn bất kỳ khoản nợ chưa thanh toán nào thì chưa được mở tủ dù ví đạt mức tối thiểu. Hệ thống không tự động mở tủ khi người dùng nạp tiền hoặc chấp thuận thỏa thuận; người dùng cần gửi yêu cầu mở tủ mới.
+
+Mức tối thiểu của lần thử nghiệm cục bộ này là 10.000 VND. Trước khi kích hoạt, đơn vị vận hành phải kiểm tra cấu hình máy chủ khớp mức này và chỉ áp dụng sau khi thỏa thuận được phê duyệt. Nếu thay đổi chính sách, cần cập nhật phiên bản và quy trình thông báo, chấp thuận tương ứng.
+
+6. Kiểm tra và phản ánh giao dịch
+
+Người dùng có thể kiểm tra đơn hàng, số tiền đã thanh toán, công nợ còn lại, lịch sử trả nợ và số dư ví trong ứng dụng. Số tiền dự kiến ở giỏ hàng không thay thế kết quả đã được máy chủ xác nhận.
+
+Người dùng cần gửi mã đơn hoặc phiên liên quan qua kênh hỗ trợ khi phát hiện nhận diện sản phẩm, số lượng, số tiền trừ hoặc công nợ không chính xác. Đơn vị vận hành cần xác minh và xử lý điều chỉnh dựa trên bằng chứng giao dịch; không xóa lịch sử chấp thuận hoặc giao dịch để thay thế việc điều chỉnh có thể đối chiếu.
+
+Quy trình tiếp nhận, xác minh, thời hạn phản hồi khiếu nại và cách thông báo kết quả: [Cần xác nhận, hoàn thiện và phê duyệt trước khi công bố].
+
+Quy trình điều chỉnh khoản trừ ví hoặc công nợ sai, người được phép thực hiện và cách bảo toàn dấu vết đối chiếu: [Cần xác nhận, hoàn thiện và phê duyệt trước khi công bố]. Không áp dụng lãi hoặc phí phạt bằng tiền thật cho công nợ mô phỏng. Quy tắc thời hạn, trạng thái nợ mô phỏng tồn đọng và cách xử lý khi đóng tài khoản vẫn cần chủ dự án xác nhận trước khi công bố; không tự suy ra từ tác vụ kỹ thuật hoặc coi đó là thời hạn thu hồi tiền thật.
+
+7. Chấp thuận riêng và bằng chứng
+
+Thỏa thuận mua hàng và công nợ mô phỏng được quản lý riêng với Điều khoản sử dụng tài khoản, Chính sách bảo vệ dữ liệu cá nhân và lựa chọn nghiên cứu AI bổ sung. Tham gia demo học thuật không tự động là đồng ý nghiên cứu AI bổ sung; lựa chọn nghiên cứu mặc định không tích, có thể từ chối/rút lại và không chặn đăng ký hoặc chức năng cơ bản khi người dùng đáp ứng các điều kiện tương ứng. Không suy ra sự chấp thuận thỏa thuận này từ việc đăng nhập, quét QR, mở tủ, đọc chính sách dữ liệu hoặc chọn tham gia nghiên cứu AI.
+
+Khi có bản đã được phê duyệt, ứng dụng cung cấp toàn văn để người dùng đọc, tự chọn ô đồng ý chưa được tích sẵn và gửi chấp thuận rõ ràng. Máy chủ xác minh phiên bản hiện hành, trạng thái phê duyệt và mã SHA-256 của nội dung hiển thị trước khi ghi bằng chứng. Bằng chứng gắn với tài khoản, phiên bản, URL HTTPS, mã băm, thời điểm do máy chủ ghi nhận và thông tin kiểm toán tương ứng.
+
+Người dùng chưa chấp thuận vẫn có thể đăng nhập, xem ví, nạp ví và trả công nợ hiện có. Việc không chấp thuận phiên bản mới không xóa công nợ hoặc lịch sử giao dịch trước đó. Khi phiên bản hiện hành thay đổi, hệ thống yêu cầu chấp thuận lại theo cơ chế kiểm tra phiên bản; bằng chứng cũ được bảo toàn.
+
+8. Các nội dung còn phải xác nhận trước khi có hiệu lực
+
+Đơn vị vận hành phải hoàn thiện danh tính và liên hệ chịu trách nhiệm, phạm vi người thử nghiệm, quy trình khiếu nại và điều chỉnh, chính sách công nợ, ngưỡng ví tối thiểu, ngày hiệu lực và phiên bản công bố. Cần xác nhận rõ phạm vi mô phỏng; thử nghiệm này không tự cho phép thu hoặc thanh toán tiền thật.
+
+Tài liệu hoàn chỉnh chỉ được đưa vào registry sau khi có phê duyệt thực tế với người phê duyệt, tham chiếu hồ sơ và thời điểm phê duyệt. Bản được duyệt phải có URL HTTPS bất biến, nội dung và mã SHA-256 khớp hoàn toàn; thay đổi nội dung cần bản mới và quy trình phê duyệt mới. Không sử dụng bản dự thảo hoặc điều khoản TEST-only làm tài liệu đã được phê duyệt.
+
+Bản để duyệt không thay thế phê duyệt thực tế. Người vận hành phải xác nhận riêng các quy tắc trong mô phỏng về thời hạn và cách xử lý nợ tồn đọng/đóng tài khoản; không suy ra từ cấu hình kỹ thuật và không dùng các quy tắc đó để thu tiền thật. Tác vụ xử lý nợ định kỳ vẫn phải OFF trong bước chuẩn bị. Nạp ví, thanh toán mô phỏng và vận hành tủ chỉ được kiểm thử sau khi có cho phép riêng.
+
+KẾT THÚC BẢN ĐỂ DUYỆT — DỰ THẢO, CHƯA CÓ HIỆU LỰC.

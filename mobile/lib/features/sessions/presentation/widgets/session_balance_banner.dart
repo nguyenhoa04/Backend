@@ -18,7 +18,7 @@ class SessionBalanceBanner extends StatelessWidget {
     if (value == null || !value.insufficientBalance) {
       return const SizedBox.shrink();
     }
-    final format = NumberFormat('#,##0', 'en_US');
+    final format = NumberFormat('#,##0', 'vi_VN');
     return Card(
       color: AppTheme.statusFailed.withValues(alpha: 0.08),
       child: Padding(
@@ -27,7 +27,7 @@ class SessionBalanceBanner extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Additional Top-up Required: ${format.format(value.shortfallAmount)} VND',
+              'Số tiền cần nạp thêm: ${format.format(value.shortfallAmount)} đ',
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                 color: AppTheme.statusFailed,
                 fontWeight: FontWeight.w800,
@@ -35,14 +35,17 @@ class SessionBalanceBanner extends StatelessWidget {
             ),
             const SizedBox(height: 12),
             Text(
-              'Wallet Balance: ${value.walletBalance == null ? 'Unavailable' : '${format.format(value.walletBalance)} VND'}',
+              'Số dư ví: ${value.walletBalance == null ? 'Chưa có thông tin' : '${format.format(value.walletBalance)} đ'}',
             ),
-            Text('Cart Total: ${format.format(value.cartTotal)} VND'),
+            Text('Tổng tiền giỏ hàng: ${format.format(value.cartTotal)} đ'),
             const SizedBox(height: 8),
             const Text(
-              'Top up your wallet before payment. During shopping, you can also return items to reduce the cart total.',
+              'Vui lòng nạp thêm tiền vào ví trước khi thanh toán. Trong khi mua sắm, bạn cũng có thể trả lại sản phẩm để giảm tổng tiền giỏ hàng.',
             ),
-            TextButton(onPressed: onTopUp, child: const Text('Top Up Wallet')),
+            TextButton(
+              onPressed: onTopUp,
+              child: const Text('Nạp tiền vào ví'),
+            ),
           ],
         ),
       ),

@@ -38,7 +38,8 @@ class OrderService:
         if not payload.items:
             raise BusinessValidationError("Cart items must not be empty.")
 
-        session = self.session_repository.get_by_id(payload.session_id)
+        from app.services.session_reset_guard import ensure_session_not_reset
+        session = ensure_session_not_reset(self.db, payload.session_id)
         if not session:
             raise NotFoundError("Shopping session not found.")
         if session.checkout_version and commit:

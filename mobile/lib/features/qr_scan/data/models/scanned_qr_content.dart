@@ -62,11 +62,11 @@ class ScannedQrContent {
   String get typeLabel {
     switch (type) {
       case QrType.cabinetAccess:
-        return 'Cabinet Access';
+        return 'Mở tủ';
       case QrType.register:
-        return 'Registration';
+        return 'Đăng ký';
       case QrType.unknown:
-        return 'Unknown';
+        return 'Chưa xác định';
     }
   }
 

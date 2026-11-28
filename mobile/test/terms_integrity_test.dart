@@ -14,6 +14,7 @@ import 'package:smart_vending_app/features/debt/presentation/providers/debt_prov
 import 'package:smart_vending_app/features/debt/presentation/screens/terms_screen.dart';
 import 'package:smart_vending_app/features/debt/presentation/widgets/terms_consent.dart';
 import 'helpers/debt_fakes.dart';
+import 'helpers/registration_fakes.dart';
 import 'debt_management_test.dart' show ConsentAuth;
 import 'package:smart_vending_app/features/auth/presentation/screens/login_screen.dart';
 
@@ -190,7 +191,10 @@ void main() {
       expect(state.error, isNull);
       expect(state.contentError, isNotNull);
       expect(state.contentVerified, isFalse);
-      expect(await state.acceptCurrentTerms(), isFalse);
+      expect(
+        await state.acceptCurrentTerms(expectedIdentity: state.terms!.identity),
+        isFalse,
+      );
       expect(repo.submittedHash, isNull);
       state.dispose();
     },
@@ -236,7 +240,10 @@ void main() {
       final repo = IntegrityRepository();
       final state = DebtProvider(repository: repo);
       await state.refresh();
-      expect(await state.acceptCurrentTerms(), isTrue);
+      expect(
+        await state.acceptCurrentTerms(expectedIdentity: state.terms!.identity),
+        isTrue,
+      );
       expect(repo.submittedHash, state.content!.calculatedHash);
       final restarted = DebtProvider(repository: repo);
       await restarted.refresh();
@@ -379,6 +386,9 @@ void main() {
           overrides: [
             debtProvider.overrideWith((ref) => state),
             authProvider.overrideWith((ref) => auth),
+            registrationTermsProvider.overrideWith(
+              (ref) => registrationController(),
+            ),
           ],
           child: const MaterialApp(
             home: LoginScreen(initialRegisterMode: true),
@@ -390,7 +400,10 @@ void main() {
       await tester.enterText(fields.at(0), 'TEST FIXTURE');
       await tester.enterText(fields.at(1), 'fixture@example.com');
       await tester.enterText(fields.at(3), 'test-password');
-      final create = find.widgetWithText(ElevatedButton, 'Create Account');
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester.testTextInput.hide();
+      await tester.pumpAndSettle();
+      final create = find.widgetWithText(ElevatedButton, 'Tạo tài khoản');
       await tester.ensureVisible(create);
       await tester.tap(create);
       await tester.pumpAndSettle();
@@ -400,4 +413,97 @@ void main() {
       expect(repo.acceptedVersions, isEmpty);
     },
   );
+
+  testWidgets(
+    'A previous button callback cannot accept a newly loaded purchase agreement',
+    (tester) async {
+      final repo = IntegrityRepository();
+      final state = DebtProvider(repository: repo);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [debtProvider.overrideWith((ref) => state)],
+          child: const MaterialApp(home: TermsScreen()),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byType(CheckboxListTile));
+      await tester.tap(find.byType(CheckboxListTile));
+      await tester.pump();
+      final previousTap = tester
+          .widget<FilledButton>(find.byType(FilledButton))
+          .onPressed!;
+      // Complete a new metadata/content load before rebuilding the old button.
+      repo.generation++;
+      await state.loadTerms();
+      previousTap();
+      await tester.pumpAndSettle();
+      expect(repo.acceptedVersions, isEmpty);
+      expect(repo.submittedHash, isNull);
+      expect(state.error, contains('Vui lòng đọc và chọn lại'));
+      expect(
+        tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
+        isFalse,
+      );
+    },
+  );
+
+  for (final brightness in Brightness.values) {
+    testWidgets(
+      'Purchase agreement is explicit at 320px and 1.5x text in $brightness',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final repo = IntegrityRepository();
+        final state = DebtProvider(repository: repo);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [debtProvider.overrideWith((ref) => state)],
+            child: MaterialApp(
+              theme: ThemeData(brightness: brightness),
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: const TextScaler.linear(1.5)),
+                child: child!,
+              ),
+              home: const TermsScreen(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Thỏa thuận mua hàng & công nợ —'),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('riêng với Điều khoản tài khoản'),
+          findsOneWidget,
+        );
+        final checkbox = find.byType(CheckboxListTile);
+        await tester.ensureVisible(checkbox);
+        await tester.pumpAndSettle();
+        expect(tester.widget<CheckboxListTile>(checkbox).value, isFalse);
+        expect(
+          find.textContaining('tự động trả nợ khi nạp ví.'),
+          findsOneWidget,
+        );
+        await tester.tap(checkbox);
+        await tester.pump();
+        final submit = find.byType(FilledButton);
+        await tester.scrollUntilVisible(
+          submit,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(submit);
+        await tester.pumpAndSettle();
+        expect(repo.acceptedVersions, ['terms-v1']);
+        expect(repo.submittedHash, fixtureTermsHash);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 }

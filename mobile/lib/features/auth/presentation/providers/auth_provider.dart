@@ -93,6 +93,8 @@ class AuthProvider extends ChangeNotifier {
     required String fullName,
     required String password,
     String? phoneNumber,
+    Map<String, dynamic>? accountConsents,
+    Map<String, dynamic>? demoAcknowledgements,
     String? termsVersion,
     String? displayedContentHash,
   }) async {
@@ -104,6 +106,8 @@ class AuthProvider extends ChangeNotifier {
         fullName: fullName,
         password: password,
         phoneNumber: phoneNumber,
+        accountConsents: accountConsents,
+        demoAcknowledgements: demoAcknowledgements,
         termsVersion: termsVersion,
         displayedContentHash: displayedContentHash,
       );
@@ -145,7 +149,7 @@ class AuthProvider extends ChangeNotifier {
   Future<void> expireLocalSession() async {
     await _tokenStorage.clearAll();
     _user = null;
-    _error = 'Session expired. Please sign in again.';
+    _error = 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
     _isLoading = false;
     _isInitialized = true;
     notifyListeners();

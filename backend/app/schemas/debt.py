@@ -61,6 +61,7 @@ class DebtSummaryResponse(BaseModel):
 
 
 class DebtTermsStatusResponse(BaseModel):
+    mode: str = "official"
     terms_version: str
     document_sha256: str | None
     document_url: str | None
@@ -89,6 +90,8 @@ class TermsAcceptanceResponse(BaseModel):
 
 
 class TermsAcceptanceStatusResponse(BaseModel):
+    mode: str = "official"
+    demo_acknowledged: bool = False
     terms_version: str
     accepted: bool
     acceptance: TermsAcceptanceResponse | None = None

@@ -27,7 +27,7 @@ class BackendConfigController extends ChangeNotifier {
       _baseUrl = await _storage.getBaseUrl();
       _error = null;
     } catch (_) {
-      _error = 'Could not load backend settings.';
+      _error = 'Không thể tải cấu hình máy chủ.';
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -37,7 +37,7 @@ class BackendConfigController extends ChangeNotifier {
   Future<bool> saveBaseUrl(String rawBaseUrl) async {
     final normalized = BackendConfigStorage.normalizeBaseUrl(rawBaseUrl);
     if (normalized == null) {
-      _error = 'Enter a valid URL like http://192.168.0.102:8000';
+      _error = 'Nhập địa chỉ hợp lệ, ví dụ http://192.168.0.102:18000';
       notifyListeners();
       return false;
     }
@@ -51,7 +51,7 @@ class BackendConfigController extends ChangeNotifier {
       _baseUrl = normalized;
       return true;
     } catch (_) {
-      _error = 'Could not save backend settings.';
+      _error = 'Không thể lưu cấu hình máy chủ.';
       return false;
     } finally {
       _isSaving = false;

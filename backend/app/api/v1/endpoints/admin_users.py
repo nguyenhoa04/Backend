@@ -57,6 +57,11 @@ def create_user(
     try:
         return AdminUserService(db).create_user(payload)
     except ConflictError as exc:
+        from app.services.terms_document_service import TermsConsentError
+
+        if isinstance(exc, TermsConsentError):
+            db.rollback()
+            raise
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
 
 

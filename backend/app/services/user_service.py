@@ -15,6 +15,18 @@ class UserService:
         self.user_repository = UserRepository(db)
 
     def create_user(self, payload: UserCreateRequest, *, commit: bool = True) -> User:
+        from app.services.account_consent_service import AccountConsentService
+
+        account_consent = AccountConsentService(self.db)
+        from app.core.config import settings
+        from app.services.academic_demo_service import AcademicDemoService
+        from app.services.terms_document_service import TermsConsentError
+        demo_service = AcademicDemoService(self.db)
+        demo_decisions = demo_service.prepare(payload.demo_acknowledgements)
+        if settings.ACADEMIC_DEMO_MODE and (payload.account_consents is not None or
+                payload.terms_version is not None or payload.displayed_content_hash is not None):
+            raise TermsConsentError("DEMO_OFFICIAL_CONSENT_FORBIDDEN", "Use separate demo acknowledgements, not official consent.")
+        account_decisions = [] if settings.ACADEMIC_DEMO_MODE else account_consent.prepare_registration(payload.account_consents)
         proof = None
         if payload.terms_version is not None or payload.displayed_content_hash is not None:
             from app.services.terms_acceptance_service import TermsAcceptanceService
@@ -43,6 +55,8 @@ class UserService:
                 user.id, payload.terms_version, source="registration", commit=False,
                 displayed_content_hash=payload.displayed_content_hash, verified=proof,
             )
+        account_consent.record(user.id, account_decisions)
+        demo_service.record(user.id, demo_decisions)
         if commit:
             self.db.commit()
             self.db.refresh(user)

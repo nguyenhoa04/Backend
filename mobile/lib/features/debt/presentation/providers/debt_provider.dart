@@ -146,9 +146,16 @@ class DebtProvider extends ChangeNotifier {
     }
   }
 
-  Future<bool> acceptCurrentTerms() async {
+  Future<bool> acceptCurrentTerms({required String expectedIdentity}) async {
     final request = _requestVersion;
     final terms = _terms;
+    // The tap belongs to the document the user selected, even if a metadata
+    // refresh completes before Flutter rebuilds that button's callback.
+    if (terms != null && terms.identity != expectedIdentity) {
+      _error = 'Thỏa thuận vừa thay đổi. Vui lòng đọc và chọn lại.';
+      notifyListeners();
+      return false;
+    }
     if (terms == null || !contentVerified) {
       await loadTerms();
       return false;
@@ -166,6 +173,19 @@ class DebtProvider extends ChangeNotifier {
       _error = error.message;
       _contentRequest++;
       _content = null;
+      notifyListeners();
+      return false;
+    }
+  }
+
+  Future<bool> acknowledgeDemo(Map<String, dynamic> decisions) async {
+    if (_terms?.mode != 'demo') return false;
+    try {
+      await _repo.acknowledgeDemo(decisions);
+      await refresh();
+      return _terms?.mode == 'demo' && _accepted == true;
+    } on AppException catch (error) {
+      _error = error.message;
       notifyListeners();
       return false;
     }

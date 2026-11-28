@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/features/admin_sessions/presentation/admin_sessions_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -148,6 +149,10 @@ class AppRouter {
               OrderDetailScreen(orderId: state.pathParameters['orderId']!),
         ),
         GoRoute(
+          path: '/admin/sessions',
+          builder: (_, __) => const AdminSessionsScreen(),
+        ),
+        GoRoute(
           path: '/admin/dashboard',
           builder: (_, __) => const AdminDashboardScreen(),
         ),
@@ -210,8 +215,8 @@ class AppRouter {
       ],
 
       errorBuilder: (context, state) => Scaffold(
-        appBar: AppBar(title: const Text('Page Not Found')),
-        body: Center(child: Text('Route not found: ${state.uri}')),
+        appBar: AppBar(title: const Text('Không tìm thấy trang')),
+        body: Center(child: Text('Không tìm thấy đường dẫn: ${state.uri}')),
       ),
     );
   }

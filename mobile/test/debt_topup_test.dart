@@ -331,7 +331,7 @@ void main() {
       expect(find.text('50000'), findsOneWidget);
       expect(find.text('Repay debt'), findsOneWidget);
       expect(find.textContaining('chưa được xác nhận'), findsOneWidget);
-      await tester.ensureVisible(find.text('Top Up'));
+      await tester.ensureVisible(find.text('Nạp tiền'));
       expect(tester.takeException(), isNull);
     },
   );
@@ -379,15 +379,15 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.tap(find.text('50.000 ₫'));
-        final submit = find.text('Top Up');
+        await tester.tap(find.text('50.000 đ'));
+        final submit = find.text('Nạp tiền');
         await tester.ensureVisible(submit);
         await tester.tap(submit);
         await tester.pumpAndSettle();
-        await tester.tap(find.text('Confirm'));
+        await tester.tap(find.text('Xác nhận'));
         await tester.pumpAndSettle();
-        expect(find.text('Đã trả nợ: 10.000 VND'), findsOneWidget);
-        expect(find.text('Số dư ví sau giao dịch: 40.000 VND'), findsOneWidget);
+        expect(find.text('Đã trả nợ: 10.000 đ'), findsOneWidget);
+        expect(find.text('Số dư ví sau giao dịch: 40.000 đ'), findsOneWidget);
         expect(debtState.summary!.outstandingDebtTotal, 0);
         expect(repo.walletReads, 1);
         expect(orders.refreshes, 1);

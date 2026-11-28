@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -27,8 +28,8 @@ class _AdminRefillHistoryScreenState
   @override
   void initState() {
     super.initState();
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
-    _dateFormat = DateFormat('dd/MM/yyyy HH:mm');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
+    _dateFormat = AppVi.dateFormat('dd/MM/yyyy HH:mm');
     Future.microtask(_load);
   }
 
@@ -38,7 +39,7 @@ class _AdminRefillHistoryScreenState
         .loadRefillLogs(widget.cabinetId, silent: refresh);
   }
 
-  String _formatMoney(double amount) => '${_currencyFormat.format(amount)} VND';
+  String _formatMoney(double amount) => '${_currencyFormat.format(amount)} đ';
 
   @override
   Widget build(BuildContext context) {
@@ -53,11 +54,11 @@ class _AdminRefillHistoryScreenState
 
     if (auth.user?.isAdmin != true) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Refill History')),
+        appBar: AppBar(title: const Text('Lịch sử bổ sung hàng')),
         body: const AppEmptyView(
           icon: Icons.admin_panel_settings_outlined,
-          title: 'Admin Access Only',
-          message: 'This area is only available for admin accounts.',
+          title: 'Chỉ dành cho quản trị viên',
+          message: 'Khu vực này chỉ dành cho tài khoản quản trị.',
         ),
       );
     }
@@ -66,15 +67,15 @@ class _AdminRefillHistoryScreenState
       appBar: AppBar(
         title: Text(
           inventory != null
-              ? 'Refill History • ${inventory.cabinetCode}'
-              : 'Refill History',
+              ? 'Lịch sử bổ sung hàng • ${inventory.cabinetCode}'
+              : 'Lịch sử bổ sung hàng',
         ),
         actions: [
           IconButton(
             onPressed: provider.isLogsLoading
                 ? null
                 : () => _load(refresh: true),
-            tooltip: 'Refresh refill logs',
+            tooltip: 'Tải lại lịch sử bổ sung hàng',
             icon: provider.isLogsLoading
                 ? const SizedBox(
                     height: 18,
@@ -87,15 +88,15 @@ class _AdminRefillHistoryScreenState
       ),
       body: SafeArea(
         child: provider.isLogsLoading && !provider.hasLoadedLogs
-            ? const AppLoading(message: 'Loading refill history...')
+            ? const AppLoading(message: 'Đang tải lịch sử bổ sung hàng...')
             : provider.error != null && refillLogs.isEmpty
             ? AppErrorView(message: provider.error!, onRetry: _load)
             : refillLogs.isEmpty
             ? const AppEmptyView(
                 icon: Icons.history_toggle_off_outlined,
-                title: 'No Refill Logs Yet',
+                title: 'Chưa có lịch sử bổ sung hàng',
                 message:
-                    'This cabinet has not been refilled yet. Completed refill operations will appear here.',
+                    'Tủ chưa được bổ sung hàng. Các lần bổ sung hoàn tất sẽ hiển thị tại đây.',
               )
             : RefreshIndicator(
                 onRefresh: () => _load(refresh: true),
@@ -149,7 +150,7 @@ class _RefillLogCard extends StatelessWidget {
         tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
         title: Text(
-          log.adminUserName ?? 'Admin ${log.adminUserId}',
+          log.adminUserName ?? 'Quản trị viên ${log.adminUserId}',
           style: theme.textTheme.titleMedium?.copyWith(
             fontWeight: FontWeight.w700,
           ),
@@ -161,7 +162,7 @@ class _RefillLogCard extends StatelessWidget {
             Text(dateLabel),
             const SizedBox(height: 4),
             Text(
-              '$totalUnitsAdded units added',
+              'Đã thêm $totalUnitsAdded sản phẩm',
               style: theme.textTheme.bodySmall?.copyWith(
                 color: theme.colorScheme.onSurfaceVariant,
               ),

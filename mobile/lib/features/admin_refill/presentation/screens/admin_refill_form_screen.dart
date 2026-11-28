@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -29,7 +30,7 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
   @override
   void initState() {
     super.initState();
-    _currencyFormat = NumberFormat('#,###', 'vi_VN');
+    _currencyFormat = NumberFormat('#,##0', 'vi_VN');
     Future.microtask(_load);
   }
 
@@ -105,7 +106,9 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
       ref.read(adminInventoryProvider).clearMessages();
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Enter at least one positive refill quantity.'),
+          content: Text(
+            'Nhập số lượng bổ sung lớn hơn 0 cho ít nhất một sản phẩm.',
+          ),
         ),
       );
       return;
@@ -123,13 +126,20 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
       return;
     }
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(result.message)));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          AppVi.errorMessage(
+            result.message,
+            fallback: 'Đã bổ sung hàng thành công.',
+          ),
+        ),
+      ),
+    );
     context.pop();
   }
 
-  String _formatMoney(double amount) => '${_currencyFormat.format(amount)} VND';
+  String _formatMoney(double amount) => '${_currencyFormat.format(amount)} đ';
 
   @override
   Widget build(BuildContext context) {
@@ -141,28 +151,30 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
 
     if (auth.user?.isAdmin != true) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Refill Cabinet')),
-        body: const Center(child: Text('Admin access is required.')),
+        appBar: AppBar(title: const Text('Bổ sung hàng vào tủ')),
+        body: const Center(child: Text('Cần quyền quản trị viên.')),
       );
     }
 
     if (provider.isInventoryLoading && inventory == null) {
       return const Scaffold(
-        body: SafeArea(child: AppLoading(message: 'Loading refill form...')),
+        body: SafeArea(
+          child: AppLoading(message: 'Đang tải biểu mẫu bổ sung hàng...'),
+        ),
       );
     }
 
     if (inventory == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Refill Cabinet')),
+        appBar: AppBar(title: const Text('Bổ sung hàng vào tủ')),
         body: Center(
-          child: Text(provider.error ?? 'Cabinet inventory is not available.'),
+          child: Text(provider.error ?? 'Chưa có thông tin tồn kho của tủ.'),
         ),
       );
     }
 
     return Scaffold(
-      appBar: AppBar(title: Text('Refill ${inventory.cabinetCode}')),
+      appBar: AppBar(title: Text('Bổ sung hàng cho ${inventory.cabinetCode}')),
       body: SafeArea(
         child: Form(
           key: _formKey,
@@ -177,7 +189,7 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
               ),
               const SizedBox(height: 8),
               Text(
-                'Add quantities for existing items or enter a catalog SKU below. Product names, prices and weights are managed in Product Management.',
+                'Thêm số lượng cho sản phẩm hiện có hoặc nhập SKU từ danh mục. Tên, giá và khối lượng được quản lý tại mục Quản lý sản phẩm.',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
                 ),
@@ -186,7 +198,7 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
                 const SizedBox(height: 16),
                 const AppInlineMessage(
                   message:
-                      'Refill is blocked because this cabinet has an active shopping session.',
+                      'Không thể bổ sung hàng khi tủ đang có phiên mua sắm.',
                 ),
               ],
               if (provider.error != null) ...[
@@ -209,15 +221,15 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
               TextButton.icon(
                 onPressed: _addBlankLine,
                 icon: const Icon(Icons.add),
-                label: const Text('Add Another Item'),
+                label: const Text('Thêm sản phẩm khác'),
               ),
               const SizedBox(height: 16),
               TextFormField(
                 controller: _noteController,
                 maxLines: 3,
                 decoration: const InputDecoration(
-                  labelText: 'Admin Note',
-                  hintText: 'Optional note for this refill operation',
+                  labelText: 'Ghi chú quản trị',
+                  hintText: 'Ghi chú cho lần bổ sung hàng (không bắt buộc)',
                   border: OutlineInputBorder(),
                 ),
               ),
@@ -239,7 +251,9 @@ class _AdminRefillFormScreenState extends ConsumerState<AdminRefillFormScreen> {
                         )
                       : const Icon(Icons.save_outlined),
                   label: Text(
-                    provider.isSubmitting ? 'Submitting...' : 'Submit Refill',
+                    provider.isSubmitting
+                        ? 'Đang gửi...'
+                        : 'Xác nhận bổ sung hàng',
                   ),
                 ),
               ),
@@ -276,8 +290,8 @@ class _RefillLineCard extends StatelessWidget {
                 Expanded(
                   child: Text(
                     line.isExistingItem
-                        ? 'Existing Inventory Item'
-                        : 'New Inventory Item',
+                        ? 'Sản phẩm đã có trong kho'
+                        : 'Sản phẩm mới trong kho',
                     style: theme.textTheme.titleSmall?.copyWith(
                       fontWeight: FontWeight.w700,
                     ),
@@ -286,7 +300,7 @@ class _RefillLineCard extends StatelessWidget {
                 if (onRemove != null)
                   IconButton(
                     onPressed: onRemove,
-                    tooltip: 'Remove item',
+                    tooltip: 'Xóa sản phẩm',
                     icon: const Icon(Icons.delete_outline),
                   ),
               ],
@@ -302,7 +316,7 @@ class _RefillLineCard extends StatelessWidget {
               validator: (value) {
                 if (line.shouldSubmit &&
                     (value == null || value.trim().isEmpty)) {
-                  return 'SKU is required.';
+                  return 'Vui lòng nhập SKU.';
                 }
                 return null;
               },
@@ -312,13 +326,13 @@ class _RefillLineCard extends StatelessWidget {
               controller: line.productNameController,
               readOnly: line.isExistingItem,
               decoration: const InputDecoration(
-                labelText: 'Product Name',
+                labelText: 'Tên sản phẩm',
                 border: OutlineInputBorder(),
               ),
               validator: (value) {
                 if (line.shouldSubmit &&
                     (value == null || value.trim().isEmpty)) {
-                  return 'Product name is required.';
+                  return 'Vui lòng nhập tên sản phẩm.';
                 }
                 return null;
               },
@@ -334,7 +348,7 @@ class _RefillLineCard extends StatelessWidget {
                     ),
                     readOnly: line.isExistingItem,
                     decoration: const InputDecoration(
-                      labelText: 'Unit Price',
+                      labelText: 'Đơn giá',
                       border: OutlineInputBorder(),
                     ),
                     validator: (value) {
@@ -343,7 +357,7 @@ class _RefillLineCard extends StatelessWidget {
                       }
                       final parsed = double.tryParse(value?.trim() ?? '');
                       if (parsed == null || parsed < 0) {
-                        return 'Enter a valid price.';
+                        return 'Vui lòng nhập giá hợp lệ.';
                       }
                       return null;
                     },
@@ -358,7 +372,7 @@ class _RefillLineCard extends StatelessWidget {
                     ),
                     readOnly: line.isExistingItem,
                     decoration: const InputDecoration(
-                      labelText: 'Weight / box (g)',
+                      labelText: 'Khối lượng / hộp (g)',
                       border: OutlineInputBorder(),
                     ),
                     validator: (value) {
@@ -367,7 +381,7 @@ class _RefillLineCard extends StatelessWidget {
                       }
                       final parsed = double.tryParse(value?.trim() ?? '');
                       if (parsed == null || parsed < 0) {
-                        return 'Enter a valid weight.';
+                        return 'Vui lòng nhập khối lượng hợp lệ.';
                       }
                       return null;
                     },
@@ -381,8 +395,8 @@ class _RefillLineCard extends StatelessWidget {
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
                 labelText: line.isExistingItem
-                    ? 'Quantity to Add (boxes)'
-                    : 'Added Quantity (boxes)',
+                    ? 'Số lượng cần thêm (hộp)'
+                    : 'Số lượng bổ sung (hộp)',
                 border: const OutlineInputBorder(),
               ),
               validator: (value) {
@@ -391,7 +405,7 @@ class _RefillLineCard extends StatelessWidget {
                 }
                 final parsed = int.tryParse(value?.trim() ?? '');
                 if (parsed == null || parsed <= 0) {
-                  return 'Enter a positive quantity.';
+                  return 'Vui lòng nhập số lượng lớn hơn 0.';
                 }
                 return null;
               },
@@ -401,7 +415,7 @@ class _RefillLineCard extends StatelessWidget {
               Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  'Current quantity: ${line.currentQuantity} boxes • ${priceLabelBuilder(line.currentUnitPrice ?? 0)} • ${(line.currentUnitWeightGrams ?? 0).toStringAsFixed(0)} g/box',
+                  'Hiện có: ${line.currentQuantity} hộp • ${priceLabelBuilder(line.currentUnitPrice ?? 0)} • ${(line.currentUnitWeightGrams ?? 0).toStringAsFixed(0)} g/hộp',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: theme.colorScheme.onSurfaceVariant,
                   ),

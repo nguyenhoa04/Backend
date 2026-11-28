@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:smart_vending_app/app/theme/app_theme.dart';
 
@@ -19,8 +20,7 @@ class CartCountBadge extends StatelessWidget {
       borderRadius: BorderRadius.circular(8),
     ),
     child: Text(
-      '$productTypes ${productTypes == 1 ? 'type' : 'types'} · '
-      '$totalQuantity ${totalQuantity == 1 ? 'item' : 'items'}',
+      '${AppVi.number(productTypes)} loại · ${AppVi.number(totalQuantity)} sản phẩm',
       style: const TextStyle(
         color: AppTheme.primary,
         fontSize: 12,

@@ -58,6 +58,7 @@ class DebtSummary {
 }
 
 class PurchaseTerms {
+  final String mode;
   final String version;
   final String? documentUrl;
   final String? documentSha256;
@@ -67,6 +68,7 @@ class PurchaseTerms {
   final bool requiredForPurchase;
 
   const PurchaseTerms({
+    this.mode = 'official',
     required this.version,
     this.documentUrl,
     this.documentSha256,
@@ -77,6 +79,7 @@ class PurchaseTerms {
   });
 
   bool get isApproved =>
+      mode == 'official' &&
       documentId != null &&
       documentUrl != null &&
       documentSha256 != null &&
@@ -87,6 +90,7 @@ class PurchaseTerms {
   factory PurchaseTerms.fromJson(Map<String, dynamic> json) {
     final approved = json['approved_document'] as Map<String, dynamic>?;
     return PurchaseTerms(
+      mode: json['mode'] as String? ?? 'official',
       version:
           approved?['terms_version'] as String? ??
           json['terms_version'] as String,

@@ -78,6 +78,11 @@ class SessionLifecycleService:
             projected_status = "completed"
         if projection.review:
             projected_status = "review_required"
+        from app.models.session_reset import SessionReset
+        if self.db.scalar(select(SessionReset.id).where(SessionReset.session_id == session_id)) is not None:
+            projected_status = session.status.value
+            failure_code = "SESSION_RESET"
+            failure_reason = "Phiên đang được quản trị viên hủy và đặt lại." if projected_status == "reset_pending" else "Phiên đã được quản trị viên hủy."
         return SessionLifecycleResponse(
             session_id=session_id, status=projected_status, session_status=session.status.value,
             order_id=order.id if order else None, order_code=order.order_code if order else None,

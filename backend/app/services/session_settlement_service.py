@@ -45,6 +45,11 @@ class SessionSettlementService:
         if total <= 0 or total > 9999999999 or balance > 9999999999:
             raise BusinessValidationError("Settlement amounts must fit the VND wallet ledger range.")
         key = f"session-payment:{session.id}"
+        previous = self.db.scalar(select(PaymentAttempt).where(PaymentAttempt.idempotency_key == key))
+        if previous is not None and previous.status == PaymentAttemptStatus.FAILED:
+            # Preserve the definitive failed full-payment attempt. Recovery has
+            # its own stable identity and must never overwrite failure history.
+            key = f"session-settlement-recovery:{session.id}"
         if balance >= total:
             PaymentService(self.db).complete_wallet_payment(order.id, idempotency_key=key, commit=False)
             return "COMPLETED"

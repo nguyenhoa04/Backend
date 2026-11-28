@@ -91,7 +91,8 @@ class DeviceTelemetryService:
             raise NotFoundError("Cabinet not found.")
         if session_id is None:
             return
-        session = self.session_repository.get_by_id(session_id)
+        from app.services.session_reset_guard import ensure_session_not_reset
+        session = ensure_session_not_reset(self.db, session_id)
         if not session:
             raise NotFoundError("Shopping session not found.")
         if session.cabinet_id != cabinet_id:

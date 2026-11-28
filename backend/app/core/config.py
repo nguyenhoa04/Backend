@@ -12,6 +12,10 @@ REPOSITORY_ROOT = BACKEND_DIR.parent
 
 
 class Settings(BaseSettings):
+    # A separate opt-in environment, never inferred from DEBUG or client input.
+    ACADEMIC_DEMO_MODE: bool = False
+    RUNTIME_ENVIRONMENT: str = "production"
+    ACADEMIC_DEMO_INSTANCE_ID: str | None = None
     APP_NAME: str = "Smart Grab-and-Go Vending Cabinet System"
     DEBUG: bool = True
     API_V1_PREFIX: str = "/api/v1"
@@ -24,12 +28,18 @@ class Settings(BaseSettings):
     REFRESH_TOKEN_EXPIRE_DAYS: int = 30
     QR_TOKEN_TTL_MINUTES: int = 5
     AUTO_CREATE_TABLES: bool = False
+    ADMIN_SESSION_HARD_DELETE_ENABLED: bool = False
+    ADMIN_RESET_HARDWARE_MAX_AGE_SECONDS: int = Field(default=10, ge=1, le=30)
     AUTO_PAY_ON_FINALIZE: bool = True
     DEFAULT_CURRENCY: str = "VND"
     MIN_WALLET_BALANCE_TO_UNLOCK: int = Field(default=50000, ge=0)
     # Financial behavior and the separately installed daily job are both opt-in.
     DEBT_SETTLEMENT_ENABLED: bool = False
     DEBT_PROCESSING_JOB_ENABLED: bool = False
+    # Account documents are separate from purchase/debt consent. Preview never
+    # activates a document or writes legal acceptance evidence.
+    REGISTRATION_CONSENT_ENABLED: bool = False
+    REGISTRATION_TERMS_DRAFT_PREVIEW_ENABLED: bool = False
     PURCHASE_TERMS_VERSION: str = Field(default="2026-10-v1", min_length=1, max_length=64)
     PURCHASE_TERMS_DOCUMENT_SHA256: str | None = Field(default=None, pattern=r"^[0-9a-fA-F]{64}$")
     PURCHASE_TERMS_DOCUMENT_URL: str | None = None

@@ -250,6 +250,8 @@ class ShoppingSessionService:
     def validate_finalize_cart_request(self, session: ShoppingSession, payload: FinalizeCartRequest) -> None:
         if session.checkout_version:
             raise ConflictError("Ordered checkout requires SESSION_FINAL and its event-stream barrier.")
+        from app.services.session_reset_guard import ensure_session_not_reset
+        ensure_session_not_reset(self.db, session.id)
         ensure_session_can_finalize(session)
         if not payload.items:
             raise BusinessValidationError("Cart items must not be empty.")
@@ -287,6 +289,28 @@ class ShoppingSessionService:
         return self.resume_committed_finalize(order, on_lifecycle=on_lifecycle)
 
     def resume_committed_finalize(self, order, *, on_lifecycle: Callable[[str], None] | None = None):
+        from app.services.session_reset_guard import ensure_session_not_reset
+        if order.session_id:
+            ensure_session_not_reset(self.db, order.session_id, lock=False)
+        # Ordered finalizations must reuse their original proof and settlement,
+        # including after a restart or a formerly disabled automatic-payment gate.
+        from app.models.session_finalization import SessionFinalization
+        from app.schemas.session_finalization import SessionFinalRequest
+        from app.services.session_finalization_service import SessionFinalizationService
+        final = self.db.get(SessionFinalization, order.session_id)
+        if final is not None:
+            order_id, session_id = order.id, order.session_id
+            if order.idempotency_key != final.final_event_id:
+                raise ConflictError("Order does not belong to the immutable SESSION_FINAL.")
+            SessionFinalizationService(self.db).process(session_id,
+                SessionFinalRequest.model_validate(final.payload_json))
+            order = self.payment_service.order_repository.get_by_id(order_id)
+            session = self.get_session_by_id(session_id)
+            if on_lifecycle:
+                on_lifecycle(session.checkout_state or session.status.value)
+            return order, session
+        # Legacy cart_ready alone cannot authorize new debt. Its existing full
+        # payment path keeps all of PaymentService's physical/lifecycle guards.
         # Order/inventory are already committed. Resume only the same durable
         # automatic payment, never create another order or debit after failure.
         auto_key = f"auto-pay-{order.id}"

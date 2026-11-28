@@ -1,0 +1,3 @@
+# Preserve intentional legal Markdown hard-break spaces.
+terms-of-use-v1.1-academic-demo-review.md whitespace=-blank-at-eol
+privacy-policy-v1.0-academic-demo-review.md whitespace=-blank-at-eol

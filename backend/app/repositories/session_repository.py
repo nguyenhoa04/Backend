@@ -15,6 +15,7 @@ ACTIVE_SESSION_STATUSES = (
     ShoppingSessionStatus.UNLOCKED,
     ShoppingSessionStatus.SHOPPING,
     ShoppingSessionStatus.PENDING_CHECKOUT,
+    ShoppingSessionStatus.RESET_PENDING,
 )
 
 

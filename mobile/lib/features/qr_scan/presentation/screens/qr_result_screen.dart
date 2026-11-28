@@ -1,8 +1,8 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:smart_vending_app/features/debt/presentation/widgets/unlock_error_card.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
 import 'package:smart_vending_app/core/errors/app_exception.dart';
@@ -31,7 +31,7 @@ class QrResultScreen extends ConsumerWidget {
     }
 
     return Scaffold(
-      appBar: AppBar(title: const Text('QR Detected')),
+      appBar: AppBar(title: const Text('Đã nhận mã QR')),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(24),
@@ -76,8 +76,8 @@ class QrResultScreen extends ConsumerWidget {
               const SizedBox(height: 16),
               AppInlineMessage(
                 message: content.isCabinetAccess
-                    ? 'Please sign in before continuing cabinet access.'
-                    : 'You are already signed in. Log out first if you want to register a different account.',
+                    ? 'Vui lòng đăng nhập trước khi tiếp tục mở tủ.'
+                    : 'Bạn đã đăng nhập. Hãy đăng xuất trước nếu muốn đăng ký tài khoản khác.',
                 tone: AppInlineMessageTone.info,
               ),
             ],
@@ -87,9 +87,8 @@ class QrResultScreen extends ConsumerWidget {
               AppInlineMessage(message: scanState.error!),
             ],
             const SizedBox(height: 24),
-            SizedBox(
-              width: double.infinity,
-              height: 52,
+            ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 52),
               child: ElevatedButton.icon(
                 onPressed: scanState.isProcessing
                     ? null
@@ -111,7 +110,7 @@ class QrResultScreen extends ConsumerWidget {
                     : Icon(_primaryButtonIcon(content, auth.isLoggedIn)),
                 label: Text(
                   scanState.isProcessing
-                      ? 'Processing...'
+                      ? 'Đang xử lý...'
                       : _primaryButtonLabel(content, auth.isLoggedIn),
                 ),
               ),
@@ -128,13 +127,13 @@ class QrResultScreen extends ConsumerWidget {
                         context.go('/qr-scan');
                       },
                 icon: const Icon(Icons.qr_code_scanner),
-                label: const Text('Scan Another QR'),
+                label: const Text('Quét mã QR khác'),
               ),
             ),
             const SizedBox(height: 20),
             ExpansionTile(
               title: Text(
-                'Raw QR Data',
+                'Dữ liệu mã QR gốc',
                 style: theme.textTheme.labelLarge?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -175,13 +174,13 @@ class QrResultScreen extends ConsumerWidget {
   String _subtitle(ScannedQrContent content, bool isLoggedIn) {
     if (content.isCabinetAccess) {
       return isLoggedIn
-          ? 'Confirm this cabinet to send an unlock request.'
-          : 'This QR opens a cabinet for an existing account. Sign in first to continue.';
+          ? 'Xác nhận tủ này để gửi yêu cầu mở khóa.'
+          : 'Mã QR này dùng để mở tủ bằng tài khoản hiện có. Vui lòng đăng nhập để tiếp tục.';
     }
 
     return isLoggedIn
-        ? 'This registration QR is intended for a new account.'
-        : 'Validate this registration QR with the backend before opening the registration form.';
+        ? 'Mã QR đăng ký này dành cho tài khoản mới.'
+        : 'Xác minh mã QR đăng ký với máy chủ trước khi mở biểu mẫu đăng ký.';
   }
 
   bool _showAuthHint(ScannedQrContent content, bool isLoggedIn) {
@@ -201,10 +200,10 @@ class QrResultScreen extends ConsumerWidget {
 
   String _primaryButtonLabel(ScannedQrContent content, bool isLoggedIn) {
     if (content.isCabinetAccess) {
-      return isLoggedIn ? 'Request Cabinet Unlock' : 'Sign In to Continue';
+      return isLoggedIn ? 'Yêu cầu mở khóa tủ' : 'Đăng nhập để tiếp tục';
     }
 
-    return isLoggedIn ? 'Back to Home' : 'Open Registration';
+    return isLoggedIn ? 'Về trang chủ' : 'Mở đăng ký';
   }
 
   Future<void> _handlePrimaryAction(
@@ -215,9 +214,7 @@ class QrResultScreen extends ConsumerWidget {
   }) async {
     if (content.isCabinetAccess) {
       if (content.cabinetCode == null) {
-        ref
-            .read(qrScanProvider)
-            .setError('Cabinet access QR is missing the cabinet code.');
+        ref.read(qrScanProvider).setError('Mã QR mở tủ thiếu mã định danh tủ.');
         return;
       }
 
@@ -269,8 +266,11 @@ class QrResultScreen extends ConsumerWidget {
           .read(qrScanProvider)
           .setError(
             validation.message.isEmpty
-                ? 'Registration QR could not be validated.'
-                : validation.message,
+                ? 'Không thể xác minh mã QR đăng ký.'
+                : AppVi.errorMessage(
+                    validation.message,
+                    fallback: 'Mã QR không còn khả dụng. Vui lòng quét lại.',
+                  ),
           );
       return;
     }
@@ -307,52 +307,57 @@ class _DetailsCard extends StatelessWidget {
       if (content.cabinetCode != null)
         (
           icon: Icons.kitchen_outlined,
-          label: 'Cabinet Code',
+          label: 'Mã tủ',
           value: content.cabinetCode!,
         ),
       if (content.accessToken != null)
         (
           icon: Icons.vpn_key_outlined,
-          label: 'Access Token',
+          label: 'Mã truy cập',
           value: content.accessToken!,
         ),
       if (content.inviteCode != null)
         (
           icon: Icons.card_membership_outlined,
-          label: 'Invite Code',
+          label: 'Mã mời',
           value: content.inviteCode!,
         ),
       if (content.registrationToken != null)
         (
           icon: Icons.verified_user_outlined,
-          label: 'Registration Token',
+          label: 'Mã đăng ký',
           value: content.registrationToken!,
         ),
       if (content.cabinetRef != null)
         (
           icon: Icons.storefront_outlined,
-          label: 'Cabinet Reference',
+          label: 'Mã tham chiếu tủ',
           value: content.cabinetRef!,
         ),
       if (validation?.context?.cabinetName != null)
         (
           icon: Icons.badge_outlined,
-          label: 'Cabinet Name',
+          label: 'Tên tủ',
           value: validation!.context!.cabinetName!,
         ),
       if (validation?.context?.expiresAt != null)
         (
           icon: Icons.schedule_outlined,
-          label: 'Expires At',
-          value: DateFormat(
+          label: 'Hết hạn lúc',
+          value: AppVi.dateFormat(
             'dd/MM/yyyy HH:mm',
           ).format(validation!.context!.expiresAt!.toLocal()),
         ),
       if (validation != null)
         (
           icon: Icons.verified_outlined,
-          label: 'Backend Validation',
-          value: validation!.message,
+          label: 'Xác minh từ máy chủ',
+          value: AppVi.errorMessage(
+            validation!.message,
+            fallback: validation!.valid
+                ? 'Mã QR đã được máy chủ xác minh.'
+                : 'Mã QR chưa được xác minh.',
+          ),
         ),
       ...content.metadata.entries.map(
         (entry) =>
@@ -367,7 +372,7 @@ class _DetailsCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Detected data',
+              'Dữ liệu đã nhận',
               style: Theme.of(
                 context,
               ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),

@@ -6,6 +6,31 @@ __pycache__/
 
 # Environment
 .env
+.env.*
+!.env.example
+!.env.*.example
+
+# Local data, credentials, and generated artifacts
+.DS_Store
+*.db
+*.db-*
+*.db.backup-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+.venv*/
+venv/
+.pytest_cache/
+*.pem
+*.key
+
+# Local legal review inputs containing contact information
+docs/legal/review-2026-10-21/owner-inputs.json
+docs/legal/review-2026-10-21/REVIEW.md
+docs/legal/review-2026-10-21/academic-demo-2026-10-22/REVIEW.md
+docs/legal/purchase-and-debt-agreement-v1.0-review.txt
+docs/legal/review-2026-10-21/purchase-and-debt-agreement-v1.0-review.txt
 
 # Python cache
 __pycache__/

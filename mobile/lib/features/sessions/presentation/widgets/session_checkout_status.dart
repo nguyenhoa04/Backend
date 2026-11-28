@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -17,31 +18,35 @@ class SessionCheckoutStatus extends StatelessWidget {
     final failed = status == 'payment_failed';
     final review = status == 'review_required';
     final message = switch (status) {
-      'finalizing' || 'processing' => 'Processing checkout...',
-      'awaiting_events' => 'Synchronizing your cart...',
-      'review_required' => 'Purchase requires verification',
-      'stuck_open' => 'The door has been open too long. Please close it.',
-      'door_open_warning' => 'Please close the door when you finish shopping.',
-      'payment_processing' => 'Processing payment...',
-      'payment_failed' => 'Payment failed',
-      'pending_checkout' => 'Cart finalized — payment required',
+      'reset_pending' => 'Phiên đang chờ quản trị viên đặt lại',
+      'cancelled' => 'Phiên mua sắm đã được hủy',
+      'finalizing' || 'processing' => 'Đang xử lý đơn hàng...',
+      'awaiting_events' => 'Đang đồng bộ giỏ hàng...',
+      'review_required' => 'Giao dịch cần được xác minh',
+      'stuck_open' => 'Cửa đã mở quá lâu. Vui lòng đóng cửa tủ.',
+      'door_open_warning' => 'Vui lòng đóng cửa tủ khi mua sắm xong.',
+      'payment_processing' => 'Đang xử lý thanh toán...',
+      'payment_failed' => 'Thanh toán thất bại',
+      'pending_checkout' => 'Giỏ hàng đã chốt — cần thanh toán',
       'completed' =>
         lifecycle.isCompleted
             ? lifecycle.paymentStatus == 'paid'
-                  ? 'Payment successful'
+                  ? 'Thanh toán thành công'
                   : lifecycle.isDebtBacked
                   ? 'Mua hàng đã hoàn tất • Còn công nợ'
-                  : 'Session completed'
-            : 'Payment confirmation pending',
-      _ => 'Waiting for checkout confirmation',
+                  : 'Phiên mua sắm đã hoàn tất'
+            : 'Đang chờ xác nhận thanh toán',
+      _ => 'Đang chờ xác nhận đơn hàng',
     };
-    final guidance = review
-        ? 'Your cart needs to be checked before payment can proceed.'
+    final guidance = status == 'reset_pending'
+        ? 'Đang chờ Pi xác nhận cửa đóng, khóa an toàn và kết thúc phiên cũ. Chưa thể mở phiên mới.'
+        : review
+        ? 'Cần kiểm tra giỏ hàng trước khi thanh toán.'
         : lifecycle.isDebtBacked
         ? 'Nạp tiền để trả số nợ còn lại. Không thanh toán lại toàn bộ đơn hàng.'
         : failed
-        ? 'Top up your wallet if needed, then review your order to retry payment.'
-        : 'Checkout updates will appear automatically.';
+        ? 'Hãy nạp tiền nếu cần rồi kiểm tra đơn hàng để thử thanh toán lại.'
+        : 'Thông tin thanh toán sẽ tự động cập nhật.';
     final color = failed
         ? AppTheme.statusFailed
         : lifecycle.isCompleted
@@ -70,7 +75,12 @@ class SessionCheckoutStatus extends StatelessWidget {
           if (lifecycle.total != null) SettlementReceipt(lifecycle: lifecycle),
           if (lifecycle.failureReason != null) ...[
             const SizedBox(height: 8),
-            Text(lifecycle.failureReason!),
+            Text(
+              AppVi.errorMessage(
+                lifecycle.failureReason,
+                code: lifecycle.failureCode,
+              ),
+            ),
           ],
           if ((failed || status == 'pending_checkout') &&
               lifecycle.orderId != null)
@@ -79,7 +89,7 @@ class SessionCheckoutStatus extends StatelessWidget {
               child: Text(
                 lifecycle.isDebtBacked
                     ? 'Xem đơn hàng và công nợ'
-                    : 'Review Order / Retry Payment',
+                    : 'Xem đơn hàng / Thử thanh toán lại',
               ),
             ),
           if (failed ||
@@ -87,7 +97,7 @@ class SessionCheckoutStatus extends StatelessWidget {
               (lifecycle.debtRemaining ?? 0) > 0)
             TextButton(
               onPressed: () => context.push('/topup'),
-              child: const Text('Top Up Wallet'),
+              child: const Text('Nạp tiền vào ví'),
             ),
         ],
       ),

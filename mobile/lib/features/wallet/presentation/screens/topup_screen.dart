@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:smart_vending_app/features/debt/presentation/widgets/debt_summary_card.dart';
@@ -60,7 +61,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
     final amount = _currentAmount();
     if (amount == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select or enter a valid amount')),
+        const SnackBar(content: Text('Vui lòng chọn hoặc nhập số tiền hợp lệ')),
       );
       return;
     }
@@ -72,20 +73,20 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) {
-        final fmt = NumberFormat('#,###', 'vi_VN');
+        final fmt = NumberFormat('#,##0', 'vi_VN');
         return AlertDialog(
-          title: const Text('Confirm Top-Up'),
+          title: const Text('Xác nhận nạp tiền'),
           content: Text(
-            'Nạp ${fmt.format(amount)} VND? Tiền nạp sẽ trả công nợ trước; phần còn lại vào ví khi tính năng công nợ được bật.',
+            'Nạp ${fmt.format(amount)} đ? Tiền nạp sẽ trả công nợ trước; phần còn lại vào ví khi tính năng công nợ được bật.',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Cancel'),
+              child: const Text('Hủy'),
             ),
             ElevatedButton(
               onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Confirm'),
+              child: const Text('Xác nhận'),
             ),
           ],
         );
@@ -158,10 +159,10 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
   Widget build(BuildContext context) {
     final wp = ref.watch(walletProvider);
     final theme = Theme.of(context);
-    final currencyFmt = NumberFormat('#,###', 'vi_VN');
+    final currencyFmt = NumberFormat('#,##0', 'vi_VN');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Top Up Wallet')),
+      appBar: AppBar(title: const Text('Nạp tiền vào ví')),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(24),
         child: Column(
@@ -187,11 +188,11 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            'Current Balance',
+                            'Số dư hiện tại',
                             style: theme.textTheme.bodySmall,
                           ),
                           Text(
-                            '${currencyFmt.format(wp.wallet!.balance)} ${wp.wallet!.currency}',
+                            '${currencyFmt.format(wp.wallet!.balance)} ${AppVi.currencySymbol(wp.wallet!.currency)}',
                             style: theme.textTheme.titleMedium?.copyWith(
                               fontWeight: FontWeight.bold,
                             ),
@@ -222,7 +223,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
             ],
             // ── Preset chips ────────────────────────────────
             Text(
-              'Quick Select',
+              'Chọn nhanh',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
@@ -234,7 +235,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
               children: _presets.map((amt) {
                 final isSelected = _selectedPreset == amt;
                 return ChoiceChip(
-                  label: Text('${currencyFmt.format(amt)} ₫'),
+                  label: Text('${currencyFmt.format(amt)} đ'),
                   selected: isSelected,
                   onSelected: wp.isTopUpLoading
                       ? null
@@ -251,7 +252,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
 
             // ── Custom amount ───────────────────────────────
             Text(
-              'Or Enter Custom Amount',
+              'Hoặc nhập số tiền khác',
               style: theme.textTheme.titleSmall?.copyWith(
                 fontWeight: FontWeight.w600,
               ),
@@ -270,7 +271,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
               ],
               enabled: !wp.isTopUpLoading,
               decoration: const InputDecoration(
-                labelText: 'Amount (VND)',
+                labelText: 'Số tiền (đ)',
                 prefixIcon: Icon(Icons.monetization_on_outlined),
               ),
               onChanged: (_) {
@@ -286,7 +287,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
               controller: _descCtrl,
               enabled: !wp.isTopUpLoading,
               decoration: const InputDecoration(
-                labelText: 'Note (optional)',
+                labelText: 'Ghi chú (không bắt buộc)',
                 prefixIcon: Icon(Icons.note_outlined),
               ),
               maxLength: 100,
@@ -314,7 +315,7 @@ class _TopUpScreenState extends ConsumerState<TopUpScreen> {
                         ),
                       )
                     : const Icon(Icons.add_circle_outline),
-                label: Text(wp.isTopUpLoading ? 'Processing…' : 'Top Up'),
+                label: Text(wp.isTopUpLoading ? 'Đang xử lý…' : 'Nạp tiền'),
               ),
             ),
           ],

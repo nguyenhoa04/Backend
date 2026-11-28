@@ -6,11 +6,12 @@ import threading
 from concurrent.futures import Future
 from urllib.parse import urlencode
 from typing import Any
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import httpx
 
 from config import Settings
+from session_delivery_gate import SessionDeliveryGate
 from durable_queue import DurableQueue, QueueItem
 from models import FusionResult, HardwareStatus, SessionContext
 
@@ -41,9 +42,20 @@ class BackendClient:
             limits=httpx.Limits(max_connections=4, max_keepalive_connections=4, keepalive_expiry=60.0),
         )
         self._owns_client = client is None
+        # Control-plane GET/ACK must not wait behind telemetry/checkout HTTP.
+        # Injected clients keep the existing test/adapter transport contract.
+        self._control_client = None if client is not None else httpx.Client(
+            base_url=f"{settings.backend_base_url.rstrip('/')}/api/v1",
+            timeout=settings.http_timeout_seconds,
+            limits=httpx.Limits(max_connections=1, max_keepalive_connections=1),
+        )
         self._queue = queue or DurableQueue(settings.queue_db_path)
         self._resolved_cabinet_id = settings.cabinet_id
         self._wake_sync = None
+        self._session_reset_lock = SessionDeliveryGate()
+        self._reset_observed_lock = threading.Lock()
+        self._reset_observed: dict[str, str] = {}
+        self._reset_control_wake = threading.Event()
         self._settlement_lock = threading.Lock()
         self._settlement_inflight: set[str] = set()
         self._settlement_last_poll: dict[str, float] = {}
@@ -55,6 +67,8 @@ class BackendClient:
         self._queue.recover_inflight()
 
     def close(self) -> None:
+        if self._control_client is not None:
+            self._control_client.close()
         if self._owns_client:
             self._client.close()
 
@@ -278,10 +292,12 @@ class BackendClient:
                     and ack.get("final_event_id") == f"{session_id}:final"):
                 if ack.get("ack_state") == "COMPLETED":
                     self._queue.mark_sent(item_id, status_code=200, response_json=ack)
-                elif ack.get("ack_state") == "RETRYABLE_FAILURE":
-                    # Recover a historical pre-order failure by replaying the
-                    # existing durable final, never by reconciling a second time.
-                    self._queue.mark_failed(item_id, error="recoverable_pre_order_failure", retry_delay_seconds=0)
+                elif (ack.get("ack_state") == "RETRYABLE_FAILURE"
+                      or (ack.get("settlement_retryable") is True
+                          and ack.get("ack_state") in {"PAYMENT_REQUIRED", "PAYMENT_FAILED"})):
+                    # Replay the same durable final for an explicitly recoverable
+                    # failure/settlement, never reconcile a second cart.
+                    self._queue.mark_failed(item_id, error="recoverable_verified_settlement", retry_delay_seconds=0)
                     if self._wake_sync is not None:
                         self._wake_sync()
         except Exception:
@@ -381,7 +397,53 @@ class BackendClient:
                 sent += 1
         return sent
 
-    def _queue_request(
+    def is_session_reset(self, session_id):
+        return self._queue.session_reset_blocked(session_id)
+
+    def observe_session_reset(self, session_id, operation_id):
+        """Pause delivery, not cleanup/ACK. Only a verified command can reset."""
+        session_id, operation_id = str(UUID(str(session_id))), str(UUID(str(operation_id)))
+        with self._reset_observed_lock:
+            previous = self._reset_observed.get(session_id)
+            if previous and previous != operation_id:
+                raise ValueError('Conflicting reset operation for session')
+            self._reset_observed[session_id] = operation_id
+        if previous is None:
+            logger.warning('ADMIN_RESET_OBSERVED operation=%s session=%s; pausing old-session delivery', operation_id, session_id)
+            self._reset_control_wake.set()
+
+    def reset_requested(self, session_id):
+        if session_id is None:
+            return False
+        try:
+            session_id = str(UUID(str(session_id)))
+        except ValueError:
+            return False
+        with self._reset_observed_lock:
+            return session_id in self._reset_observed
+
+    def get_reset_commands(self):
+        response = self._request("GET", "/device/reset-commands", control=True)
+        if response is None:
+            logger.warning('ADMIN_RESET_POLL_UNAVAILABLE; check Backend URL, device auth and reset API deployment')
+            return []
+        commands = response.get('commands')
+        if not isinstance(commands, list):
+            logger.error('ADMIN_RESET_POLL_INVALID invalid command envelope')
+            return []
+        return commands
+
+    def acknowledge_reset(self, operation_id, payload):
+        return self._request("POST", f"/device/reset-commands/{operation_id}/ack", json=payload, control=True)
+
+    def _queue_request(self, **kwargs):
+        with self._session_reset_lock.delivery():
+            session_id = kwargs.get("session_id") or kwargs.get("payload", {}).get("session_id")
+            if self.reset_requested(session_id) or self.is_session_reset(session_id):
+                return _QueueRequestResult(queued=False, response_json=None)
+            return self._queue_request_unfenced(**kwargs)
+
+    def _queue_request_unfenced(
         self,
         *,
         item_type: str,
@@ -445,6 +507,13 @@ class BackendClient:
         )
 
     def _send_queue_item(self, item: QueueItem) -> bool:
+        with self._session_reset_lock.delivery():
+            session_id = item.session_id or item.payload.get("session_id")
+            if self.reset_requested(session_id) or self.is_session_reset(session_id):
+                return False
+            return self._send_queue_item_unfenced(item)
+
+    def _send_queue_item_unfenced(self, item: QueueItem) -> bool:
         if item.item_type == "device_event:checkout_started" and self._queue.has_unacknowledged_open_before(item):
             return False
         if (item.priority == 0 or item.item_type in {
@@ -514,6 +583,13 @@ class BackendClient:
             return True
 
         error = f"HTTP {response.status_code}: {response.text[:300]}"
+        error_body = _safe_json(response).get('error') or {}
+        if response.status_code == 409 and isinstance(error_body, dict) and error_body.get('code') == 'SESSION_RESET':
+            details = error_body.get('details') or {}
+            try:
+                self.observe_session_reset(item.session_id or item.payload.get('session_id'), details.get('operation_id'))
+            except (ValueError, TypeError, AttributeError):
+                logger.error('ADMIN_RESET_SIGNAL_INVALID event=%s session=%s', item.event_id, item.session_id)
         # A genuinely in-flight idempotency request is transient, not a stale
         # shopping-session conflict. Never infer this from arbitrary 409s.
         processing = response.status_code == 409 and "already being processed" in str(_safe_json(response).get("detail", ""))
@@ -552,6 +628,7 @@ class BackendClient:
         headers: dict[str, str] | None = None,
         include_device_auth: bool = True,
         allow_404: bool = False,
+        control: bool = False,
     ) -> dict[str, Any] | None:
         request_headers = {}
         if include_device_auth:
@@ -561,7 +638,8 @@ class BackendClient:
 
         for attempt in range(self._settings.http_retry_count + 1):
             try:
-                response = self._client.request(
+                http_client = self._control_client if control and self._control_client is not None else self._client
+                response = http_client.request(
                     method=method,
                     url=path,
                     json=json,

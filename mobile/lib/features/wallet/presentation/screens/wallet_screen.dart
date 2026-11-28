@@ -1,3 +1,4 @@
+import 'package:smart_vending_app/core/localization/app_vi.dart';
 import 'package:smart_vending_app/features/debt/presentation/widgets/debt_summary_card.dart';
 import 'dart:async';
 
@@ -69,17 +70,17 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
   Widget build(BuildContext context) {
     final wp = ref.watch(walletProvider);
     final theme = Theme.of(context);
-    final currencyFmt = NumberFormat('#,###', 'vi_VN');
+    final currencyFmt = NumberFormat('#,##0', 'vi_VN');
 
     return Scaffold(
-      appBar: AppBar(title: const Text('My Wallet')),
+      appBar: AppBar(title: const Text('Ví của tôi')),
       body: wp.isLoading
-          ? const AppLoading(message: 'Loading wallet…')
+          ? const AppLoading(message: 'Đang tải ví…')
           : wp.error != null
           ? AppErrorView(message: wp.error!, onRetry: _load)
           : wp.wallet == null
           ? AppErrorView(
-              message: 'Wallet not found. Tap to create one.',
+              message: 'Chưa có ví. Chạm để tạo ví.',
               onRetry: () {
                 final userId = ref.read(authProvider).user?.id;
                 if (userId != null) {
@@ -112,14 +113,14 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                   Row(
                     children: [
                       Text(
-                        'Transaction History',
+                        'Lịch sử giao dịch',
                         style: theme.textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.w600,
                         ),
                       ),
                       const Spacer(),
                       Text(
-                        '${wp.transactions.length} items',
+                        '${AppVi.number(wp.transactions.length)} giao dịch',
                         style: theme.textTheme.bodySmall,
                       ),
                     ],
@@ -138,7 +139,7 @@ class _WalletScreenState extends ConsumerState<WalletScreen> {
                             ),
                             const SizedBox(height: 8),
                             Text(
-                              'No transactions yet.',
+                              'Chưa có giao dịch.',
                               style: TextStyle(color: Colors.grey.shade500),
                             ),
                           ],
@@ -202,14 +203,14 @@ class _BalanceCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Available Balance',
+              'Số dư khả dụng',
               style: theme.textTheme.bodyMedium?.copyWith(
                 color: Colors.white70,
               ),
             ),
             const SizedBox(height: 8),
             Text(
-              '${currencyFmt.format(balance)} $currency',
+              '${currencyFmt.format(balance)} ${AppVi.currencySymbol(currency)}',
               style: theme.textTheme.headlineMedium?.copyWith(
                 fontWeight: FontWeight.bold,
                 color: Colors.white,
@@ -225,7 +226,7 @@ class _BalanceCard extends StatelessWidget {
                   foregroundColor: theme.colorScheme.primary,
                 ),
                 icon: const Icon(Icons.add_circle_outline),
-                label: const Text('Top Up'),
+                label: const Text('Nạp tiền'),
               ),
             ),
           ],
@@ -279,7 +280,7 @@ class _TransactionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final meta = _txMeta();
     final theme = Theme.of(context);
-    final dateFmt = DateFormat('dd MMM yyyy, HH:mm');
+    final dateFmt = AppVi.dateFormat('dd MMM yyyy, HH:mm');
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
@@ -305,7 +306,10 @@ class _TransactionTile extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    tx.description ?? tx.transactionType.toUpperCase(),
+                    AppVi.transactionDescription(
+                      tx.description,
+                      tx.transactionType,
+                    ),
                     style: theme.textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w500,
                     ),
@@ -328,7 +332,7 @@ class _TransactionTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.end,
               children: [
                 Text(
-                  '${meta.sign}${currencyFmt.format(tx.amount)} $currency',
+                  '${meta.sign}${currencyFmt.format(tx.amount)} ${AppVi.currencySymbol(currency)}',
                   style: theme.textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: meta.color,
@@ -336,7 +340,7 @@ class _TransactionTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  '${tx.direction ?? tx.status} | ${currencyFmt.format(tx.balanceBefore)} -> ${currencyFmt.format(tx.balanceAfter)}',
+                  '${AppVi.status(tx.direction ?? tx.status)} | ${currencyFmt.format(tx.balanceBefore)} -> ${currencyFmt.format(tx.balanceAfter)}',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: Colors.grey.shade500,
                     fontSize: 11,

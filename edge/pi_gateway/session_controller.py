@@ -8,6 +8,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from backend_client import BackendClient
+from admin_session_reset import AdminSessionResetMixin
 from checkout import CheckoutCoordinator
 from pathlib import Path
 from config import Settings
@@ -41,7 +42,7 @@ class _BaselineWeightPrime:
     timed_out: bool = False
 
 
-class SessionController:
+class SessionController(AdminSessionResetMixin):
     def __init__(
         self,
         *,
@@ -97,6 +98,7 @@ class SessionController:
         self._door_open_warning_sent = False
         self._door_stuck_open_sent = False
         self._checkout = self._create_checkout()
+        self._initialize_admin_reset()
 
     def _create_checkout(self):
         processor = self._edge_event_processor
@@ -117,10 +119,11 @@ class SessionController:
         return self._sessions.current
 
     def bootstrap(self) -> None:
-        if not self._settings.background_sync_enabled:
-            self._backend.sync_pending_queue()
         self._hardware.cabinet_id = self._backend.resolve_cabinet_id() or self._hardware.cabinet_id
         self._recover_active_session()
+        # Start independent reset discovery before any legacy synchronous
+        # telemetry/outbox work. RESET_PENDING is not an unlockable session.
+        self._poll_admin_reset()
         connected = self._bridge.connect()
         self._hardware.is_online = connected
         self._hardware.touch()
@@ -208,6 +211,8 @@ class SessionController:
                     break
 
     def start_session_from_qr(self, qr_token: str) -> bool:
+        if self._admin_reset_waiting():
+            return False
         if self.session:
             logger.warning("Ignoring QR token because a session is already active")
             return False
@@ -247,6 +252,8 @@ class SessionController:
         return self._bridge.send_command("PING")
 
     def request_unlock(self) -> bool:
+        if self._admin_reset_waiting():
+            return False
         if self.session and (self.session.door_closed_at is not None or
                 (getattr(self, "_checkout", None) is not None and self._checkout.boundary is not None)):
             logger.warning("UNLOCK_BLOCKED reason=previous_checkout_not_acknowledged")
@@ -316,6 +323,11 @@ class SessionController:
         Khởi động session đã được tạo sẵn bởi app (static QR flow).
         Khác start_session_from_qr: session đã tồn tại trên backend, không cần tạo mới.
         """
+        if (self._admin_reset_waiting() or
+                (isinstance(self._backend, BackendClient) and (self._backend.reset_requested(session.session_id)
+                                                            or self._backend.is_session_reset(session.session_id)))):
+            logger.warning("SESSION_START_BLOCKED reason=session_reset")
+            return
         if self.session is not None:
             logger.warning("SESSION_START_BLOCKED reason=previous_session_active")
             return
@@ -340,8 +352,8 @@ class SessionController:
         loop_started = time.perf_counter()
         uart_read_seconds = 0.0
         uart_lines = 0
-        if not self._settings.background_sync_enabled:
-            self._backend.sync_pending_queue()
+        # Consume control-plane results BEFORE any old-session UART/fusion work.
+        reset_waiting = self._poll_admin_reset()
         available_reader = getattr(self._bridge, "read_available_line", None)
         reader = available_reader or self._bridge.read_line
         # Only the buffered, nonwaiting reader is drained. Legacy adapters
@@ -358,6 +370,18 @@ class SessionController:
                 message = parse_uart_line(raw_line)
                 if message:
                     self._handle_uart_message(message)
+
+        if self._poll_admin_reset() or reset_waiting:
+            self._handle_heartbeat()
+            return
+
+        if not self._settings.background_sync_enabled:
+            # Legacy synchronous mode must not drain a whole stale backlog
+            # before servicing reset commands. Normal app fusion uses workers.
+            self._backend.sync_pending_queue(limit=1)
+            if self._poll_admin_reset():
+                self._handle_heartbeat()
+                return
 
         self._resample_quiet_weight()
         self._expire_weight_onsets(time.monotonic())
@@ -385,6 +409,8 @@ class SessionController:
                         (time.perf_counter() - loop_started) * 1000, uart_read_seconds * 1000, uart_lines)
 
     def force_finalize(self) -> None:
+        if self._admin_reset_waiting():
+            return
         current = self.session
         if not current:
             logger.warning("No active session to finalize")
@@ -401,10 +427,13 @@ class SessionController:
         self._hardware.touch()
         self._last_device_seen_monotonic = time.monotonic()
         self._offline_event_sent = False
-        self._emit_online_event_once()
-
         if self.session:
             self.session.touch()
+
+        if self._observe_admin_reset_uart(message):
+            return
+
+        self._emit_online_event_once()
 
         if message.kind == "ready":
             self._hardware.mark_event("esp32_ready")
@@ -710,6 +739,9 @@ class SessionController:
             logger.warning("LOCK_CLOSE_FALLBACK_DISABLED reason=physical_door_close_required")
 
     def _apply_status_payload(self, payload: dict[str, str]) -> None:
+        if "door" in payload and "lock" in payload:
+            self._last_physical_status_monotonic = time.monotonic()
+            self._last_physical_status_unix = utc_now().isoformat()
         if "door" in payload:
             self._hardware.door_state = payload["door"].lower()
         if "lock" in payload:
@@ -739,6 +771,8 @@ class SessionController:
             checkout.confirm_lock(door_closed=payload.get("door") == "closed" and payload.get("lock") == "locked")
 
     def _maybe_finalize_session(self, force: bool = False) -> None:
+        if self._admin_reset_waiting():
+            return
         current = self.session
         self._check_open_door_duration()
         if current and current.door_closed_at and getattr(self, "_checkout_store_unavailable", False):
@@ -897,11 +931,14 @@ class SessionController:
         if self._hardware.is_online and self._last_device_seen_monotonic:
             age = now - self._last_device_seen_monotonic
             if age >= self._settings.heartbeat_interval_seconds * 2 and not self._offline_event_sent:
-                if getattr(self, "_checkout", None) is not None and self.session:
+                if getattr(self, "_checkout", None) is not None and self.session and not self._admin_reset_waiting():
                     self._checkout.mark_abnormal("SENSOR_UNAVAILABLE")
                 self._hardware.is_online = False
                 self._hardware.mark_event("device_offline")
-                self._send_device_event("device_offline", session_id=None, payload_json={"reason": "heartbeat_timeout"})
+                # The UART owner must not enter the HTTP delivery gate while
+                # administrative cleanup is waiting for in-flight HTTP.
+                if not self._admin_reset_waiting():
+                    self._send_device_event("device_offline", session_id=None, payload_json={"reason": "heartbeat_timeout"})
                 self._offline_event_sent = True
                 self._online_event_sent = False
 
@@ -909,7 +946,7 @@ class SessionController:
             self.request_ping()
             self._last_ping_sent_monotonic = now
 
-    def _end_session_locally(self) -> None:
+    def _end_session_locally(self, *, publish_telemetry: bool = True) -> None:
         self._cart.clear()
         if self._edge_event_processor is not None:
             self._edge_event_processor.end_session()
@@ -923,13 +960,14 @@ class SessionController:
         self._checkout = self._create_checkout()
         self._door_opened_monotonic = None
         self._door_open_warning_sent = self._door_stuck_open_sent = False
-        self._telemetry.push_if_needed(
-            hardware_status=self._hardware,
-            session=None,
-            cart=self._cart,
-            force_status=True,
-            force_cart=True,
-        )
+        if publish_telemetry:
+            self._telemetry.push_if_needed(
+                hardware_status=self._hardware,
+                session=None,
+                cart=self._cart,
+                force_status=True,
+                force_cart=True,
+            )
 
     def _prepare_unlock(self, session: SessionContext, payload: dict) -> None:
         if getattr(self, "_shelf_vision", None) is None:
@@ -1194,6 +1232,8 @@ class SessionController:
         if self._vision_candidate_store is None or self._edge_event_processor is None:
             return
         for candidate in self._vision_candidate_store.drain():
+            if candidate.timestamp_monotonic < getattr(self, "_admin_reset_cutoff", 0):
+                continue
             if self._edge_event_processor.handle_vision(candidate):
                 self._push_cart_after_fusion()
 

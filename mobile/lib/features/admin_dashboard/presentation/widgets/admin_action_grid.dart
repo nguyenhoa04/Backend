@@ -15,17 +15,19 @@ class AdminActionGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final tiles = _buildTiles(context);
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 3,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
-        childAspectRatio: 0.92,
+    return LayoutBuilder(
+      builder: (context, constraints) => GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: constraints.maxWidth < 400 ? 2 : 3,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          mainAxisExtent: 156 * MediaQuery.textScalerOf(context).scale(12) / 12,
+        ),
+        itemCount: tiles.length,
+        itemBuilder: (_, i) => _ActionTile(tile: tiles[i]),
       ),
-      itemCount: tiles.length,
-      itemBuilder: (_, i) => _ActionTile(tile: tiles[i]),
     );
   }
 
@@ -34,7 +36,7 @@ class AdminActionGrid extends StatelessWidget {
 
     return [
       _TileData(
-        label: 'Cabinets',
+        label: 'Tủ bán hàng',
         icon: Icons.kitchen_rounded,
         color: const Color(0xFF1B9E5B),
         bgColor: const Color(0xFFE8F5EF),
@@ -42,39 +44,39 @@ class AdminActionGrid extends StatelessWidget {
         badge: cabinets.isNotEmpty ? '${cabinets.length}' : null,
       ),
       _TileData(
-        label: 'Inventory',
+        label: 'Tồn kho',
         icon: Icons.inventory_2_rounded,
         color: const Color(0xFF0A7E4D),
         bgColor: const Color(0xFFE0F2EC),
         onTap: () => context.push('/admin/cabinets'),
-        description: 'View stock',
+        description: 'Xem tồn kho',
       ),
       _TileData(
-        label: 'Products',
+        label: 'Sản phẩm',
         icon: Icons.category_rounded,
         color: const Color(0xFFDB2777),
         bgColor: const Color(0xFFFDF2F8),
         onTap: () => context.push('/admin/products'),
-        description: 'Manage catalog',
+        description: 'Quản lý danh mục',
       ),
       _TileData(
-        label: 'Movements',
+        label: 'Biến động kho',
         icon: Icons.swap_vert_circle_rounded,
         color: const Color(0xFF0F766E),
         bgColor: const Color(0xFFCCFBF1),
         onTap: () => context.push('/admin/inventory-movements'),
-        description: 'Stock audit',
+        description: 'Kiểm tra tồn kho',
       ),
       _TileData(
-        label: 'Users',
+        label: 'Người dùng',
         icon: Icons.manage_accounts_rounded,
         color: const Color(0xFF4F46E5),
         bgColor: const Color(0xFFEEF2FF),
         onTap: () => context.push('/admin/users'),
-        description: 'Roles & access',
+        description: 'Vai trò và quyền',
       ),
       _TileData(
-        label: 'Refill',
+        label: 'Bổ sung hàng',
         icon: Icons.add_box_rounded,
         color: const Color(0xFF2563EB),
         bgColor: const Color(0xFFEFF6FF),
@@ -82,10 +84,10 @@ class AdminActionGrid extends StatelessWidget {
           // Navigate to cabinet list so admin selects which to refill
           context.push('/admin/cabinets');
         },
-        description: 'Restock',
+        description: 'Bổ sung hàng',
       ),
       _TileData(
-        label: 'Refill\nHistory',
+        label: 'Lịch sử\nbổ sung hàng',
         icon: Icons.history_rounded,
         color: const Color(0xFF7C3AED),
         bgColor: const Color(0xFFF5F3FF),
@@ -98,7 +100,7 @@ class AdminActionGrid extends StatelessWidget {
         },
       ),
       _TileData(
-        label: 'Orders',
+        label: 'Đơn hàng',
         icon: Icons.receipt_long_rounded,
         color: const Color(0xFFD97706),
         bgColor: const Color(0xFFFFFBEB),
@@ -106,22 +108,22 @@ class AdminActionGrid extends StatelessWidget {
         // TODO: add badge with unpaid order count when orders endpoint has filter
       ),
       _TileData(
-        label: 'Sessions',
+        label: 'Phiên mua sắm',
         icon: Icons.shopping_cart_rounded,
         color: const Color(0xFF0891B2),
         bgColor: const Color(0xFFECFEFF),
-        onTap: () => context.push('/sessions'),
+        onTap: () => context.push('/admin/sessions'),
       ),
       _TileData(
-        label: 'QR Scan',
+        label: 'Quét mã QR',
         icon: Icons.qr_code_scanner_rounded,
         color: const Color(0xFF059669),
         bgColor: const Color(0xFFECFDF5),
         onTap: () => context.push('/qr-scan'),
-        description: 'Scan device',
+        description: 'Quét thiết bị',
       ),
       _TileData(
-        label: 'Profile',
+        label: 'Tài khoản',
         icon: Icons.person_rounded,
         color: const Color(0xFF64748B),
         bgColor: const Color(0xFFF1F5F9),

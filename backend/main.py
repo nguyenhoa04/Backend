@@ -33,6 +33,11 @@ OPENAPI_TAGS = [
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    # Validate before any automatic schema creation or request is served.
+    from sqlalchemy.orm import Session
+    from app.services.academic_demo_service import validate_runtime
+    with Session(engine) as db:
+        validate_runtime(db)
     if settings.AUTO_CREATE_TABLES:
         Base.metadata.create_all(bind=engine)
     yield

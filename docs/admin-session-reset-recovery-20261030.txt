@@ -1,0 +1,298 @@
+KHÔI PHỤC LUỒNG ADMIN SESSION RESET — 30/10/2026
+
+Session: 231b97ee-4057-492d-9ad7-ebb603a3b9aa
+Operation: 45759e45-74fb-41de-9d79-ff52d2d0b932
+
+KẾT QUẢ ĐIỀU TRA ĐÃ XÁC NHẬN
+----------------------------
+Backend PID 46474 lắng nghe 0.0.0.0:18000, cwd Backend/backend, đang mở:
+/private/tmp/grab-and-go-registration-e2e-20261021/runtime.db
+Revision: 20261029_0022. Có backup trước 0022 cùng thư mục.
+OpenAPI của process đang chạy có GET /api/v1/device/reset-commands và POST ACK.
+Không cần migration mới cho bản sửa này.
+
+Đọc DB bằng SQLite mode=ro: operation vẫn RESET_PENDING, gateway_error,
+gateway_receipt và acknowledged_at đều rỗng; updated_at 2026-10-30 08:42:39 UTC.
+Phiên này có 0 orders/debts/wallet_transactions/inventory_movements.
+Backend chưa lưu ACK nào, kể cả RETRYABLE_FAILURE. Không có cơ sở báo reset xong.
+
+Lỗ hổng đã tái hiện bằng test trước sửa:
+1. SESSION_RESET bị xử lý như 409 thông thường: quarantine/dead-letter nhưng
+   không báo SessionController ưu tiên reset hoặc ngừng enqueue phiên cũ.
+   Dead-letter product có thể chặn các request checkout phía sau cùng phiên;
+   nó không phải điều kiện cần hoàn tất trước khi lấy lệnh reset.
+2. Controller tiêu thụ UART trước kết quả control-plane; với chế độ synchronous
+   còn drain cả batch outbox trước khi kiểm tra reset. Test chứng minh UART cũ
+   vẫn xử lý dù lệnh reset đã có trong kết quả HTTP chờ nhận.
+3. Reset GET/ACK dùng chung HTTP pool với dữ liệu; thêm nguy cơ phải chờ các
+   request chậm. 404 reset API trước đây bị coi là endpoint tùy chọn, thiếu log
+   để phân biệt chưa deploy API với không có lệnh.
+4. Cabinet UUID so sánh chuỗi nguyên dạng có thể từ chối cùng UUID ở dạng hex
+   và dạng có dấu gạch; nay so sánh UUID khi dữ liệu là UUID hợp lệ.
+
+GIỚI HẠN KẾT LUẬN CHO ĐÚNG PI ĐANG CHẠY
+--------------------------------------
+SSH alias Pi hiện trỏ 169.254.120.136, kết nối read-only bị timeout. Chưa đọc
+được source/hash, process hay log thực tế trên Pi. Do đó chưa thể kết luận
+chính xác Pi đang chạy bản thiếu reset polling, sai cabinet config hay đang
+kẹt chặng nào. Không gọi các lỗ hổng nguồn trên là bằng chứng duy nhất cho
+operation thực tế. Cần IP/SSH hiện tại và kiểm tra GET/log dưới đây.
+
+THAY ĐỔI
+--------
+edge/pi_gateway/backend_client.py
+  Pool HTTP riêng cho control-plane; SESSION_RESET có operation UUID hợp lệ
+  tạo tín hiệu pause đúng phiên + đánh thức polling. Các 409 khác giữ nguyên.
+  Không enqueue/send thêm phiên đã pause; vẫn giữ các hàng cũ để cleanup/audit.
+edge/pi_gateway/admin_session_reset.py
+  Barrier ngay cả khi đã có tín hiệu 409 nhưng GET command chưa thành công.
+  Chỉ cleanup khi có lệnh đúng cabinet + STATUS vật lý mới an toàn.
+  Log command/cleanup/ACK/waiting; không coi HTTP gửi đi là ACK accepted.
+edge/pi_gateway/session_controller.py
+  Tiêu thụ control trước UART/fusion/outbox; không drain backlog ở bootstrap.
+  Chế độ synchronous giới hạn một item mỗi vòng; fusion mode giữ worker cũ.
+  Chặn unlock/finalize khi đã biết Backend fence phiên, chưa fake cancellation.
+backend/app/services/session_reset_service.py
+  Thêm log requested, command delivered, retryable ACK và accepted sau commit.
+  Không đổi điều kiện chứng từ, physical verification, audit hoặc thanh toán.
+backend/tests/test_admin_reset_gateway_integration.py
+  Tái hiện 409 thật qua FastAPI, giữ dead-letter rồi cleanup và ACK; kiểm tra
+  đủ log từng chặng, không trừ ví/tạo nợ, QR mới dùng session UUID mới.
+edge/pi_gateway/tests/test_admin_reset_recovery.py
+  9 regression cases: 409 đúng/sai loại; control trước UART; pause chưa có
+  command; HTTP pool riêng; thiếu API; dead-letter không chặn reset; hai kệ
+  phải có mẫu cân và inventory baseline mới trước unlock sau reset.
+docs/admin-session-reset-recovery-20261030.txt
+  Báo cáo và lệnh deploy/verify này.
+
+Giữ nguyên transaction/tombstone/audit và cleanup từng DB riêng của bản trước.
+Không sửa Flutter, firmware, .env, schema hay record runtime. Không restart,
+deploy, điều khiển cửa, thực hiện payment, commit hay push trong tác vụ này.
+
+TESTS
+-----
+Trước sửa: 7 ca mới fail (thiếu tín hiệu/control pool và xử lý UART cũ).
+Sau sửa: xem kết quả cuối ở cuối file; các test dùng database/HTTP/UART cô lập.
+Các test mô phỏng không chứng minh hành vi phần cứng thật.
+
+BUNDLE ĐÃ CHUẨN BỊ TRÊN MAC — CHƯA GỬI/DEPLOY
+-------------------------------------------
+/private/tmp/admin-reset-recovery-20261030/admin-reset-recovery-20261030.tgz
+SHA-256: adbe999d20b2466e674bea6255d974f347cbdedac5b59a5669e634e57aaba62c
+8 file Gateway đầy đủ phụ thuộc reset + manifest SHA-256. Không .env, DB,
+firmware, camera config, calibration, Backend hoặc Flutter.
+
+1. KIỂM TRA CHỈ ĐỌC TRÊN PI TRƯỚC KHI DEPLOY
+------------------------------------------
+Xác nhận địa chỉ SSH hiện tại; alias Pi cũ không truy cập được. Trên Pi:
+
+cd ~/smart-vending-v2
+git status --short
+if [ -x .venv/bin/python ]; then PI_PY="$PWD/.venv/bin/python"; else PI_PY="$PWD/.venv313/bin/python"; fi
+export PI_PY
+cd edge/pi_gateway
+"$PI_PY" - <<'PY'
+from pathlib import Path
+from config import load_settings
+import httpx
+s=load_settings()
+print('BACKEND:',s.backend_base_url)
+print('CABINET configured:',s.cabinet_id,s.cabinet_code)
+print('QUEUE:',Path(s.queue_db_path).resolve())
+print('LEDGER:',Path(s.event_ledger_db_path).resolve())
+headers={'X-Device-Code':s.device_code,'X-Device-Key':s.device_key}
+url=s.backend_base_url.rstrip('/')+'/api/v1/device/reset-commands'
+r=httpx.get(url,headers=headers,timeout=10)
+print('RESET GET HTTP:',r.status_code)
+r.raise_for_status()
+commands=r.json().get('commands',[])
+for command in commands:
+    print({k:command.get(k) for k in ('operation_id','session_id','cabinet_id','state','type')})
+expected='45759e45-74fb-41de-9d79-ff52d2d0b932'
+print('EXPECTED OPERATION PRESENT:',any(c.get('operation_id')==expected for c in commands))
+PY
+
+Không in DEVICE_KEY hay gọi POST ACK thủ công. GET này không tạo queue/ledger
+vì không khởi tạo BackendClient. 200 + expected operation=true chứng minh Pi
+nhìn thấy đúng lệnh; 401/403 cần sửa auth; 404 cần đúng Backend/API; timeout
+cần kiểm tra mạng. 200 không có operation cần đối chiếu đúng cabinet/runtime
+hoặc xem operation đã được Gateway khác ACK hay chưa, không tạo ACK giả.
+
+2. BACKUP PI VÀ ĐỒNG BỘ CODE SAU KHI DUYỆT
+---------------------------------------
+Dừng đúng Gateway/service đang chạy, không chạy hai process cùng một ESP32.
+Trên Pi, từ repository root, dùng PI_PY đã xác định ở bước 1:
+
+cd ~/smart-vending-v2
+export RESET_BACKUP="$HOME/admin-reset-backup-$(date +%Y%m%d-%H%M%S)"
+"$PI_PY" - <<'PY'
+import os,sys,sqlite3,shutil,json
+from pathlib import Path
+root=Path.cwd(); backup=Path(os.environ['RESET_BACKUP']); backup.mkdir(mode=0o700)
+files=['backend_client.py','session_controller.py','admin_session_reset.py',
+       'session_reset_store.py','session_delivery_gate.py','durable_queue.py',
+       'event_ledger.py','edge_event_processor.py','.env']
+for name in files:
+    source=root/'edge/pi_gateway'/name
+    if source.is_file():
+        destination=backup/'code'/name; destination.parent.mkdir(exist_ok=True)
+        shutil.copy2(source,destination)
+os.chdir(root/'edge/pi_gateway'); sys.path.insert(0,str(Path.cwd()))
+from config import load_settings
+s=load_settings(); mapping={}
+for i,path in enumerate(dict.fromkeys((Path(s.queue_db_path).resolve(),Path(s.event_ledger_db_path).resolve()))):
+    if not path.is_file(): continue
+    target=backup/f'store-{i}.db'
+    with sqlite3.connect(path.as_uri()+'?mode=ro',uri=True) as old,sqlite3.connect(target) as new:
+        old.backup(new)
+        assert new.execute('PRAGMA integrity_check').fetchone()[0]=='ok'
+    mapping[str(path)]=str(target)
+(backup/'stores.json').write_text(json.dumps(mapping,indent=2))
+print('BACKUP:',backup)
+PY
+
+Trên Mac, sau khi thay placeholder bằng IP/SSH đã xác nhận:
+
+export PI_TARGET='tuduchiep123@<IP_PI_HIEN_TAI>'
+scp /private/tmp/admin-reset-recovery-20261030/admin-reset-recovery-20261030.tgz \
+  "$PI_TARGET:/tmp/admin-reset-recovery-20261030.tgz"
+
+Trên Pi, review bundle trong staging trước khi thay source:
+
+cd ~/smart-vending-v2
+tar -tzf /tmp/admin-reset-recovery-20261030.tgz
+export RESET_STAGE="$(mktemp -d /tmp/admin-reset-incoming.XXXXXX)"
+tar -xzf /tmp/admin-reset-recovery-20261030.tgz -C "$RESET_STAGE"
+"$PI_PY" - <<'PY'
+from pathlib import Path
+import os,json,hashlib,subprocess
+stage=Path(os.environ['RESET_STAGE'])
+files=json.loads((stage/'admin-reset-recovery-sha256.json').read_text())
+for name,digest in files.items():
+    assert hashlib.sha256((stage/name).read_bytes()).hexdigest()==digest,name
+    if Path(name).is_file():
+        result=subprocess.run(['diff','-u',name,str(stage/name)])
+        assert result.returncode in (0,1)
+PY
+
+DỪNG nếu diff cho thấy sửa riêng của Pi cần giữ lại: hợp nhất thủ công vào
+staging, chạy test/compile phù hợp và lưu hash mới trước khi apply. Không tự
+ghi đè các thay đổi đó. Nếu đã review và 8 file chính là bản cần deploy:
+
+"$PI_PY" - <<'PY'
+from pathlib import Path
+import os,json,hashlib,shutil
+stage=Path(os.environ['RESET_STAGE'])
+files=json.loads((stage/'admin-reset-recovery-sha256.json').read_text())
+for name,digest in files.items():
+    assert hashlib.sha256((stage/name).read_bytes()).hexdigest()==digest,name
+for name in files:
+    destination=Path(name); destination.parent.mkdir(parents=True,exist_ok=True)
+    shutil.copy2(stage/name,destination)
+shutil.copy2(stage/'admin-reset-recovery-sha256.json','admin-reset-recovery-sha256.json')
+PY
+
+Kiểm tra bản đã apply:
+
+"$PI_PY" - <<'PY'
+from pathlib import Path
+import hashlib,json,py_compile
+files=json.loads(Path('admin-reset-recovery-sha256.json').read_text())
+for name,digest in files.items():
+    assert hashlib.sha256(Path(name).read_bytes()).hexdigest()==digest,name
+    py_compile.compile(name,doraise=True)
+print('PASS: all 8 Gateway files match Mac and compile')
+PY
+
+Nếu đã hợp nhất sửa riêng, dùng manifest riêng tương ứng thay vì ghi đè bản
+đã hợp nhất bằng manifest Mac. Backup ở trên bảo toàn bản cũ. Không git reset/clean, không rsync
+--delete, không copy cả repository/.env/database hoặc đè calibration/camera.
+
+3. RESTART BACKEND ĐÚNG DB — KHÔNG DÙNG preview.env CŨ
+---------------------------------------------------
+preview.env ở thư mục runtime hiện không tồn tại. Các biến dưới đây được đối
+chiếu process hiện tại, giữ AUTO_PAY=true và DEBT=false đang có; không bật debt.
+Dừng Backend hiện có bằng Ctrl+C, rồi trên Mac:
+
+cd /Users/thanhhoa/Documents/Backend/backend
+env -u ACADEMIC_DEMO_MODE -u ACADEMIC_DEMO_INSTANCE_ID -u RUNTIME_ENVIRONMENT \
+DATABASE_URL=sqlite:////private/tmp/grab-and-go-registration-e2e-20261021/runtime.db \
+AUTO_CREATE_TABLES=false AUTO_PAY_ON_FINALIZE=true \
+DEBT_SETTLEMENT_ENABLED=false DEBT_PROCESSING_JOB_ENABLED=false \
+MIN_WALLET_BALANCE_TO_UNLOCK=10000 REDIS_ENABLED=false \
+REGISTRATION_CONSENT_ENABLED=false REGISTRATION_TERMS_DRAFT_PREVIEW_ENABLED=true \
+../.venv/bin/python -m uvicorn main:app --host 0.0.0.0 --port 18000 --workers 1
+
+Đây là khôi phục cấu hình đã quan sát, không phải hướng dẫn thay chính sách
+consent/payment. Nếu profile thực tế được đổi sau lúc kiểm tra, dừng để xác
+nhận lại thay vì dùng các giá trị cũ. Không chạy migration/seed/delete nào.
+
+4. CHẠY PI VÀ XÁC NHẬN CÙNG OPERATION
+------------------------------------
+Chỉ sau khi sẵn sàng cho Gateway kết nối phần cứng. Backend LAN quan sát:
+192.168.0.104:18000. Kiểm tra IP nếu mạng đã đổi. Trên Pi:
+
+cd ~/smart-vending-v2
+BACKEND_BASE_URL=http://192.168.0.104:18000 \
+bash scripts/run_pi_gateway.sh 2>&1 | tee /tmp/admin-reset-recovery-20261030.log
+
+Không cần tạo operation mới hoặc bấm reset liên tục. Pending command đã lưu
+sẽ tự được lấy lại. Phải thấy theo thứ tự:
+ADMIN_RESET_CAPABILITY protocol=1
+ADMIN_RESET_COMMAND_RECEIVED operation=45759e45-74fb-41de-9d79-ff52d2d0b932 session=231b97ee-4057-492d-9ad7-ebb603a3b9aa
+ADMIN_RESET_CLEANUP_COMPLETED operation=... session=... stores=...
+ADMIN_RESET_ACK_SENT operation=... session=... outcome=COMPLETED
+ADMIN_RESET_ACK_ACCEPTED operation=... session=... state=COMPLETED
+
+Backend phải có ADMIN_RESET_COMMAND_DELIVERED rồi ADMIN_RESET_ACK_ACCEPTED
+sau database commit. Chỉ sau ACK accepted UI mới chuyển CANCELLED.
+Nếu WAITING/RETRYABLE: đọc door/lock/relay/firmware_session, sửa nguyên nhân
+vật lý/kết nối; không gửi UNLOCK/LOCK giả để vượt kiểm tra.
+
+Đọc log target trên Pi:
+rg 'ADMIN_RESET|231b97ee-4057-492d-9ad7-ebb603a3b9aa|45759e45-74fb-41de-9d79-ff52d2d0b932' \
+  /tmp/admin-reset-recovery-20261030.log
+
+Backend read-only verification trên Mac (không cần tạo admin token):
+
+python3 - <<'PY'
+import sqlite3
+p='/private/tmp/grab-and-go-registration-e2e-20261021/runtime.db'
+sid='231b97ee4057492d9ad7ebb603a3b9aa'
+with sqlite3.connect('file:'+p+'?mode=ro',uri=True) as db:
+    print('SESSION:',db.execute('SELECT status,checkout_state FROM shopping_sessions WHERE id=?',(sid,)).fetchone())
+    print('RESET:',db.execute('SELECT state,acknowledged_at,gateway_error FROM session_resets WHERE session_id=?',(sid,)).fetchone())
+PY
+
+Mong đợi: SESSION cancelled/cancelled; RESET COMPLETED + acknowledged_at.
+Audit vẫn còn. Bấm refresh Admin UI nếu cần. Không dùng SQL UPDATE để đạt kết quả.
+
+5. TEST QR MỚI SAU KHI RESET ĐÃ ACK
+----------------------------------
+Chỉ người vận hành chủ động test với dữ liệu demo: QR mới -> UUID mới ->
+BASELINE_WEIGHT_PRIME_STARTED -> BASELINE_WEIGHT_READY cho shelf_1 VÀ shelf_2 ->
+BASELINE_AUTO_TRIGGERED cho cả hai kệ -> baseline hợp lệ -> mới được UNLOCK.
+Không tái sử dụng giỏ, weight cache hoặc inventory baseline của session cũ.
+Thiếu một kệ phải chặn unlock; tất cả guard ví/nợ/consent/kho cũ vẫn áp dụng.
+Không bắt buộc restart Backend/Pi giữa reset hoàn tất và QR mới.
+
+Không phục hồi queue/ledger backup hoặc xóa tombstones sau cleanup: có thể
+hồi sinh sự kiện cũ. Nếu cần rollback khi đã có reset, giữ fence/audit và
+khắc phục tiến về trước. Không dùng bản legacy không có reset fence để xử lý
+phiên pending. Hướng dẫn nền: docs/admin-session-reset-local-testing.txt.
+
+KẾT QUẢ KIỂM TRA CUỐI
+--------------------
+Backend + Gateway full suite: 1416 passed, 92 skipped, 24 warnings; exit0.
+Reset feature suite: 52 passed; exit0.
+Flutter Admin Session widget tests: 9 passed; exit0. Không sửa mã Flutter.
+git diff --check: đạt; file mới được kiểm tra whitespace riêng.
+Các warning là SQLite datetime deprecation của test migration cũ.
+Các test integration opt-in/PostgreSQL/live không cấu hình bị skip.
+Logs:
+/private/tmp/admin-reset-stuck-full-tests.log
+/private/tmp/admin-reset-stuck-feature-tests.log
+/private/tmp/admin-reset-stuck-flutter-tests.log
+Source backup trước sửa: /private/tmp/admin-reset-stuck-before-fh2lt7ab
+Phiên thật vẫn RESET_PENDING lúc đối chiếu cuối; không thực hiện POST reset,
+POST ACK, UPDATE/DELETE dữ liệu, restart Backend/Pi hoặc deploy bundle.

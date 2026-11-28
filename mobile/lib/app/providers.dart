@@ -1,3 +1,6 @@
+import 'package:smart_vending_app/features/admin_sessions/data/admin_session_repository.dart';
+import 'package:smart_vending_app/features/admin_sessions/presentation/admin_session_provider.dart';
+import '../features/auth/presentation/providers/registration_terms_controller.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/config/backend_config_controller.dart';
@@ -121,3 +124,16 @@ final qrScanProvider = ChangeNotifierProvider<QrScanProvider>(
 final demoProvider = ChangeNotifierProvider<DemoProvider>(
   (_) => DemoProvider(service: _demoApiService),
 );
+
+// Account Terms/Privacy/research are independent of purchase/debt acceptance.
+final registrationTermsProvider =
+    ChangeNotifierProvider.autoDispose<RegistrationTermsController>(
+      (ref) => RegistrationTermsController(_apiClient),
+    );
+
+final adminSessionProvider =
+    ChangeNotifierProvider.autoDispose<AdminSessionProvider>(
+      (_) => AdminSessionProvider(
+        repository: AdminSessionRepository(api: _apiClient),
+      ),
+    );

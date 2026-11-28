@@ -544,3 +544,39 @@ def test_physical_reopen_reclose_cannot_replace_boundary_or_restore_fast_final(p
     assert controller._checkout.boundary == boundary and controller.session.door_closed_at == closed_at
     assert commands.count("FINAL_WEIGHT_SNAPSHOT") == 1
     assert controller.request_unlock() is False and "UNLOCK" not in commands
+
+
+@pytest.mark.parametrize('prior', ['PAYMENT_REQUIRED', 'PAYMENT_FAILED'])
+def test_verified_partial_settlement_recovery_replays_same_final_and_accepts_debt_ack(pipeline, prior):
+    p = pipeline; close_with_samples(p); p.checkout.advance(10.56)
+    checkout, final = p.queue.list_all()
+    assert p.backend._send_queue_item(checkout)
+    pending = {'ack_state': prior, 'session_id': p.session_id,
+        'final_event_id': f'{p.session_id}:final', 'order_id': 'test-order'}
+    p.queue.mark_sent(final.id, status_code=200, response_json=pending)
+    completed = {**pending, 'ack_state': 'COMPLETED', 'settlement_state': 'SETTLED_WITH_DEBT',
+        'total': 65000, 'charged': 50000, 'debt_original': 15000, 'debt_remaining': 15000,
+        'wallet_balance_after': 0, 'payment_status': 'partially_paid'}
+    p.backend._client = httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(200,
+        json={**pending, 'settlement_retryable': True} if request.method == 'GET' else completed)),
+        base_url='http://backend/api/v1')
+    p.backend._refresh_settlement(p.session_id, final.id)
+    replay = p.queue.get_by_id(final.id)
+    assert replay.status == 'pending' and replay.payload == final.payload
+    assert replay.idempotency_key == final.idempotency_key
+    assert p.backend._send_queue_item(replay)
+    ack = p.backend.session_final_ack(p.session_id)
+    assert ack['ack_state'] == 'COMPLETED' and ack['settlement_state'] == 'SETTLED_WITH_DEBT'
+
+
+@pytest.mark.parametrize('physical_safe', [True, False])
+def test_partial_debt_ack_does_not_override_physical_checkout_safety(pipeline, physical_safe):
+    p = pipeline; controller, commands = make_controller(p)
+    controller._checkout.final_payload = {'final_status': 'FAST_FINAL', 'final_event_id': f'{p.session_id}:final', 'reasons': []}
+    controller._checkout.boundary = 10
+    p.backend.session_final_ack = lambda _: {'ack_state':'COMPLETED', 'settlement_state':'SETTLED_WITH_DEBT'}
+    controller._hardware.door_state = 'closed'; controller._hardware.lock_state = 'locked'
+    controller._checkout.lock_confirmed = physical_safe
+    controller._maybe_finalize_session(force=True)
+    assert (controller._sessions.current is None) == physical_safe
+    assert 'UNLOCK' not in commands

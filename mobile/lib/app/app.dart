@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
@@ -78,6 +79,9 @@ class _SmartVendingAppState extends ConsumerState<SmartVendingApp>
   Widget build(BuildContext context) {
     return MaterialApp.router(
       title: 'Smart Vending',
+      locale: const Locale('vi', 'VN'),
+      supportedLocales: const [Locale('vi', 'VN')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       theme: AppTheme.light,
       debugShowCheckedModeBanner: false,
       routerConfig: AppRouter.router(ref),
