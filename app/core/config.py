@@ -17,6 +17,18 @@ class Settings(BaseSettings):
     QR_TOKEN_TTL_MINUTES: int = 5
     AUTO_CREATE_TABLES: bool = True
     DEFAULT_CURRENCY: str = "VND"
+    PAYOS_CLIENT_ID: str = ""
+    PAYOS_API_KEY: str = ""
+    PAYOS_CHECKSUM_KEY: str = ""
+    PAYOS_PARTNER_CODE: str = ""
+    PAYOS_BASE_URL: str = ""
+    PAYOS_SANDBOX: bool = False
+    PAYOS_RETURN_URL: str = ""
+    PAYOS_CANCEL_URL: str = ""
+    PAYOS_PAYMENT_LINK_TTL_MINUTES: int = 15
+    # payOS rejects descriptions longer than 25 characters. Unlinked bank
+    # accounts only accept 9, so this can be lowered without a code change.
+    PAYOS_DESCRIPTION_MAX_LENGTH: int = 25
 
     model_config = SettingsConfigDict(
         env_file=".env",

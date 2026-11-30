@@ -20,6 +20,13 @@ ESP32 handles only low-level cabinet hardware control.
 Raspberry Pi acts as the gateway / edge device and sends QR validation requests, device events, and final cart data.
 The backend owns business logic, payment outcome, and session completion.
 
+## Documentation
+
+- [Documentation index](docs/README.md)
+- [Architecture](docs/architecture.md) — system context, layers, and data model
+- [Workflows](docs/workflows.md) — shopping, device events, wallet payment, and payOS, in Mermaid
+- [API reference](docs/api.md)
+
 ## Tech Stack
 
 - Python 3.13
@@ -73,7 +80,7 @@ requirements.txt
 - `shopping_sessions`: session lifecycle from QR to completion
 - `cabinets`: cabinet registry used by QR and device flows
 - `orders`: order creation from final cart
-- `payments`: wallet debit and refund
+- `payments`: wallet debit, wallet refund, and payOS payment links
 - `device_events`: Raspberry Pi event ingestion and audit trail
 
 ## Setup
@@ -81,14 +88,14 @@ requirements.txt
 ### 1. Create a virtual environment
 
 ```bash
-/opt/homebrew/bin/python3.13 -m venv .venv313
+uv venv .venv313 --python 3.13
 source .venv313/bin/activate
 ```
 
 ### 2. Install dependencies
 
 ```bash
-pip install -r requirements.txt
+uv pip install -r requirements.txt
 ```
 
 ### 3. Configure environment variables
@@ -142,6 +149,27 @@ Example values from `.env.example`:
 - `QR_TOKEN_TTL_MINUTES=5`
 - `AUTO_CREATE_TABLES=true`
 - `DEFAULT_CURRENCY=VND`
+- `PAYOS_CLIENT_ID`
+- `PAYOS_API_KEY`
+- `PAYOS_CHECKSUM_KEY`
+- `PAYOS_RETURN_URL`
+- `PAYOS_CANCEL_URL`
+
+payOS credentials come from the payment channel on [my.payos.vn](https://my.payos.vn). The checksum key signs payment-link requests and verifies webhooks. `PAYOS_DESCRIPTION_MAX_LENGTH` defaults to 25, which is the payOS maximum; set it to 9 when the receiving bank account is not linked through payOS.
+
+payOS does not host a sandbox. `make payos-sandbox` starts a local payment-link API at `http://127.0.0.1:8787`. Set `PAYOS_SANDBOX=true` and point `PAYOS_BASE_URL` at that server to create links and simulate a successful transfer without moving money.
+
+Order payment links:
+
+```http
+POST /api/v1/payments/orders/{order_id}/payos
+GET /api/v1/payments/orders/{order_id}/payos
+POST /api/v1/payments/orders/{order_id}/payos/cancel
+POST /api/v1/payments/payos/webhook
+POST /api/v1/payments/payos/webhook/confirm
+```
+
+The webhook is the source of truth for a successful bank transfer. Return any 2xx response after the signature check. An order is marked paid only when the signature matches, the result code is `00`, and the amount matches the order. Wallet payment stays available after a payOS link is cancelled. Orders settled by payOS are not refunded back into the internal wallet.
 
 ## Running Tests
 
@@ -305,7 +333,7 @@ Important:
    - `cart_ready`
 7. Raspberry Pi submits final cart
 8. Backend creates order
-9. Backend executes wallet payment
+9. Backend settles the order with the internal wallet or a payOS payment link
 10. Session is marked `completed` if payment succeeds
 
 ## API Groups
@@ -343,7 +371,7 @@ Important:
 - Raspberry Pi can use a shared demo API key or cabinet-bound device credentials.
 - Preferred device auth for demo integration is `X-Device-Code` + `X-Device-Key`.
 - Finalize-cart supports `Idempotency-Key` for safe retries.
-- There is no real payment gateway yet; only internal wallet payments exist.
+- payOS is the bank-transfer gateway. Wallet top-up is still an internal ledger operation.
 - Product catalog management is not implemented yet.
 - Cabinet management endpoints are intentionally minimal.
 - Alembic migration workflow should be formalized before production deployment.

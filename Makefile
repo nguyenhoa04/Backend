@@ -1,12 +1,15 @@
 PYTHON=.venv313/bin/python
 UVICORN=.venv313/bin/uvicorn
 ALEMBIC=.venv313/bin/alembic
-PIP=.venv313/bin/pip
 
-.PHONY: install run test compile seed migrate migrate-down migrate-revision demo pi-demo
+.PHONY: install run test compile seed migrate migrate-down migrate-revision demo pi-demo payos-sandbox
 
 install:
-	$(PIP) install -r requirements.txt
+	uv venv .venv313 --python 3.13 --allow-existing
+	uv pip install -r requirements.txt --python .venv313/bin/python
+
+payos-sandbox:
+	$(PYTHON) scripts/payos_sandbox.py
 
 run:
 	$(UVICORN) main:app --reload --host 0.0.0.0 --port 8000

@@ -13,6 +13,7 @@ from app.models.wallet_transaction import (
     WalletTransactionType,
 )
 from app.repositories.order_repository import OrderRepository
+from app.repositories.payos_payment_repository import PayosPaymentRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.wallet_repository import WalletRepository
 from app.repositories.wallet_transaction_repository import WalletTransactionRepository
@@ -25,6 +26,7 @@ class PaymentService:
         self.session_repository = SessionRepository(db)
         self.wallet_repository = WalletRepository(db)
         self.wallet_transaction_repository = WalletTransactionRepository(db)
+        self.payos_payment_repository = PayosPaymentRepository(db)
 
     def complete_wallet_payment(
         self,
@@ -52,6 +54,10 @@ class PaymentService:
             raise ConflictError("Refunded orders cannot be paid again.")
         if order.status == OrderStatus.CANCELLED:
             raise ConflictError("Cancelled orders cannot be paid.")
+        if self.payos_payment_repository.has_open_payment(order.id):
+            raise ConflictError(
+                "A payOS payment link is still open for this order. Cancel it before paying with the wallet."
+            )
 
         wallet = self.wallet_repository.get_by_user_id_for_update(order.user_id)
         if not wallet:
@@ -130,6 +136,8 @@ class PaymentService:
             raise ConflictError("Refund has already been processed for this order.")
         if order.payment_status != OrderPaymentStatus.PAID:
             raise ConflictError("Only paid orders can be refunded.")
+        if self.payos_payment_repository.get_fulfilled_by_order_id(order.id):
+            raise BusinessValidationError("Orders paid through payOS cannot be refunded to the internal wallet.")
 
         wallet = self.wallet_repository.get_by_user_id_for_update(order.user_id)
         if not wallet:

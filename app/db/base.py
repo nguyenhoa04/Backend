@@ -6,6 +6,7 @@ from app.models.base import Base
 from app.models.device_event import DeviceEvent
 from app.models.order import Order
 from app.models.order_item import OrderItem
+from app.models.payos_payment import PayosPayment
 from app.models.qr_access_token import QrAccessToken
 from app.models.registration_qr_token import RegistrationQrToken
 from app.models.shopping_session import ShoppingSession
@@ -27,5 +28,6 @@ __all__ = [
     "ShoppingSession",
     "Order",
     "OrderItem",
+    "PayosPayment",
     "DeviceEvent",
 ]

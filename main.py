@@ -27,7 +27,7 @@ OPENAPI_TAGS = [
     {"name": "Shopping Sessions", "description": "Shopping session creation, lookup, and cart finalization."},
     {"name": "Device Events", "description": "Raspberry Pi event ingestion for cabinet and session lifecycle tracking."},
     {"name": "Orders", "description": "Order creation and order lookup for shopping sessions."},
-    {"name": "Payments", "description": "Internal wallet payment and refund operations."},
+    {"name": "Payments", "description": "Internal wallet payments, refunds, and payOS payment links."},
 ]
 
 

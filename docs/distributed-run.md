@@ -46,9 +46,9 @@ Clone the repo, then:
 
 ```bash
 cd ~/Backend
-python3 -m venv .venv
+uv venv .venv --python 3.13
 source .venv/bin/activate
-pip install -r requirements.txt
+uv pip install -r requirements.txt
 cp .env.example .env
 ```
 
@@ -89,9 +89,9 @@ On the Pi:
 
 ```bash
 cd ~/Backend
-python3 -m venv .venv
+uv venv .venv --python 3.13
 source .venv/bin/activate
-pip install -r pi_gateway/requirements.txt
+uv pip install -r pi_gateway/requirements.txt
 cp pi_gateway/.env.example pi_gateway/.env
 ```
 
