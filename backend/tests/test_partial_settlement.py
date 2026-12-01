@@ -484,11 +484,14 @@ def second_stock_session(c, user_factory):
 
 def concurrent_stock_final(engine, c, other):
     cases = [(c["session"].id, SessionFinalRequest.model_validate(c["partial_body"])), other]
+    # ORM instances belong to the fixture's Session and cannot be loaded from
+    # both worker threads. Share only this immutable identity.
+    cabinet_id = c["cabinet"].id
     barrier = Barrier(2)
     def run(case):
         with Session(engine) as db:
             barrier.wait(timeout=10)
-            return SessionFinalizationService(db).process(case[0], case[1], cabinet_id=c["cabinet"].id)
+            return SessionFinalizationService(db).process(case[0], case[1], cabinet_id=cabinet_id)
     with ThreadPoolExecutor(max_workers=2) as pool:
         results = list(pool.map(run, cases))
     assert all(result["payment_status"] == "partially_paid" for result in results)

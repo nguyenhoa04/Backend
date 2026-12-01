@@ -57,7 +57,13 @@ class SettlementReceipt extends StatelessWidget {
             else ...[
               if (receipt.total != null)
                 Text('Tổng đơn hàng: ${formatVnd(receipt.total!)}'),
-              if (receipt.charged != null)
+              if (receipt.paymentMethod == 'payos' &&
+                  receipt.isCompleted &&
+                  receipt.externalPaid == receipt.total)
+                Text(
+                  'Đã thanh toán qua PayOS: ${formatVnd(receipt.externalPaid!)}',
+                ),
+              if (receipt.charged != null && receipt.paymentMethod != 'payos')
                 Text(
                   confirmed
                       ? 'Đã thanh toán: ${money(receipt.total! - receipt.debtRemaining!)}'

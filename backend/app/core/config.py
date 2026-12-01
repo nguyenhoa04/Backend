@@ -32,6 +32,17 @@ class Settings(BaseSettings):
     ADMIN_RESET_HARDWARE_MAX_AGE_SECONDS: int = Field(default=10, ge=1, le=30)
     AUTO_PAY_ON_FINALIZE: bool = True
     DEFAULT_CURRENCY: str = "VND"
+    PAYOS_ENABLED: bool = False
+    PAYOS_CLIENT_ID: str = ""
+    PAYOS_API_KEY: str = ""
+    PAYOS_CHECKSUM_KEY: str = ""
+    PAYOS_PARTNER_CODE: str = ""
+    PAYOS_BASE_URL: str = ""
+    PAYOS_SANDBOX: bool = False
+    PAYOS_RETURN_URL: str = ""
+    PAYOS_CANCEL_URL: str = ""
+    PAYOS_PAYMENT_LINK_TTL_MINUTES: int = Field(default=15, ge=1, le=1440)
+    PAYOS_DESCRIPTION_MAX_LENGTH: int = Field(default=25, ge=1, le=25)
     MIN_WALLET_BALANCE_TO_UNLOCK: int = Field(default=50000, ge=0)
     # Financial behavior and the separately installed daily job are both opt-in.
     DEBT_SETTLEMENT_ENABLED: bool = False

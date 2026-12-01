@@ -1,7 +1,10 @@
 PYTHON=.venv313/bin/python
 PIP=.venv313/bin/pip
 
-.PHONY: install install-edge run test test-backend test-edge test-mobile compile seed migrate migrate-down migrate-revision migrate-autogenerate demo pi-demo
+.PHONY: install install-edge run test test-backend test-edge test-mobile compile seed migrate migrate-down migrate-revision migrate-autogenerate demo pi-demo payos-sandbox
+
+payos-sandbox:
+	$(PYTHON) scripts/payos_sandbox.py
 
 install:
 	$(PIP) install -r backend/requirements.txt

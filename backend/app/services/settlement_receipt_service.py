@@ -10,6 +10,7 @@ from app.models.debt import Debt, DebtStatus
 from app.models.debt_repayment import DebtRepayment
 from app.models.device_event import DeviceEvent, DeviceEventType
 from app.models.order import Order, OrderPaymentStatus, OrderStatus
+from app.models.payos_payment import PayosPayment, PayosPaymentStatus
 from app.models.session_finalization import SessionFinalization
 from app.models.shopping_session import ShoppingSession, ShoppingSessionStatus
 from app.models.wallet import Wallet
@@ -27,7 +28,8 @@ class SettlementProjection:
     wallet: Wallet | None
     debt: Debt | None
     fields: dict = field(default_factory=lambda: dict(total=None, charged=None, debt_original=None,
-        debt_remaining=None, debt_id=None, settlement_state=None, wallet_balance_after=None))
+        debt_remaining=None, debt_id=None, settlement_state=None, wallet_balance_after=None,
+        payment_method=None, external_paid=None))
     settled: bool = False
     review: bool = False
 
@@ -47,7 +49,7 @@ class SettlementReceiptService:
         debts = select(func.count(Debt.id)).where(
             Debt.session_id == ShoppingSession.id).correlate(ShoppingSession).scalar_subquery()
         rows = self.db.execute(select(ShoppingSession, SessionFinalization, Order, Wallet, Debt,
-            purchase, refund, DebtRepayment, movement, funding, allocated, captures, debts)
+            purchase, refund, DebtRepayment, movement, funding, allocated, captures, debts, PayosPayment)
             .select_from(ShoppingSession)
             .outerjoin(SessionFinalization, SessionFinalization.session_id == ShoppingSession.id)
             .outerjoin(Order, Order.session_id == ShoppingSession.id)
@@ -59,6 +61,7 @@ class SettlementReceiptService:
             .outerjoin(DebtRepayment, DebtRepayment.debt_id == Debt.id)
             .outerjoin(movement, movement.id == DebtRepayment.wallet_transaction_id)
             .outerjoin(funding, funding.id == movement.reference_id)
+            .outerjoin(PayosPayment, (PayosPayment.order_id == Order.id) & PayosPayment.fulfilled.is_(True))
             .where(ShoppingSession.id == session_id).execution_options(populate_existing=True)).all()
         if not rows:
             raise NotFoundError("Shopping session not found.")
@@ -106,6 +109,27 @@ class SettlementReceiptService:
         require(len(purchases) <= 1 and rows[0][11] == len(purchases)
                 and rows[0][12] == int(debt is not None))
         initial = next(iter(purchases.values()), None)
+        external = {row[13].id: row[13] for row in rows if row[13] is not None}
+        if external:
+            require(len(external) == 1 and not purchases and debt is None
+                    and not any(row[6] is not None for row in rows))
+            paid = next(iter(external.values()))
+            require(paid.status == PayosPaymentStatus.PAID and paid.amount == paid.paid_amount == total
+                    and total > 0 and paid.currency == order.currency == "VND" and paid.paid_at is not None
+                    and not paid.failure_reason and order.payment_status == OrderPaymentStatus.PAID
+                    and order.status == OrderStatus.COMPLETED and order.user_id == session.user_id
+                    and session.status == ShoppingSessionStatus.COMPLETED)
+            if final:
+                require(final.status in {"COMPLETED", "PAYMENT_REQUIRED", "PAYMENT_FAILED"})
+                self._physical(view)
+                saved = final.response_json or {}
+                for key, expected in dict(total=total, charged=0, debt_original=0,
+                        debt_remaining=0, debt_id=None, payment_method="payos", external_paid=paid.amount).items():
+                    require(saved.get(key) is None or (type(saved[key]) is type(expected) and saved[key] == expected))
+            view.fields.update(total=total, charged=0, debt_original=0, debt_remaining=0,
+                               payment_method="payos", external_paid=paid.amount, settlement_state="FULLY_PAID")
+            view.settled = True
+            return
         if debt is None and not initial and order.payment_status in {OrderPaymentStatus.UNPAID, OrderPaymentStatus.FAILED}:
             return
         require(order.user_id == session.user_id and wallet is not None and wallet.currency == order.currency == "VND")

@@ -131,6 +131,7 @@ Key references:
 - [Distributed operation](docs/distributed-run.md)
 - [API authorization](docs/API_AUTHORIZATION.md)
 - [State machines](docs/state-machines.md)
+- [PayOS integration and mock tests](docs/payos-wallet-integration.md)
 
 
 # Backend:

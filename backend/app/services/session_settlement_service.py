@@ -35,6 +35,9 @@ class SessionSettlementService:
             raise ConflictError("Partial settlement requires a newly verified SESSION_FINAL order.")
         if self.db.scalar(select(Debt.id).where(Debt.order_id == order.id)):
             raise ConflictError("Order already has a debt settlement.")
+        from app.repositories.payos_payment_repository import PayosPaymentRepository
+        if PayosPaymentRepository(self.db).has_open_payment(order.id):
+            raise ConflictError("Resolve or cancel the payOS link before wallet/debt settlement.")
         wallet = WalletRepository(self.db).get_by_user_id_for_update(order.user_id)
         if wallet is None:
             raise NotFoundError("Wallet not found.")

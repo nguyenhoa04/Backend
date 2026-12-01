@@ -10,6 +10,8 @@ class SessionLifecycleModel {
   final String sessionStatus;
   final String? orderId;
   final String? paymentStatus;
+  final String? paymentMethod;
+  final int? externalPaid;
   final String? failureCode;
   final String? failureReason;
   final int? total;
@@ -34,6 +36,8 @@ class SessionLifecycleModel {
     required this.sessionStatus,
     this.orderId,
     this.paymentStatus,
+    this.paymentMethod,
+    this.externalPaid,
     this.failureCode,
     this.failureReason,
     this.total,
@@ -60,6 +64,10 @@ class SessionLifecycleModel {
         sessionStatus: json['session_status'] as String,
         orderId: json['order_id'] as String?,
         paymentStatus: json['payment_status'] as String?,
+        paymentMethod: json['payment_method'] as String?,
+        externalPaid: json['external_paid'] == null
+            ? null
+            : vndFromJson(json['external_paid']),
         lifecycleVersion: json['lifecycle_version'] as int?,
         cartVersion: json['cart_version'] as int?,
         walletBalance: json['wallet_balance'] == null

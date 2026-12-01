@@ -11,6 +11,7 @@ from app.models.payment_attempt import PaymentAttempt, PaymentAttemptStatus
 from app.models.wallet_transaction import WalletTransactionType
 from app.repositories.order_repository import OrderRepository
 from app.repositories.payment_attempt_repository import PaymentAttemptRepository
+from app.repositories.payos_payment_repository import PayosPaymentRepository
 from app.repositories.session_repository import SessionRepository
 from app.repositories.wallet_repository import WalletRepository
 from app.repositories.wallet_transaction_repository import WalletTransactionRepository
@@ -34,6 +35,7 @@ class PaymentService:
         self.wallet_repository = WalletRepository(db)
         self.wallet_transaction_repository = WalletTransactionRepository(db)
         self.wallet_service = WalletService(db)
+        self.payos_payment_repository = PayosPaymentRepository(db)
 
     def repair_legacy_debt_for_settlement(self, order_id, *, reason, actor_id):
         """Administrative state repair only; never forgive or charge a debt."""
@@ -136,37 +138,9 @@ class PaymentService:
         if existing_purchase:
             raise ConflictError("Order has already been paid.")
 
-        session = order.shopping_session
-        if session:
-            from app.models.shopping_session import ShoppingSession
-            from app.services.transaction_lock import lock_row
-            from app.services.session_cart_service import SessionCartService
-            session = lock_row(self.db, ShoppingSession, session.id)
-            if session.status.value == "completed":
-                if session.closed_at is None:
-                    raise ConflictError("Legacy completed session needs verified door closure before settlement.")
-            else:
-                ensure_session_can_finalize(session)
-            final = self.db.get(SessionFinalization, session.id)
-            if (session.checkout_state in {"review_required", "awaiting_events", "processing", "finalizing"}
-                    or (final and final.status in {"REVIEW_REQUIRED", "AWAITING_EVENTS"})):
-                raise ConflictError("Unresolved physical events block payment.")
-            if self.db.scalar(select(DeviceEvent.id).where(
-                DeviceEvent.session_id == session.id,
-                DeviceEvent.event_type == DeviceEventType.DOOR_CLOSED,
-                DeviceEvent.payload_json["uncertain_events"].as_integer() > 0,
-            ).limit(1)):
-                raise ConflictError("Unresolved physical events block payment.")
-            events = list(self.db.scalars(select(DeviceEvent).where(
-                DeviceEvent.session_id == session.id,
-                DeviceEvent.event_type == DeviceEventType.PRODUCT_INTERACTION,
-            )))
-            try:
-                _, groups_complete = SessionCartService.authoritative_interaction_version(events)
-            except BusinessValidationError as exc:
-                raise ConflictError("Unresolved physical events block payment.") from exc
-            if not groups_complete:
-                raise ConflictError("Incomplete confirmed interaction groups block payment.")
+        if self.payos_payment_repository.has_open_payment(order.id):
+            raise ConflictError("A payOS payment link is still open for this order. Cancel it before paying with the wallet.")
+        session = self._validate_payment_session(order)
 
         attempt = self.payment_attempt_repository.get_by_idempotency_key(idempotency_key) if idempotency_key else None
         if attempt and attempt.order_id != order.id:
@@ -267,6 +241,62 @@ class PaymentService:
             raise ConflictError("Payment failed due to a database conflict.") from exc
         return order, transaction, wallet.balance
 
+    def validate_external_payment_order(self, order_id):
+        """Use the current wallet branch's settlement and physical safety rules."""
+        self._ensure_not_debt_backed(order_id)
+        order = self.order_repository.get_by_id_for_update(order_id)
+        if order is None:
+            raise NotFoundError("Order not found.")
+        self._ensure_not_debt_backed(order_id)
+        if order.payment_status not in {OrderPaymentStatus.UNPAID, OrderPaymentStatus.FAILED}:
+            raise ConflictError("Only unpaid orders without debt can be paid through payOS.")
+        if order.status not in {OrderStatus.CONFIRMED, OrderStatus.COMPLETED}:
+            raise ConflictError("Only confirmed or completed unpaid orders can be paid.")
+        if self.wallet_transaction_repository.get_purchase_by_order_id(order.id):
+            raise ConflictError("Order has already been paid.")
+        self._validate_payment_session(order)
+        return order
+
+    def _validate_payment_session(self, order):
+        session = order.shopping_session
+        if session:
+            from app.services.session_cart_service import SessionCartService
+            from app.services.session_reset_guard import ensure_session_not_reset
+            session = ensure_session_not_reset(self.db, session.id)
+            if session.status.value == "completed":
+                if session.closed_at is None:
+                    raise ConflictError("Legacy completed session needs verified door closure before settlement.")
+            else:
+                ensure_session_can_finalize(session)
+            final = self.db.get(SessionFinalization, session.id)
+            if (session.checkout_state in {"review_required", "awaiting_events", "processing", "finalizing"}
+                    or (final and final.status in {"REVIEW_REQUIRED", "AWAITING_EVENTS"})):
+                raise ConflictError("Unresolved physical events block payment.")
+            if final:
+                from app.services.settlement_receipt_service import SettlementReceiptService
+                try:
+                    SettlementReceiptService(self.db).verify_payable_order(session, final, order)
+                except (BusinessValidationError, ValueError, TypeError) as exc:
+                    raise ConflictError("Unresolved physical events block payment.") from exc
+            if self.db.scalar(select(DeviceEvent.id).where(
+                DeviceEvent.session_id == session.id,
+                DeviceEvent.event_type == DeviceEventType.DOOR_CLOSED,
+                DeviceEvent.payload_json["uncertain_events"].as_integer() > 0,
+            ).limit(1)):
+                raise ConflictError("Unresolved physical events block payment.")
+            events = list(self.db.scalars(select(DeviceEvent).where(
+                DeviceEvent.session_id == session.id,
+                DeviceEvent.event_type == DeviceEventType.PRODUCT_INTERACTION,
+            )))
+            try:
+                _, groups_complete = SessionCartService.authoritative_interaction_version(events)
+            except BusinessValidationError as exc:
+                raise ConflictError("Unresolved physical events block payment.") from exc
+            if not groups_complete:
+                raise ConflictError("Incomplete confirmed interaction groups block payment.")
+
+        return session
+
     def _ensure_not_debt_backed(self, order_id):
         if self.db.scalar(select(Debt.id).where(Debt.order_id == order_id)):
             raise ConflictError("This order is settled through debt repayment; top up the wallet instead of paying the full order again.")
@@ -303,6 +333,9 @@ class PaymentService:
             raise ConflictError("Refund has already been processed for this order.")
         if order.payment_status != OrderPaymentStatus.PAID:
             raise ConflictError("Only paid orders can be refunded.")
+
+        if self.payos_payment_repository.get_fulfilled_by_order_id(order.id):
+            raise BusinessValidationError("Orders paid through payOS cannot be refunded to the internal wallet.")
 
         try:
             wallet, transaction = self.wallet_service.refund_to_wallet(

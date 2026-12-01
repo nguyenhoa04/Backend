@@ -50,3 +50,15 @@ class TokenAlreadyUsedError(BusinessValidationError):
 
 class TokenRevokedError(BusinessValidationError):
     pass
+
+
+class PayosNotConfiguredError(AppError):
+    pass
+
+
+class PayosGatewayError(AppError):
+    pass
+
+
+class InvalidPayosWebhookError(AppError):
+    pass

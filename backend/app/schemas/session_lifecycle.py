@@ -17,6 +17,8 @@ class SessionLifecycleResponse(BaseModel):
     order_code: str | None = None
     final_amount: Decimal
     payment_status: str | None = None
+    payment_method: Literal["payos"] | None = None
+    external_paid: int | None = None
     total: int | None = None
     charged: int | None = None
     debt_original: int | None = None

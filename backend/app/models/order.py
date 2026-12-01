@@ -87,6 +87,7 @@ class Order(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     wallet = relationship("Wallet", back_populates="orders")
     items = relationship("OrderItem", back_populates="order", cascade="all, delete-orphan")
     wallet_transactions = relationship("WalletTransaction", back_populates="order")
+    payos_payments = relationship("PayosPayment", back_populates="order", cascade="all, delete-orphan")
     payment_attempts = relationship(
         "PaymentAttempt",
         back_populates="order",
