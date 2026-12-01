@@ -1,323 +1,369 @@
-import 'package:smart_vending_app/core/localization/app_vi.dart';
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:smart_vending_app/features/debt/presentation/widgets/debt_summary_card.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import 'package:smart_vending_app/app/providers.dart';
+import 'package:smart_vending_app/features/debt/presentation/widgets/debt_summary_card.dart';
+import 'package:smart_vending_app/features/wallet/data/models/payos_topup_model.dart';
 import 'package:smart_vending_app/shared/widgets/app_inline_message.dart';
 
-/// Top-up screen with preset chips, custom input, and confirmation.
+/// Bank QR -> verified backend funding receipt -> refresh existing wallet state.
 class TopUpScreen extends ConsumerStatefulWidget {
   const TopUpScreen({super.key});
-
   @override
   ConsumerState<TopUpScreen> createState() => _TopUpScreenState();
 }
 
-class _TopUpScreenState extends ConsumerState<TopUpScreen> {
-  final _amountCtrl = TextEditingController();
-  final _descCtrl = TextEditingController();
-  final _presets = <int>[50000, 100000, 200000, 500000];
-  int? _selectedPreset;
+class _TopUpScreenState extends ConsumerState<TopUpScreen>
+    with WidgetsBindingObserver {
+  final _amount = TextEditingController();
+  final _note = TextEditingController();
+  Timer? _timer;
+  String? _refreshedId;
+  String? _refreshError;
+  bool _financialBusy = false;
+  String? _financialOwner;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
-      final userId = ref.read(authProvider).user?.id;
-      if (userId == null) return;
-      final wallet = ref.read(walletProvider);
-      await wallet.restorePendingTopup(userId);
       if (!mounted) return;
-      if (wallet.pendingTopup case final pending?) {
-        setState(() {
-          _amountCtrl.text = pending.amount.toString();
-          _descCtrl.text = pending.description ?? '';
-        });
-      }
-      ref.read(debtProvider).refresh();
+      final id = ref.read(authProvider).user?.id;
+      if (id != null) await ref.read(payosTopupProvider).restore(id);
+      if (!mounted) return;
+      _timer = Timer.periodic(const Duration(seconds: 3), (_) {
+        if (!mounted ||
+            WidgetsBinding.instance.lifecycleState ==
+                AppLifecycleState.paused) {
+          return;
+        }
+        final current = ref.read(payosTopupProvider).current;
+        if (current != null &&
+            ((!current.credited && !current.closed) || _refreshError != null)) {
+          _refresh();
+        }
+      });
     });
   }
 
   @override
-  void dispose() {
-    _amountCtrl.dispose();
-    _descCtrl.dispose();
-    super.dispose();
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refresh();
   }
 
-  // ── Helpers ──────────────────────────────────────────────────
-
-  int? _currentAmount() {
-    if (_selectedPreset != null) return _selectedPreset;
-    final parsed = int.tryParse(_amountCtrl.text.replaceAll(',', ''));
-    return (parsed != null && parsed > 0) ? parsed : null;
+  void _refresh() {
+    final payment = ref.read(payosTopupProvider).current;
+    if (payment != null && payment.credited) {
+      unawaited(_financialRefresh(payment, force: true));
+      return;
+    }
+    final id = ref.read(authProvider).user?.id;
+    if (id != null) unawaited(ref.read(payosTopupProvider).refresh(id));
   }
 
-  Future<void> _submit() async {
-    final amount = _currentAmount();
-    if (amount == null) {
+  Future<void> _create() async {
+    final amount = int.tryParse(_amount.text.trim());
+    if (amount == null || amount < 2000 || amount > 2147483647) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Vui lòng chọn hoặc nhập số tiền hợp lệ')),
+        const SnackBar(
+          content: Text('Nhập số tiền từ 2.000 đến 2.147.483.647 đồng.'),
+        ),
       );
       return;
     }
-
-    final userId = ref.read(authProvider).user?.id;
-    if (userId == null) return;
-
-    // Confirm
-    final confirmed = await showDialog<bool>(
+    final owner = ref.read(authProvider).user?.id;
+    if (owner == null) return;
+    final accepted = await showDialog<bool>(
       context: context,
-      builder: (ctx) {
-        final fmt = NumberFormat('#,##0', 'vi_VN');
-        return AlertDialog(
-          title: const Text('Xác nhận nạp tiền'),
-          content: Text(
-            'Nạp ${fmt.format(amount)} đ? Tiền nạp sẽ trả công nợ trước; phần còn lại vào ví khi tính năng công nợ được bật.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx, false),
-              child: const Text('Hủy'),
-            ),
-            ElevatedButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: const Text('Xác nhận'),
-            ),
-          ],
-        );
-      },
-    );
-    if (confirmed != true || !mounted) return;
-
-    final description = _descCtrl.text.trim().isEmpty
-        ? null
-        : _descCtrl.text.trim();
-
-    final success = await ref
-        .read(walletProvider)
-        .topUp(userId, amount, description: description);
-
-    if (!mounted) return;
-
-    if (success) {
-      final wp = ref.read(walletProvider);
-      // Refresh current projections after the immutable top-up receipt is saved.
-      await Future.wait([
-        wp.loadWallet(userId, silent: true),
-        ref.read(debtProvider).refresh(),
-        ref.read(orderProvider).refreshOrders(userId: userId),
-        ref.read(sessionProvider).refresh(userId: userId),
-      ]);
-      if (!mounted) return;
-      await showDialog<void>(
-        context: context,
-        builder: (ctx) => AlertDialog(
-          title: const Text('Nạp tiền thành công'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Tiền đã nạp: ${formatVnd(amount)}'),
-                Text(
-                  wp.lastTopupDebtApplied == null
-                      ? 'Đang cập nhật phân bổ trả nợ. Xem lịch sử công nợ để xác nhận.'
-                      : 'Đã trả nợ: ${formatVnd(wp.lastTopupDebtApplied!)}',
-                ),
-                if (wp.lastTopupWalletBalance != null)
-                  Text(
-                    'Số dư ví sau giao dịch: ${formatVnd(wp.lastTopupWalletBalance!)}',
-                  ),
-                if (ref.read(debtProvider).error != null)
-                  const Text(
-                    'Giao dịch đã thành công. Thông tin công nợ sẽ được cập nhật khi kết nối lại.',
-                  ),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Đóng'),
-            ),
-          ],
+      builder: (context) => AlertDialog(
+        title: const Text('Xác nhận nạp tiền'),
+        content: Text(
+          'Tạo mã thanh toán ${formatVnd(amount)}? Ví chỉ được cộng khi hệ thống xác nhận tiền đã chuyển. Tiền nạp sẽ ưu tiên trả công nợ còn tồn tại.',
         ),
-      );
-      if (mounted) context.pop();
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Hủy'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Tạo mã QR'),
+          ),
+        ],
+      ),
+    );
+    if (accepted != true ||
+        !mounted ||
+        ref.read(authProvider).user?.id != owner) {
+      return;
     }
-    // Error is shown inline (watched rebuild).
+    await ref
+        .read(payosTopupProvider)
+        .create(
+          owner,
+          amount,
+          description: _note.text.trim().isEmpty ? null : _note.text.trim(),
+        );
   }
 
-  // ── Build ────────────────────────────────────────────────────
+  Future<void> _financialRefresh(
+    PayosTopupModel payment, {
+    bool force = false,
+  }) async {
+    if ((!force && _refreshedId == payment.id) || !payment.credited) return;
+    final id = ref.read(authProvider).user?.id;
+    if (id == null || id != payment.userId) return;
+    if (_financialBusy && _financialOwner == id) return;
+    _financialOwner = id;
+    _financialBusy = true;
+    _refreshedId = payment.id;
+    try {
+      await Future.wait([
+        ref.read(walletProvider).loadWallet(id),
+        ref.read(debtProvider).refresh(),
+        ref.read(orderProvider).refreshOrders(userId: id),
+        ref.read(sessionProvider).refresh(userId: id),
+      ]);
+      if (!mounted || ref.read(authProvider).user?.id != id) return;
+      if (ref.read(walletProvider).error != null) {
+        throw StateError('Balance refresh pending');
+      }
+      setState(() => _refreshError = null);
+    } catch (_) {
+      if (mounted && ref.read(authProvider).user?.id == id) {
+        setState(
+          () => _refreshError =
+              'Tiền đã được ghi nhận. Số dư và lịch sử sẽ cập nhật khi kết nối lại.',
+        );
+      }
+    } finally {
+      if (_financialOwner == id) _financialBusy = false;
+    }
+  }
+
+  Future<void> _open(PayosTopupModel payment) async {
+    final uri = payment.safeCheckoutUri;
+    if (uri == null) return;
+    try {
+      if (await launchUrl(uri, mode: LaunchMode.externalApplication)) return;
+    } catch (_) {
+      /* A copyable link remains available if no browser is installed. */
+    }
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Chưa mở được trang thanh toán. Bạn có thể sao chép link để mở trong trình duyệt.',
+          ),
+        ),
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    _amount.dispose();
+    _note.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final wp = ref.watch(walletProvider);
-    final theme = Theme.of(context);
-    final currencyFmt = NumberFormat('#,##0', 'vi_VN');
-
+    final funding = ref.watch(payosTopupProvider);
+    final wallet = ref.watch(walletProvider).wallet;
+    final payment = funding.current;
+    ref.listen(payosTopupProvider.select((state) => state.current), (_, value) {
+      if (value != null && value.credited) unawaited(_financialRefresh(value));
+    });
     return Scaffold(
       appBar: AppBar(title: const Text('Nạp tiền vào ví')),
       body: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // ── Current balance ──────────────────────────────
-            if (wp.wallet != null)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surfaceContainerHighest,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  children: [
-                    Icon(
-                      Icons.account_balance_wallet_outlined,
-                      color: theme.colorScheme.primary,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Số dư hiện tại',
-                            style: theme.textTheme.bodySmall,
-                          ),
-                          Text(
-                            '${currencyFmt.format(wp.wallet!.balance)} ${AppVi.currencySymbol(wp.wallet!.currency)}',
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            const SizedBox(height: 24),
-
-            const DebtSummaryCard(),
-            if (wp.pendingTopup != null) ...[
+            if (wallet != null && wallet.balanceVnd != null)
               Text(
-                'Có yêu cầu nạp ${formatVnd(wp.pendingTopup!.amount)} chưa được xác nhận. Vui lòng thử lại cùng yêu cầu.',
+                'Số dư hiện tại: ${formatVnd(wallet.balanceVnd!)}',
+                style: Theme.of(context).textTheme.titleLarge,
               ),
+            const SizedBox(height: 16),
+            const DebtSummaryCard(),
+            if (funding.error != null) ...[
+              AppInlineMessage(message: funding.error!),
               TextButton(
-                onPressed: wp.isTopUpLoading
-                    ? null
-                    : () => setState(() {
-                        _selectedPreset = null;
-                        _amountCtrl.text = wp.pendingTopup!.amount.toString();
-                        _descCtrl.text = wp.pendingTopup!.description ?? '';
-                      }),
+                onPressed: funding.busy ? null : _refresh,
                 child: const Text('Khôi phục yêu cầu đang chờ'),
               ),
             ],
-            // ── Preset chips ────────────────────────────────
-            Text(
-              'Chọn nhanh',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
+            if (payment == null && funding.pending == null) ...[
+              const Text('Chọn số tiền nạp qua PayOS'),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [50000, 100000, 200000, 500000]
+                    .map(
+                      (value) => ActionChip(
+                        label: Text(formatVnd(value)),
+                        onPressed: funding.busy
+                            ? null
+                            : () => setState(() => _amount.text = '$value'),
+                      ),
+                    )
+                    .toList(),
               ),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: _presets.map((amt) {
-                final isSelected = _selectedPreset == amt;
-                return ChoiceChip(
-                  label: Text('${currencyFmt.format(amt)} đ'),
-                  selected: isSelected,
-                  onSelected: wp.isTopUpLoading
+              const SizedBox(height: 16),
+              TextField(
+                key: const ValueKey('payos-amount'),
+                controller: _amount,
+                enabled: !funding.busy,
+                keyboardType: TextInputType.number,
+                inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                decoration: const InputDecoration(labelText: 'Số tiền (đ)'),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _note,
+                enabled: !funding.busy,
+                maxLength: 100,
+                decoration: const InputDecoration(
+                  labelText: 'Ghi chú (không bắt buộc)',
+                ),
+              ),
+              FilledButton(
+                onPressed: funding.busy ? null : _create,
+                child: const Text('Nạp tiền'),
+              ),
+            ],
+            if (payment == null && funding.pending != null)
+              Text(
+                'Có yêu cầu nạp ${formatVnd(funding.pending!.amount)} chưa được xác nhận. Khôi phục cùng yêu cầu để tránh nạp trùng.',
+              ),
+            if (funding.busy)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: CircularProgressIndicator()),
+              ),
+            if (payment != null) ...[
+              Text(
+                'Số tiền nạp: ${formatVnd(payment.amount)}',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              if (payment.sandbox)
+                const AppInlineMessage(
+                  message: 'Đây là giao dịch mô phỏng, không chuyển tiền thật.',
+                ),
+              if (payment.credited) ...[
+                const Text(
+                  'Nạp tiền thành công',
+                  key: ValueKey('payos-credited'),
+                ),
+                Text('Tiền đã nạp: ${formatVnd(payment.amount)}'),
+                Text('Đã trả nợ: ${formatVnd(payment.debtApplied!)}'),
+                Text(
+                  'Số dư ví sau giao dịch: ${formatVnd(payment.walletBalanceAfter!)}',
+                ),
+                if (_refreshError != null) Text(_refreshError!),
+                TextButton(
+                  onPressed: _refresh,
+                  child: const Text('Cập nhật số dư'),
+                ),
+                FilledButton(
+                  onPressed: () => context.pop(),
+                  child: const Text('Về ví'),
+                ),
+                TextButton(
+                  onPressed: funding.newRequest,
+                  child: const Text('Nạp thêm'),
+                ),
+              ] else if (payment.closed) ...[
+                Text(
+                  payment.status == 'CANCELLED'
+                      ? 'Yêu cầu đã hủy. Ví chưa được cộng tiền.'
+                      : 'Yêu cầu đã hết hạn. Ví chưa được cộng tiền.',
+                ),
+                TextButton(
+                  onPressed: funding.newRequest,
+                  child: const Text('Tạo yêu cầu mới'),
+                ),
+              ] else if (payment.needsReview) ...[
+                const AppInlineMessage(
+                  message:
+                      'Giao dịch cần được kiểm tra. Chưa xác nhận cộng tiền vào ví; vui lòng kiểm tra lại hoặc liên hệ hỗ trợ.',
+                ),
+                OutlinedButton(
+                  onPressed: funding.busy ? null : _refresh,
+                  child: const Text('Kiểm tra trạng thái'),
+                ),
+              ] else ...[
+                const Text(
+                  'Đang chờ xác nhận thanh toán. Tạo mã QR hoặc mở trang thanh toán không làm tăng số dư ví.',
+                ),
+                if (payment.canPay) ...[
+                  const SizedBox(height: 16),
+                  if ((payment.qrCode ?? payment.safeCheckoutUri?.toString())
+                      case final String qr)
+                    Center(
+                      child: Container(
+                        color: Colors.white,
+                        padding: const EdgeInsets.all(12),
+                        child: QrImageView(
+                          data: qr,
+                          size: 220,
+                          backgroundColor: Colors.white,
+                        ),
+                      ),
+                    ),
+                  Text(
+                    payment.qrCode != null
+                        ? 'Dùng ứng dụng ngân hàng quét mã và chuyển đúng số tiền.'
+                        : 'Quét mã để mở trang thanh toán PayOS.',
+                  ),
+                  SelectableText(
+                    'Nội dung chuyển khoản: ${payment.description}',
+                  ),
+                  if (payment.safeCheckoutUri != null) ...[
+                    FilledButton(
+                      onPressed: () => _open(payment),
+                      child: const Text('Mở trang thanh toán PayOS'),
+                    ),
+                    TextButton(
+                      onPressed: () async {
+                        await Clipboard.setData(
+                          ClipboardData(
+                            text: payment.safeCheckoutUri.toString(),
+                          ),
+                        );
+                      },
+                      child: const Text('Sao chép link thanh toán'),
+                    ),
+                  ],
+                ],
+                OutlinedButton(
+                  onPressed: funding.busy ? null : _refresh,
+                  child: const Text('Tôi đã chuyển tiền – kiểm tra'),
+                ),
+                TextButton(
+                  onPressed: funding.busy || (payment.paidAmount ?? 0) > 0
                       ? null
-                      : (selected) {
-                          setState(() {
-                            _selectedPreset = selected ? amt : null;
-                            if (selected) _amountCtrl.clear();
-                          });
+                      : () {
+                          final user = ref.read(authProvider).user?.id;
+                          if (user != null) unawaited(funding.cancel(user));
                         },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 20),
-
-            // ── Custom amount ───────────────────────────────
-            Text(
-              'Hoặc nhập số tiền khác',
-              style: theme.textTheme.titleSmall?.copyWith(
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _amountCtrl,
-              keyboardType: TextInputType.number,
-              inputFormatters: [
-                TextInputFormatter.withFunction(
-                  (oldValue, newValue) =>
-                      RegExp(r'^\d*$').hasMatch(newValue.text)
-                      ? newValue
-                      : oldValue,
+                  child: const Text('Hủy yêu cầu'),
                 ),
               ],
-              enabled: !wp.isTopUpLoading,
-              decoration: const InputDecoration(
-                labelText: 'Số tiền (đ)',
-                prefixIcon: Icon(Icons.monetization_on_outlined),
-              ),
-              onChanged: (_) {
-                if (_selectedPreset != null) {
-                  setState(() => _selectedPreset = null);
-                }
-              },
-            ),
-            const SizedBox(height: 14),
-
-            // ── Description (optional) ──────────────────────
-            TextFormField(
-              controller: _descCtrl,
-              enabled: !wp.isTopUpLoading,
-              decoration: const InputDecoration(
-                labelText: 'Ghi chú (không bắt buộc)',
-                prefixIcon: Icon(Icons.note_outlined),
-              ),
-              maxLength: 100,
-            ),
-            const SizedBox(height: 20),
-
-            // ── Error ───────────────────────────────────────
-            if (wp.topUpError != null) ...[
-              AppInlineMessage(message: wp.topUpError!),
-              const SizedBox(height: 12),
             ],
-
-            // ── Submit ──────────────────────────────────────
-            SizedBox(
-              height: 48,
-              child: ElevatedButton.icon(
-                onPressed: wp.isTopUpLoading ? null : _submit,
-                icon: wp.isTopUpLoading
-                    ? const SizedBox(
-                        height: 20,
-                        width: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.add_circle_outline),
-                label: Text(wp.isTopUpLoading ? 'Đang xử lý…' : 'Nạp tiền'),
-              ),
-            ),
           ],
         ),
       ),

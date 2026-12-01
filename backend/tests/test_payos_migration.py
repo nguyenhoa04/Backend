@@ -21,7 +21,8 @@ def test_payos_revision_is_the_only_head_and_follows_session_resets():
     config = Config()
     config.set_main_option("script_location", str(Path(__file__).parents[1] / "migrations"))
     script = ScriptDirectory.from_config(config)
-    assert script.get_heads() == ["20261201_0023"]
+    assert script.get_heads() == ["20261201_0024"]
+    assert script.get_revision("20261201_0024").down_revision == "20261201_0023"
     assert script.get_revision("20261201_0023").down_revision == "20261029_0022"
 
 

@@ -22,6 +22,7 @@ from app.schemas.wallet import (
 )
 from app.services.wallet_service import WalletService
 from app.services.transaction_lock import lock_row
+from app.core.config import settings
 
 
 router = APIRouter()
@@ -108,6 +109,10 @@ def topup_wallet(
     idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
 ) -> WalletTopUpResponse:
     _ensure_wallet_mutation_scope(user_id, current_user)
+    if not settings.MOCK_WALLET_TOPUP_ENABLED or (settings.PAYOS_ENABLED and not settings.PAYOS_SANDBOX):
+        raise HTTPException(status_code=403, detail="Mock wallet top-ups are disabled. Use payOS wallet funding.")
+    if idempotency_key and idempotency_key.startswith("payos-topup:"):
+        raise HTTPException(status_code=400, detail="This idempotency namespace is reserved for verified payOS funding.")
     service = WalletService(db)
     # Recover the old commit-before-response gap only with matching request
     # identity and a separately proven, committed credit. Never allocate again.

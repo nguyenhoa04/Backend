@@ -29,7 +29,7 @@ from app.models.terms_acceptance import TermsAcceptance
 
 BACKEND = Path(__file__).parents[1]
 NEW_TABLES = {"debts", "debt_repayments", "debt_reminder_events", "terms_acceptances"}
-OLD_TABLES = [t for t in Base.metadata.sorted_tables if t.name not in NEW_TABLES | {"terms_documents", "terms_policy_state", "terms_consent_evidence", "account_documents", "account_policy", "account_consent_events", "academic_demo_environment", "academic_demo_acknowledgements", "session_resets", "payos_payments"}]
+OLD_TABLES = [t for t in Base.metadata.sorted_tables if t.name not in NEW_TABLES | {"terms_documents", "terms_policy_state", "terms_consent_evidence", "account_documents", "account_policy", "account_consent_events", "academic_demo_environment", "academic_demo_acknowledgements", "session_resets", "payos_payments", "payos_topups"}]
 SPEC = importlib.util.spec_from_file_location("debt_migration", BACKEND / "migrations/versions/20261016_0016_debt_foundation.py")
 MIGRATION = importlib.util.module_from_spec(SPEC)
 SPEC.loader.exec_module(MIGRATION)
@@ -244,7 +244,7 @@ def test_terms_acceptance_audit_and_unique_version(foundation, overrides):
 
 def test_metadata_and_migration_have_matching_tables_constraints_indexes_and_defaults(foundation):
     conn, _ = foundation
-    assert compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True, "compare_server_default": True, "include_object": lambda obj, name, kind, reflected, compare_to: name not in {"terms_documents", "terms_policy_state", "terms_consent_evidence", "uq_terms_v1_one_approved", "ix_terms_v1_consent_user_time", "account_documents", "account_policy", "account_consent_events", "ix_account_consent_user_sequence", "academic_demo_environment", "academic_demo_acknowledgements", "session_resets", "ix_session_resets_cabinet_id", "payos_payments", "ix_payos_payments_order_id", "ix_payos_payments_payos_order_code", "ix_payos_payments_payment_link_id", "uq_payos_unresolved_order"}}), Base.metadata) == []
+    assert compare_metadata(MigrationContext.configure(conn, opts={"compare_type": True, "compare_server_default": True, "include_object": lambda obj, name, kind, reflected, compare_to: name not in {"terms_documents", "terms_policy_state", "terms_consent_evidence", "uq_terms_v1_one_approved", "ix_terms_v1_consent_user_time", "account_documents", "account_policy", "account_consent_events", "ix_account_consent_user_sequence", "academic_demo_environment", "academic_demo_acknowledgements", "session_resets", "ix_session_resets_cabinet_id", "payos_payments", "ix_payos_payments_order_id", "ix_payos_payments_payos_order_code", "ix_payos_payments_payment_link_id", "uq_payos_unresolved_order", "payos_topups", "ix_payos_topups_user_id", "ix_payos_topups_wallet_id", "ix_payos_topups_payos_order_code", "uq_payos_topup_open_wallet"}}), Base.metadata) == []
     for name in NEW_TABLES:
         assert name in inspect(conn).get_table_names()
         assert {item["name"] for item in inspect(conn).get_check_constraints(name)} == {
@@ -296,7 +296,7 @@ def migration_roundtrip(url, monkeypatch, *, preceding_schema_fixture=False):
             ledger_schema = inspect(conn).get_unique_constraints("wallet_transactions")
         command.upgrade(config, "head")
         with engine.begin() as conn:
-            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261201_0023"
+            assert conn.execute(text("SELECT version_num FROM alembic_version")).scalar_one() == "20261201_0024"
             assert snapshot(conn) == before
             assert inspect(conn).get_unique_constraints("wallet_transactions") == ledger_schema
             assert all(conn.execute(text(f"SELECT count(*) FROM {name}")).scalar_one() == 0 for name in NEW_TABLES)

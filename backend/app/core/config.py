@@ -33,6 +33,7 @@ class Settings(BaseSettings):
     AUTO_PAY_ON_FINALIZE: bool = True
     DEFAULT_CURRENCY: str = "VND"
     PAYOS_ENABLED: bool = False
+    MOCK_WALLET_TOPUP_ENABLED: bool = False
     PAYOS_CLIENT_ID: str = ""
     PAYOS_API_KEY: str = ""
     PAYOS_CHECKSUM_KEY: str = ""

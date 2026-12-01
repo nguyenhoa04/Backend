@@ -267,4 +267,29 @@ class TokenStorage {
     attempts.remove(userId);
     await _writeRecord(_topupAttempts, jsonEncode(attempts));
   });
+
+  // Keep real provider-backed requests separate from the legacy mock attempts.
+  Future<PendingTopUp?> getPendingPayosTopup(String userId) =>
+      getPendingTopup('payos:$userId');
+  Future<PendingTopUp> getOrCreatePayosTopup(
+    String userId,
+    int amount,
+    String? description,
+  ) => getOrCreateTopup('payos:$userId', amount, description);
+  Future<void> clearPayosTopup(String userId, String key) =>
+      clearTopup('payos:$userId', key);
+
+  Future<void> savePendingPayosTopup(String userId, PendingTopUp pending) =>
+      _serialized(() async {
+        final attempts = await _readTopups();
+        final account = 'payos:$userId';
+        final old = attempts[account] as Map?;
+        if (old != null && old['key'] != pending.key) {
+          throw StateError(
+            'Another uncertain payOS request must be resolved first.',
+          );
+        }
+        attempts[account] = pending.toJson();
+        await _writeRecord(_topupAttempts, jsonEncode(attempts));
+      });
 }

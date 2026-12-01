@@ -13,7 +13,7 @@ import 'package:smart_vending_app/features/wallet/data/models/wallet_model.dart'
 import 'package:smart_vending_app/features/wallet/data/models/wallet_transaction_model.dart';
 import 'package:smart_vending_app/features/wallet/data/repositories/wallet_repository.dart';
 import 'package:smart_vending_app/features/wallet/presentation/providers/wallet_provider.dart';
-import 'package:smart_vending_app/features/wallet/presentation/screens/topup_screen.dart';
+import 'package:smart_vending_app/features/wallet/presentation/screens/mock_topup_screen.dart';
 import 'package:smart_vending_app/features/orders/data/repositories/order_repository.dart';
 import 'package:smart_vending_app/features/orders/presentation/providers/order_provider.dart';
 import 'package:smart_vending_app/features/sessions/data/repositories/session_repository.dart';
@@ -323,7 +323,7 @@ void main() {
               ).copyWith(textScaler: const TextScaler.linear(1.4)),
               child: child!,
             ),
-            home: const TopUpScreen(),
+            home: const MockTopUpScreen(),
           ),
         ),
       );
@@ -362,7 +362,7 @@ void main() {
           routes: [
             GoRoute(
               path: '/topup',
-              builder: (context, state) => const TopUpScreen(),
+              builder: (context, state) => const MockTopUpScreen(),
             ),
           ],
         );

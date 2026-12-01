@@ -37,6 +37,8 @@ def override_get_db() -> Generator[Session, None, None]:
 
 @pytest.fixture(autouse=True)
 def setup_database() -> Generator[None, None, None]:
+    previous_mock_topup = settings.MOCK_WALLET_TOPUP_ENABLED
+    settings.MOCK_WALLET_TOPUP_ENABLED = True  # Explicitly enabled only for disposable legacy fixtures.
     previous_legacy_device_auth = settings.ALLOW_LEGACY_SHARED_DEVICE_KEY
     previous_auto_pay = settings.AUTO_PAY_ON_FINALIZE
     previous_minimum = settings.MIN_WALLET_BALANCE_TO_UNLOCK
@@ -52,6 +54,7 @@ def setup_database() -> Generator[None, None, None]:
     Base.metadata.create_all(bind=test_engine)
     app.dependency_overrides[get_db] = override_get_db
     yield
+    settings.MOCK_WALLET_TOPUP_ENABLED = previous_mock_topup
     settings.ALLOW_LEGACY_SHARED_DEVICE_KEY = previous_legacy_device_auth
     settings.AUTO_PAY_ON_FINALIZE = previous_auto_pay
     settings.MIN_WALLET_BALANCE_TO_UNLOCK = previous_minimum

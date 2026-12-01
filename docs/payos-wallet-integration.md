@@ -8,12 +8,15 @@ các tệp Backend ở thư mục gốc từ nhánh `main` cũ.
 
 ## Phạm vi và API
 
-Đây là **thanh toán trực tiếp một đơn hàng chưa trả tiền**, không phải nạp ví
-PayOS. Thanh toán thành công không cộng tiền vào ví hoặc tạo một bút toán trừ ví
-giả. Đơn có công nợ hoặc đã trả một phần tiếp tục dùng luồng nạp ví và phân bổ
-trả nợ hiện có. Giao diện Flutter nhận diện khoản trả qua PayOS trong biên nhận;
-việc khởi tạo link hiện được cung cấp qua API, chưa có nút mở checkout PayOS mới
-trong ứng dụng Flutter.
+Module `payos_payments` được mô tả tại đây dùng để **thanh toán trực tiếp một
+đơn hàng chưa trả tiền**. Thanh toán đơn thành công không cộng tiền vào ví hoặc
+tạo bút toán trừ ví. Giao diện Flutter nhận diện khoản trả qua PayOS trong biên
+nhận; API tạo link cho đơn vẫn được giữ để tương thích.
+
+Luồng **nạp ví PayOS trên Flutter**, sau đó dùng ví mua hàng và tự động thanh
+toán khi đóng tủ, đã được bổ sung riêng trong `payos_topups`. Xem
+[Nạp ví qua PayOS](payos-wallet-topups.md) để biết API, cơ chế chống cộng lặp,
+migration `20261201_0024` và hướng dẫn kiểm thử.
 
 Tất cả đường dẫn dưới đây có tiền tố `/api/v1/payments`.
 
@@ -107,7 +110,10 @@ E2E tùy chọn được ghi nhận là bỏ qua khi không có môi trường c
 Tài liệu đối chiếu: [Python SDK chính thức](https://payos.vn/docs/sdks/back-end/python/)
 và [API chính thức](https://payos.vn/docs/api/).
 
-## Kết quả mock ngày 01/12/2026
+## Kết quả mock lần tích hợp thanh toán đơn ngày 01/12/2026
+
+Đây là kết quả tại commit `c689c04`, trước khi bổ sung module nạp ví. Kết quả
+mới cho nạp ví được ghi riêng trong tài liệu [nạp ví PayOS](payos-wallet-topups.md).
 
 Chạy bằng `.venv313` (môi trường mặc định trong Makefile), SDK PayOS 1.1.1,
 NumPy/OpenCV sẵn có và Flutter qua `scripts/test_payos_mock_system.py`:

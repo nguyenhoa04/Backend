@@ -20,6 +20,7 @@ from app.models.order import Order
 from app.models.order_item import OrderItem
 from app.models.payment_attempt import PaymentAttempt
 from app.models.payos_payment import PayosPayment
+from app.models.payos_topup import PayosTopup
 from app.models.product import Product
 from app.models.qr_access_token import QrAccessToken
 from app.models.refresh_token import RefreshToken
@@ -52,6 +53,7 @@ __all__ = [
     "OrderItem",
     "PaymentAttempt",
     "PayosPayment",
+    "PayosTopup",
     "DeviceEvent",
     "Debt",
     "DebtRepayment",

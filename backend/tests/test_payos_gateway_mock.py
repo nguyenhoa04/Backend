@@ -1,5 +1,6 @@
 """Real gateway durable ACK/restart behavior against mocked PayOS and FastAPI."""
 import json
+import time
 
 import pytest
 from sqlalchemy import select
@@ -27,6 +28,9 @@ def test_gateway_waits_for_payos_ack_and_recovers_after_restart(
     controller._backend = backend
     assert backend._send_queue_item(final) is not lost_response
     if not lost_response:
+        # This test refreshes settlement explicitly below. Avoid an extra HTTP
+        # thread sharing the fixture's single SQLite StaticPool connection.
+        backend._settlement_last_poll[p.session_id] = time.monotonic()
         assert backend.session_final_ack(p.session_id)["ack_state"] == "PAYMENT_REQUIRED"
         controller._hardware.door_state = "closed"
         controller._hardware.lock_state = "locked"

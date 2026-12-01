@@ -111,21 +111,26 @@ class WalletService:
         idempotency_key: str | None = None,
         *,
         commit: bool = True,
+        funding_source: str = "mock_topup",
+        funding_reference: UUID | None = None,
     ) -> tuple[Wallet, WalletTransaction]:
         """With commit=False the API owns the single financial/idempotency commit."""
         try:
-            result = self._topup_wallet(user_id, amount, description, idempotency_key)
+            result = self._topup_wallet(user_id, amount, description, idempotency_key,
+                funding_source=funding_source, funding_reference=funding_reference)
             if commit:
                 self.db.commit()
                 self.publish_balance(user_id)
                 self.publish_settlements(result[1])
             return result
         except Exception:
-            self.db.rollback()
+            if commit:
+                self.db.rollback()
             raise
 
     def _topup_wallet(
         self, user_id: UUID, amount: Decimal, description: str | None, idempotency_key: str | None,
+        *, funding_source: str = "mock_topup", funding_reference: UUID | None = None,
     ) -> tuple[Wallet, WalletTransaction]:
         wallet = self.wallet_repository.get_by_user_id_for_update(user_id)
         if not wallet:
@@ -139,6 +144,9 @@ class WalletService:
         if existing_transaction:
             if existing_transaction.amount != amount:
                 raise ConflictError("Idempotency key is already used with a different top-up amount.")
+            if funding_source == "payos_topup" and ((existing_transaction.metadata_json or {}).get("source") != funding_source
+                    or existing_transaction.reference_id != funding_reference):
+                raise ConflictError("PayOS funding reference does not match the committed credit.")
             return wallet, existing_transaction
 
         from app.services.debt_service import DebtService
@@ -156,7 +164,7 @@ class WalletService:
                 if incoming + balance > 9999999999:
                     raise BusinessValidationError("Top-up exceeds the wallet ledger amount range.")
 
-        metadata = {"source": "mock_topup"}
+        metadata = {"source": funding_source}
         if repayment_enabled:
             metadata.update(debt_settlement_enabled=settings.DEBT_SETTLEMENT_ENABLED,
                             debt_repayment_enabled=True, debt_allocations=allocations)
@@ -166,8 +174,8 @@ class WalletService:
             transaction_type=WalletTransactionType.TOPUP,
             transaction_code_prefix="TOPUP",
             idempotency_key=idempotency_key,
-            reference_type="wallet_topup",
-            reference_id=wallet.id,
+            reference_type="payos_topup" if funding_source == "payos_topup" else "wallet_topup",
+            reference_id=funding_reference if funding_source == "payos_topup" else wallet.id,
             description=description or "Mock wallet top-up",
             metadata_json=metadata,
         )

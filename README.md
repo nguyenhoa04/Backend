@@ -132,6 +132,7 @@ Key references:
 - [API authorization](docs/API_AUTHORIZATION.md)
 - [State machines](docs/state-machines.md)
 - [PayOS integration and mock tests](docs/payos-wallet-integration.md)
+- [PayOS wallet funding and automatic cabinet checkout](docs/payos-wallet-topups.md)
 
 
 # Backend:

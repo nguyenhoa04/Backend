@@ -212,6 +212,9 @@ class PayosService:
 
     def handle_webhook(self, payload: bytes | str) -> dict[str, bool]:
         data = self._verify_webhook(payload)
+        from app.services.payos_topup_service import PayosTopupService, TOPUP_CODE_MIN
+        if data.order_code >= TOPUP_CODE_MIN:
+            return PayosTopupService(self.db).handle_verified_webhook(data)
         if data.amount < 0:
             raise InvalidPayosWebhookError("Invalid payOS webhook amount.")
         payment = self.payment_repository.get_by_order_code(data.order_code)

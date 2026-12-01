@@ -17,7 +17,7 @@ from app.core.config import settings
 from test_debt_foundation import schema_engine
 
 
-HEAD = "20261201_0023"
+HEAD = "20261201_0024"
 INITIAL = "20260322_0001"
 BACKEND = Path(__file__).parents[1]
 

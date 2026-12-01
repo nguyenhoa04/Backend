@@ -17,6 +17,7 @@ from app.api.v1.endpoints import (
     live,
     orders,
     payments,
+    payos_topups,
     qr_access,
     registration_qr,
     session_cart_realtime,
@@ -43,6 +44,7 @@ api_router.include_router(admin_users.router, prefix="/admin/users", tags=["Admi
 api_router.include_router(cabinets.router, prefix="/cabinets", tags=["Cabinets"])
 api_router.include_router(users.router, prefix="/users", tags=["Users"])
 api_router.include_router(wallets.router, prefix="/wallets", tags=["Wallets"])
+api_router.include_router(payos_topups.router, prefix="/wallets", tags=["Wallets"])
 api_router.include_router(debts.router, prefix="/debts", tags=["Debts"])
 api_router.include_router(terms.router, prefix="/terms", tags=["Terms Acceptance"])
 api_router.include_router(account_terms.router, prefix="/account-terms", tags=["Account Consent"])

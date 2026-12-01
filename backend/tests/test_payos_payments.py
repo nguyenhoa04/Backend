@@ -285,6 +285,9 @@ def test_payos_status_sync_settles_a_paid_link(client, cabinet_factory, device_h
 
 def test_payos_is_unavailable_without_credentials(client, cabinet_factory, device_headers, monkeypatch):
     monkeypatch.setattr(settings, "PAYOS_ENABLED", True)
+    # The fixture funds unlock through the explicitly enabled mock endpoint.
+    # Keep this configuration-error test in sandbox mode; live mode forbids it.
+    monkeypatch.setattr(settings, "PAYOS_SANDBOX", True)
     monkeypatch.setattr(settings, "PAYOS_CLIENT_ID", "")
     monkeypatch.setattr(settings, "PAYOS_API_KEY", "")
     monkeypatch.setattr(settings, "PAYOS_CHECKSUM_KEY", "")

@@ -31,6 +31,7 @@ import '../features/sessions/presentation/providers/session_provider.dart';
 import '../features/qr_scan/presentation/providers/qr_scan_provider.dart';
 import '../features/wallet/data/repositories/wallet_repository.dart';
 import '../features/wallet/presentation/providers/wallet_provider.dart';
+import '../features/wallet/presentation/providers/payos_topup_provider.dart';
 
 // ── Singletons ────────────────────────────────────────────────────────────
 final _tokenStorage = TokenStorage();
@@ -96,6 +97,20 @@ final backendConfigProvider = ChangeNotifierProvider<BackendConfigController>(
 final walletProvider = ChangeNotifierProvider<WalletProvider>(
   (_) => WalletProvider(repo: _walletRepo),
 );
+
+final payosTopupProvider =
+    ChangeNotifierProvider.autoDispose<PayosTopupProvider>((ref) {
+      final controller = PayosTopupProvider(
+        repository: _walletRepo,
+        storage: _tokenStorage,
+        userId: ref.read(authProvider).user?.id,
+      );
+      ref.listen(
+        authProvider.select((auth) => auth.user?.id),
+        (_, id) => controller.bindUser(id),
+      );
+      return controller;
+    });
 
 final debtProvider = ChangeNotifierProvider<DebtProvider>(
   (_) => DebtProvider(repository: _debtRepo),
