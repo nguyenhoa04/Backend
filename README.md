@@ -133,6 +133,7 @@ Key references:
 - [State machines](docs/state-machines.md)
 - [PayOS integration and mock tests](docs/payos-wallet-integration.md)
 - [PayOS wallet funding and automatic cabinet checkout](docs/payos-wallet-topups.md)
+- [Run live PayOS wallet funding on a Mac](docs/payos-live-mac.md)
 
 
 # Backend:

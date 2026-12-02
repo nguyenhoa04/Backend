@@ -81,6 +81,24 @@ def test_request_qr_then_signed_webhook_credits_once(topup_case):
     assert c.wallet.balance == 50000 and WalletService(c.db).reconcile_wallet(c.wallet.id).mismatch_count == 0
 
 
+@pytest.mark.parametrize("path", ["return", "cancel"])
+def test_checkout_redirect_is_informational_and_cannot_credit_wallet(topup_case, path):
+    c = topup_case
+    payment = create(c).json()
+    response = c.client.get(f"/api/v1/payments/payos/{path}", params={
+        "status": "PAID", "code": "00", "cancel": "false",
+        "orderCode": payment["payos_order_code"], "id": payment["payment_link_id"],
+    })
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert response.headers["cache-control"] == "no-store"
+    assert "Hãy mở lại ứng dụng" in response.text
+    c.db.expire_all()
+    assert c.wallet.balance == 0
+    assert c.db.get(PayosTopup, UUID(payment["id"])).status == State.PENDING
+    assert not list(c.db.scalars(select(WalletTransaction)))
+
+
 @pytest.mark.parametrize("changes", [{"amount": 1000}, {"amount": 51000}, {"currency": "USD"}, {"code": "01"}])
 def test_bad_payment_does_not_credit(topup_case, changes):
     c = topup_case

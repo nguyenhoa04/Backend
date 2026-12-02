@@ -2,7 +2,7 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import APIRouter, Header, HTTPException, Request, status
-from fastapi.responses import JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse
 
 from app.api.deps import CurrentAdminUserDep, CurrentUserDep, DBSessionDep
 from app.api.authorization import ensure_owner, ensure_owner_or_admin
@@ -32,6 +32,25 @@ from app.services.payos_service import PayosService
 
 
 router = APIRouter()
+
+
+@router.get("/payos/return", response_class=HTMLResponse, include_in_schema=False)
+@router.get("/payos/cancel", response_class=HTMLResponse, include_in_schema=False)
+def payos_checkout_return() -> HTMLResponse:
+    # Redirect query parameters are untrusted. Only the signed webhook/provider
+    # lookup can change the ledger; this page never reads or writes a wallet.
+    return HTMLResponse("""<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Quay lại ứng dụng</title>
+<style>body{font:18px/1.6 system-ui,sans-serif;margin:0;background:#f4f7f8;color:#17332b}
+main{max-width:480px;margin:12vh auto;padding:28px;background:white;border-radius:20px}
+h1{font-size:26px}p{color:#435950}</style></head><body><main>
+<h1>Hãy mở lại ứng dụng</h1>
+<p>Ứng dụng sẽ kiểm tra trạng thái giao dịch và cập nhật số dư ví khi hệ thống
+xác nhận tiền đã được ghi nhận.</p>
+<p>Bạn có thể đóng trang này và quay lại màn hình nạp tiền.</p>
+</main></body></html>""", headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
 
 
 @router.post("/orders/{order_id}/repair-for-settlement", summary="Audit and repair a closed legacy debt session")
